@@ -17,6 +17,7 @@ import { apiRequest } from "../api/client";
 import type { HealthResponse, WeekSummary } from "../api/types";
 import { useAuth } from "../context/AuthContext";
 import { BlurReveal } from "./reactbits/MotionPrimitives";
+import { BrandLogo } from "./VisualWidgets";
 
 interface AppShellProps {
   title: string;
@@ -66,9 +67,12 @@ export const AppShell: React.FC<AppShellProps> = ({
   return (
     <div className="app-shell">
       <aside className={`sidebar ${navOpen ? "open" : ""}`} aria-label="Primary navigation">
-        <div className="sidebar-brand">
-          <div className="sidebar-brand-title">Chandrapuri District Hospital</div>
-          <div className="sidebar-brand-sub">Care Coordination · HC-03</div>
+        <div className="sidebar-brand" style={{ display: "flex", alignItems: "center", gap: 11 }}>
+          <BrandLogo />
+          <div>
+            <div className="sidebar-brand-title">Chandrapuri Hospital</div>
+            <div className="sidebar-brand-sub">HC-03 Care Workbench</div>
+          </div>
         </div>
         <nav className="sidebar-nav">
           <div className="nav-section-label">Care Operations</div>

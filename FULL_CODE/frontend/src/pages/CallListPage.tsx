@@ -26,6 +26,7 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
   const [capacity, setCapacity] = useState(50);
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState<"selected" | "waitlist" | "registry">(initialTab);
+  const [quickFilter, setQuickFilter] = useState<"all" | "safety" | "nurse" | "pharmacist">("all");
   const [selectedEncounter, setSelectedEncounter] = useState<string | null>(null);
   const [showAdvancedControls, setShowAdvancedControls] = useState(false);
 
@@ -75,11 +76,16 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
 
   const wl = detailQ.data;
   const rows = useMemo(() => {
-    const src = tab === "selected" ? wl?.selected || [] : wl?.waitlist || [];
+    let src = tab === "selected" ? wl?.selected || [] : wl?.waitlist || [];
+    if (mode === "operational") {
+      if (quickFilter === "safety") src = src.filter((r: any) => r.requires_clinician_escalation);
+      if (quickFilter === "nurse") src = src.filter((r: any) => r.assigned_role === "nurse");
+      if (quickFilter === "pharmacist") src = src.filter((r: any) => r.assigned_role === "pharmacist");
+    }
     if (!search.trim()) return src;
     const q = search.trim().toLowerCase();
     return src.filter((r: any) => JSON.stringify(r).toLowerCase().includes(q));
-  }, [wl, tab, search]);
+  }, [wl, tab, search, quickFilter, mode]);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -164,16 +170,37 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
 
         {tab !== "registry" && (
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            <div style={{ position: "relative", flex: "1 1 260px", maxWidth: 380 }}>
-              <Search size={14} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
-              <input
-                className="input"
-                style={{ width: "100%", paddingLeft: 30 }}
-                placeholder="Search by patient ID, encounter, intervention, or staff..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                aria-label="Filter priority patients"
-              />
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", flex: "1 1 320px" }}>
+              <div style={{ position: "relative", flex: "1 1 230px", maxWidth: 320 }}>
+                <Search size={14} style={{ position: "absolute", left: 11, top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
+                <input
+                  className="input"
+                  style={{ width: "100%", paddingLeft: 32 }}
+                  placeholder="Search patient, stay, action..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  aria-label="Filter priority patients"
+                />
+              </div>
+              {mode === "operational" && (
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  {[
+                    { id: "all", label: "All" },
+                    { id: "safety", label: "Safety Review" },
+                    { id: "nurse", label: "Nurses" },
+                    { id: "pharmacist", label: "Pharmacist" },
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      className={`btn btn-sm ${quickFilter === f.id ? "btn-primary" : ""}`}
+                      onClick={() => setQuickFilter(f.id as any)}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
@@ -313,9 +340,14 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
                         </div>
                       </td>
                       <td>
-                        <span className={`badge ${rb.cls} mono`}>
-                          {(r.calibrated_risk_score * 100).toFixed(1)}% · {rb.label}
-                        </span>
+                        <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 105 }}>
+                          <span className={`badge ${rb.cls} mono`} style={{ alignSelf: "flex-start" }}>
+                            {(r.calibrated_risk_score * 100).toFixed(1)}% · {rb.label}
+                          </span>
+                          <div style={{ height: 4, width: 96, borderRadius: 99, background: "rgba(0,0,0,0.06)", overflow: "hidden" }}>
+                            <div style={{ height: "100%", width: `${Math.min(100, r.calibrated_risk_score * 140)}%`, background: r.calibrated_risk_score >= 0.2 ? "var(--danger)" : r.calibrated_risk_score >= 0.1 ? "var(--warn)" : "var(--ok)", borderRadius: 99 }} />
+                          </div>
+                        </div>
                       </td>
                       <td style={{ maxWidth: 280, fontSize: 12.5, color: "var(--text-secondary)" }}>
                         {r.concise_risk_factors}

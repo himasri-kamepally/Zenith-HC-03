@@ -66,7 +66,7 @@ try {
   const homeText = await page.locator('body').innerText();
   await runAxe(page, 'home');
   await shot(page, '02_home');
-  report.screens.home = { ok: homeText.includes('Weekly Care Plan') && homeText.includes('Review Priority Patients') };
+  report.screens.home = { ok: homeText.toLowerCase().includes('weekly care plan') && homeText.includes('Review Priority Patients') };
 
   // 3. Priority Patients + Tabs + Patient Care Summary Drawer
   await page.goto(`${BASE_URL}/priority-patients`, { waitUntil: 'networkidle' });

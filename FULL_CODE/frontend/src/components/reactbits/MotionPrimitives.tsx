@@ -107,24 +107,10 @@ export const BlurReveal: React.FC<{
   children: React.ReactNode;
   delayMs?: number;
 }> = ({ children, delayMs = 0 }) => {
-  const [visible, setVisible] = useState(prefersReducedMotion());
-
-  useEffect(() => {
-    if (prefersReducedMotion()) {
-      setVisible(true);
-      return;
-    }
-    const id = window.setTimeout(() => setVisible(true), 20 + delayMs);
-    return () => window.clearTimeout(id);
-  }, [delayMs]);
-
   return (
     <div
       style={{
-        opacity: visible ? 1 : 0,
-        filter: visible ? "blur(0px)" : "blur(4px)",
-        transform: visible ? "translateY(0)" : "translateY(4px)",
-        transition: "opacity 0.28s ease, filter 0.28s ease, transform 0.28s ease",
+        animation: prefersReducedMotion() ? "none" : `hc03BlurIn 0.28s ease ${delayMs}ms both`,
       }}
     >
       {children}

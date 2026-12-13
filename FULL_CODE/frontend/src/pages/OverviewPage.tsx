@@ -1,17 +1,29 @@
-import React from "react";
+import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { ArrowRight, CheckCircle2, AlertTriangle, Users, HeartHandshake, Sparkles } from "lucide-react";
 import { apiRequest } from "../api/client";
-import type { DashboardResponse } from "../api/types";
+import type { DashboardResponse, PatientListItem } from "../api/types";
 import { SimpleBars } from "../components/SimpleBars";
 import { SpotlightCard, CountUp, BlurReveal } from "../components/reactbits/MotionPrimitives";
+import { CapacityRing, RiskSpectrumBar } from "../components/VisualWidgets";
+import { PatientIntelligenceDrawer } from "../components/PatientIntelligenceDrawer";
 
 export const OverviewPage: React.FC<{ selectedWeek: string }> = ({ selectedWeek }) => {
   const navigate = useNavigate();
+  const [selectedEnc, setSelectedEnc] = useState<string | null>(null);
+
   const dashQ = useQuery({
     queryKey: ["dashboard", selectedWeek],
     queryFn: () => apiRequest<DashboardResponse>(`/api/v1/dashboard?week=${encodeURIComponent(selectedWeek)}`),
+  });
+
+  const topPtsQ = useQuery({
+    queryKey: ["home-top5", selectedWeek],
+    queryFn: () =>
+      apiRequest<{ items: PatientListItem[] }>(
+        `/api/v1/patients?week=${encodeURIComponent(selectedWeek)}&page=1&page_size=5&sort_desc=true`
+      ),
   });
 
   if (dashQ.isLoading) return <div className="panel">Preparing your weekly care plan...</div>;
@@ -22,161 +34,212 @@ export const OverviewPage: React.FC<{ selectedWeek: string }> = ({ selectedWeek 
   const uniqueAssigned = Object.values(sw).reduce((acc: number, v: any) => acc + (v?.unique_patients ?? 0), 0);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-      {/* Hero Guided Care Plan */}
+    <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+      {/* Hero Guided Care Plan + Capacity Ring */}
       <BlurReveal>
         <SpotlightCard
           className="panel"
           style={{
             padding: "26px 28px",
+            background: "linear-gradient(135deg, #ffffff 0%, #f4fbfb 100%)",
           }}
         >
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 20, flexWrap: "wrap" }}>
-            <div style={{ maxWidth: 680 }}>
-              <div style={{ fontSize: 12, fontWeight: 700, color: "var(--teal-700)", letterSpacing: "0.04em", textTransform: "uppercase" }}>
-                Weekly Care Plan · Week of {d.selected_week}
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 24, flexWrap: "wrap" }}>
+            <div style={{ maxWidth: 620 }}>
+              <div style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "4px 10px", borderRadius: 999, background: "var(--accent-soft)", color: "var(--accent)", fontSize: 11.5, fontWeight: 700, letterSpacing: "0.03em" }}>
+                WEEKLY CARE PLAN · {d.selected_week}
               </div>
-              <h2 style={{ margin: "6px 0 8px", fontSize: 22, fontWeight: 700, lineHeight: 1.25 }}>
-                <CountUp to={d.weekly_patient_volume} /> patients were discharged this week. Our team can reach <CountUp to={d.weekly_outreach_capacity} />.
+              <h2 style={{ margin: "10px 0 8px", fontSize: 25, fontWeight: 700, lineHeight: 1.2, letterSpacing: "-0.025em" }}>
+                <CountUp to={d.weekly_patient_volume} /> patients discharged. Focus on the <CountUp to={d.weekly_outreach_capacity} /> who need us most.
               </h2>
-              <p style={{ margin: 0, fontSize: 13.5, color: "var(--text-secondary)" }}>
+              <p style={{ margin: "0 0 18px", fontSize: 14, color: "var(--ink-secondary)" }}>
                 {d.selected_patient_count > 0 ? (
                   <>
-                    <strong>{d.selected_patient_count} priority patients</strong> are currently queued for Monday outreach
-                    {d.pending_escalations > 0 && (
-                      <> — including <strong>{d.pending_escalations}</strong> flagged for clinician safety review</>
-                    )}.
+                    <strong>{d.selected_patient_count} priority patients</strong> are queued for Monday outreach — including{" "}
+                    <strong>{d.pending_escalations}</strong> flagged for clinician safety review.
                   </>
                 ) : (
-                  <>No outreach list has been generated for this week yet. Review and generate this week’s 50-patient priority list to get started.</>
+                  <>No outreach list built for this week yet. Generate your 50-patient priority list in one click.</>
                 )}
               </p>
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                <button type="button" className="btn btn-primary" style={{ padding: "10px 20px" }} onClick={() => navigate("/priority-patients")}>
+                  Review Priority Patients <ArrowRight size={15} />
+                </button>
+                <button type="button" className="btn" onClick={() => navigate("/care-journey")}>
+                  Open Care Journey
+                </button>
+              </div>
             </div>
 
-            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-              <button type="button" className="btn btn-primary" style={{ padding: "10px 18px" }} onClick={() => navigate("/priority-patients")}>
-                Review Priority Patients <ArrowRight size={15} />
-              </button>
-              <button type="button" className="btn" onClick={() => navigate("/care-journey")}>
-                Open Care Journey
-              </button>
+            <div style={{ padding: "14px 20px", borderRadius: 14, background: "rgba(255,255,255,0.88)", border: "1px solid var(--hairline)" }}>
+              <CapacityRing selected={d.selected_patient_count} capacity={d.weekly_outreach_capacity} />
             </div>
           </div>
         </SpotlightCard>
       </BlurReveal>
 
-      {/* 3-Step Coordinator Checklist */}
+      {/* 3-Step Guided Care Flow */}
       <section className="grid-3">
-        <SpotlightCard className="panel" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 10 }}>
+        <SpotlightCard className="panel" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 12 }}>
           <div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--teal-700)", fontWeight: 700, fontSize: 13 }}>
-              <Users size={16} /> Step 1 · Select Outreach List
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 8, color: "var(--accent)", fontWeight: 700, fontSize: 13 }}>
+                <span style={{ width: 26, height: 26, borderRadius: 8, background: "var(--accent-soft)", display: "grid", placeItems: "center" }}>
+                  <Users size={14} />
+                </span>
+                Step 01 · Prioritize
+              </span>
+              <span className="badge badge-ok">Ready</span>
             </div>
-            <div style={{ fontSize: 22, fontWeight: 700, marginTop: 8 }} className="num">
-              <CountUp to={d.selected_patient_count} /> / {d.weekly_outreach_capacity} patients
+            <div style={{ fontSize: 24, fontWeight: 700, marginTop: 12, letterSpacing: "-0.02em" }} className="num">
+              <CountUp to={d.selected_patient_count} /> / {d.weekly_outreach_capacity}
             </div>
-            <p style={{ margin: "4px 0 0", fontSize: 12.5, color: "var(--text-secondary)" }}>
-              Duplicate hospital registrations are automatically grouped so no outreach call slot is wasted.
+            <p style={{ margin: "4px 0 0", fontSize: 12.5, color: "var(--ink-secondary)" }}>
+              Duplicate registrations are grouped automatically so every outreach slot reaches a unique patient.
             </p>
           </div>
-          <button type="button" className="btn btn-sm" style={{ marginTop: 10 }} onClick={() => navigate("/priority-patients")}>
-            Go to Priority Patients
+          <button type="button" className="btn btn-sm" style={{ marginTop: 8, alignSelf: "flex-start" }} onClick={() => navigate("/priority-patients")}>
+            Open List <ArrowRight size={13} />
           </button>
         </SpotlightCard>
 
-        <SpotlightCard className="panel" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 10 }} spotlightColor="rgba(180, 83, 9, 0.08)">
+        <SpotlightCard className="panel" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 12 }} spotlightColor="rgba(146, 64, 14, 0.08)">
           <div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--warn-700)", fontWeight: 700, fontSize: 13 }}>
-              <AlertTriangle size={16} /> Step 2 · Clinician Review &amp; Safety
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 8, color: "var(--warn)", fontWeight: 700, fontSize: 13 }}>
+                <span style={{ width: 26, height: 26, borderRadius: 8, background: "var(--warn-bg)", display: "grid", placeItems: "center" }}>
+                  <AlertTriangle size={14} />
+                </span>
+                Step 02 · Review &amp; Safety
+              </span>
+              <span className="badge badge-warn">{d.pending_escalations} Urgent</span>
             </div>
-            <div style={{ fontSize: 22, fontWeight: 700, marginTop: 8 }} className="num">
-              <CountUp to={d.pending_review_interventions} /> awaiting review
+            <div style={{ fontSize: 24, fontWeight: 700, marginTop: 12, letterSpacing: "-0.02em" }} className="num">
+              <CountUp to={d.pending_review_interventions} /> pending
             </div>
-            <p style={{ margin: "4px 0 0", fontSize: 12.5, color: "var(--text-secondary)" }}>
-              {d.pending_escalations} patient(s) have safety escalation flags requiring doctor or reviewer sign-off.
+            <p style={{ margin: "4px 0 0", fontSize: 12.5, color: "var(--ink-secondary)" }}>
+              Clinical recommendations and safety escalations waiting for doctor or reviewer sign-off.
             </p>
           </div>
-          <button type="button" className="btn btn-sm" style={{ marginTop: 10 }} onClick={() => navigate("/care-journey")}>
-            Review Recommendations
+          <button type="button" className="btn btn-sm" style={{ marginTop: 8, alignSelf: "flex-start" }} onClick={() => navigate("/care-journey")}>
+            Review Queue <ArrowRight size={13} />
           </button>
         </SpotlightCard>
 
-        <SpotlightCard className="panel" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 10 }} spotlightColor="rgba(4, 120, 87, 0.08)">
+        <SpotlightCard className="panel" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 12 }} spotlightColor="rgba(4, 120, 87, 0.08)">
           <div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--ok-700)", fontWeight: 700, fontSize: 13 }}>
-              <HeartHandshake size={16} /> Step 3 · Team Outreach Progress
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 8, color: "var(--ok)", fontWeight: 700, fontSize: 13 }}>
+                <span style={{ width: 26, height: 26, borderRadius: 8, background: "var(--ok-bg)", display: "grid", placeItems: "center" }}>
+                  <HeartHandshake size={14} />
+                </span>
+                Step 03 · Team Outreach
+              </span>
+              <span className="badge badge-neutral">Simulated</span>
             </div>
-            <div style={{ fontSize: 22, fontWeight: 700, marginTop: 8 }} className="num">
-              <CountUp to={d.completed_simulated_interventions} /> completed · <CountUp to={d.simulated_contact_attempts} /> contacted
+            <div style={{ fontSize: 24, fontWeight: 700, marginTop: 12, letterSpacing: "-0.02em" }} className="num">
+              <CountUp to={d.completed_simulated_interventions} /> done · <CountUp to={d.simulated_contact_attempts} /> called
             </div>
-            <p style={{ margin: "4px 0 0", fontSize: 12.5, color: "var(--text-secondary)" }}>
-              {uniqueAssigned} unique patients assigned across Nurse-1, Nurse-2, and Pharmacist-1 (simulated prototype workflow).
+            <p style={{ margin: "4px 0 0", fontSize: 12.5, color: "var(--ink-secondary)" }}>
+              {uniqueAssigned} unique patients assigned across Nurse-1, Nurse-2, and Pharmacist-1.
             </p>
           </div>
-          <button type="button" className="btn btn-sm" style={{ marginTop: 10 }} onClick={() => navigate("/team-workload")}>
-            View Team Workload
+          <button type="button" className="btn btn-sm" style={{ marginTop: 8, alignSelf: "flex-start" }} onClick={() => navigate("/team-workload")}>
+            View Team <ArrowRight size={13} />
           </button>
         </SpotlightCard>
       </section>
 
-      {/* Where our team can make the greatest difference */}
+      {/* Immediate Useful Preview: Top 5 Patients + Visual Distributions */}
       <section className="grid-2">
         <div className="panel">
           <div className="panel-header">
             <div>
-              <h3 className="panel-title">Where Our Team Can Help Most</h3>
-              <div className="panel-sub">Top recommended care actions for patients discharged in {d.selected_week}</div>
+              <h3 className="panel-title">Highest-Risk Discharges This Week</h3>
+              <div className="panel-sub">Click any patient to open their full care story and recommended actions</div>
             </div>
+            <button type="button" className="btn btn-sm" onClick={() => navigate("/priority-patients")}>
+              View All 50
+            </button>
           </div>
-          <SimpleBars
-            items={(d.intervention_distribution || []).slice(0, 6).map((x) => ({
-              label: x.category,
-              value: x.cnt,
-              hint: `${x.cnt} patients`,
-            }))}
-          />
+
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {(topPtsQ.data?.items || []).map((pt, idx) => (
+              <button
+                key={pt.encounter_id}
+                type="button"
+                onClick={() => setSelectedEnc(pt.encounter_id)}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: 12,
+                  padding: "11px 14px",
+                  borderRadius: 11,
+                  border: "1px solid var(--hairline)",
+                  background: "var(--apple-surface-subtle)",
+                  cursor: "pointer",
+                  textAlign: "left",
+                  width: "100%",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                  <span className="mono" style={{ fontWeight: 700, color: "var(--ink-muted)", fontSize: 12 }}>#{idx + 1}</span>
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: 13.5, color: "var(--ink-primary)" }}>
+                      <span className="mono">{pt.encounter_id}</span> · {pt.age}y {pt.sex} · {pt.department}
+                    </div>
+                    <div style={{ fontSize: 12, color: "var(--ink-secondary)", marginTop: 2 }}>
+                      {pt.primary_intervention} · Dx <span className="mono">{pt.primary_dx_norm}</span>
+                    </div>
+                  </div>
+                </div>
+                <span className={`badge ${pt.calibrated_risk_score >= 0.2 ? "badge-danger" : "badge-warn"} mono`}>
+                  {(pt.calibrated_risk_score * 100).toFixed(1)}%
+                </span>
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div className="panel" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 14 }}>
-          <div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+          <div className="panel">
             <div className="panel-header">
               <div>
-                <h3 className="panel-title">Potential Weekly Impact (Planning Estimate)</h3>
-                <div className="panel-sub">Based on prioritizing the highest-risk patients within our {d.weekly_outreach_capacity}-patient limit</div>
-              </div>
-              <span className="badge badge-neutral">Hypothetical</span>
-            </div>
-
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginTop: 8 }}>
-              <div style={{ padding: "12px 14px", background: "var(--bg-subtle)", borderRadius: "var(--radius-sm)", border: "1px solid var(--border)" }}>
-                <div style={{ fontSize: 11.5, color: "var(--text-muted)", fontWeight: 600 }}>Expected Unplanned Readmissions (if no outreach)</div>
-                <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }} className="num">
-                  {d.expected_readmissions_among_selected_predicted}
-                </div>
-              </div>
-              <div style={{ padding: "12px 14px", background: "var(--teal-50)", borderRadius: "var(--radius-sm)", border: "1px solid var(--teal-100)" }}>
-                <div style={{ fontSize: 11.5, color: "var(--teal-700)", fontWeight: 600 }}>Potentially Averted (Moderate Scenario)</div>
-                <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4, color: "var(--teal-700)" }} className="num">
-                  {d.scenario_moderate_readmissions_averted_estimate}
-                </div>
+                <h3 className="panel-title">Week Risk Spectrum ({d.weekly_encounter_volume} Discharges)</h3>
+                <div className="panel-sub">Distribution of calibrated 30-day readmission risk</div>
               </div>
             </div>
+            <RiskSpectrumBar bins={d.risk_distribution || []} />
           </div>
 
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", paddingTop: 10, borderTop: "1px solid var(--border)" }}>
-            <span style={{ fontSize: 12, color: "var(--text-muted)", display: "inline-flex", alignItems: "center", gap: 6 }}>
-              <Sparkles size={14} /> Estimates assume 75% successful contact and 18% relative risk reduction.
-            </span>
-            <button type="button" className="btn btn-sm" onClick={() => navigate("/insights")}>
-              Explore Insights
-            </button>
+          <div className="panel">
+            <div className="panel-header">
+              <div>
+                <h3 className="panel-title">Where Our Team Can Help Most</h3>
+                <div className="panel-sub">Top recommended actions &amp; hypothetical moderate impact</div>
+              </div>
+              <span className="badge badge-teal">
+                <Sparkles size={12} /> ~{d.scenario_moderate_readmissions_averted_estimate} averted (est.)
+              </span>
+            </div>
+            <SimpleBars
+              items={(d.intervention_distribution || []).slice(0, 5).map((x) => ({
+                label: x.category,
+                value: x.cnt,
+                hint: `${x.cnt}`,
+              }))}
+            />
           </div>
         </div>
       </section>
 
-      <div style={{ fontSize: 12, color: "var(--text-muted)", display: "flex", alignItems: "center", gap: 6 }}>
+      <div style={{ fontSize: 12, color: "var(--ink-muted)", display: "flex", alignItems: "center", gap: 6 }}>
         <CheckCircle2 size={14} /> {d.data_distinction_notice}
       </div>
+
+      <PatientIntelligenceDrawer encounterId={selectedEnc} onClose={() => setSelectedEnc(null)} />
     </div>
   );
 };
