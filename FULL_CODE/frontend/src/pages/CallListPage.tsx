@@ -75,6 +75,13 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
   });
 
   const wl = detailQ.data;
+  const stats = useMemo(() => {
+    const sel = wl?.selected || [];
+    const avgRisk = sel.length ? sel.reduce((a: number, r: any) => a + (r.calibrated_risk_score || 0), 0) / sel.length : 0;
+    const escalations = sel.filter((r: any) => r.requires_clinician_escalation).length;
+    return { count: sel.length, avgRisk, escalations };
+  }, [wl]);
+
   const rows = useMemo(() => {
     let src = tab === "selected" ? wl?.selected || [] : wl?.waitlist || [];
     if (mode === "operational") {
@@ -251,6 +258,33 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
         )}
       </div>
 
+      {/* Quiet Operational Summary Strip */}
+      {tab !== "registry" && wl && mode === "operational" && (
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: 12,
+            padding: "10px 16px",
+            borderRadius: "var(--radius)",
+            background: "var(--apple-surface-subtle)",
+            border: "1px solid var(--hairline)",
+            fontSize: 13,
+          }}
+        >
+          <div>
+            Showing <strong>{rows.length}</strong> prioritized patients for <strong>{selectedWeek}</strong> · Average 30-day risk{" "}
+            <strong className="mono">{(stats.avgRisk * 100).toFixed(1)}%</strong>
+          </div>
+          <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+            <span className="badge badge-danger">{stats.escalations} Safety Reviews</span>
+            <span style={{ fontSize: 12, color: "var(--ink-muted)" }}>Click any patient row to open their care story</span>
+          </div>
+        </div>
+      )}
+
       {/* Content */}
       {tab === "registry" ? (
         <PatientsPage selectedWeek={selectedWeek} embedded />
@@ -349,8 +383,10 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
                           </div>
                         </div>
                       </td>
-                      <td style={{ maxWidth: 280, fontSize: 12.5, color: "var(--text-secondary)" }}>
-                        {r.concise_risk_factors}
+                      <td style={{ maxWidth: 270, fontSize: 12.5, color: "var(--ink-secondary)" }}>
+                        <div style={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
+                          {r.concise_risk_factors}
+                        </div>
                       </td>
                       <td style={{ fontWeight: 600, fontSize: 12.5 }}>
                         {r.primary_intervention}
@@ -361,13 +397,16 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
                         </span>
                       </td>
                       <td>
-                        <div style={{ display: "flex", gap: 4, flexWrap: "wrap", alignItems: "center" }}>
+                        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                           {r.requires_clinician_escalation && (
                             <span className="badge badge-danger" title="Requires clinician safety review">
                               <AlertTriangle size={11} /> Safety Review
                             </span>
                           )}
-                          <span className="badge badge-neutral">{r.review_status}</span>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, color: "var(--ink-secondary)" }}>
+                            <span style={{ width: 7, height: 7, borderRadius: 99, background: r.review_status.toLowerCase().includes("approved") ? "var(--ok)" : "var(--warn)" }} />
+                            {r.review_status}
+                          </span>
                         </div>
                       </td>
                     </tr>

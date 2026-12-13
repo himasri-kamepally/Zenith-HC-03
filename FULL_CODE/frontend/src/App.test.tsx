@@ -12,7 +12,7 @@ describe("HC-03 Frontend Unit Tests", () => {
 
   it("renders synthetic-data login screen when unauthenticated", () => {
     render(<App />);
-    expect(screen.getByRole("heading", { name: /Care Coordination/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Every Monday morning, 50 patients matter most/i })).toBeInTheDocument();
     expect(screen.getByText(/official synthetic hospital records/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Open Care Workbench/i })).toBeInTheDocument();
   });
@@ -28,7 +28,7 @@ describe("HC-03 Frontend Unit Tests", () => {
 
   it("allows changing demo role on login form", () => {
     render(<App />);
-    const select = screen.getByLabelText(/Team Role/i) as HTMLSelectElement;
+    const select = screen.getByLabelText(/Enter Workbench as Role/i) as HTMLSelectElement;
     fireEvent.change(select, { target: { value: "admin" } });
     expect(select.value).toBe("admin");
   });
