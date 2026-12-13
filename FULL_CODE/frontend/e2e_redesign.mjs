@@ -52,12 +52,11 @@ attachListeners(page);
 try {
   // 1. Login
   await page.goto(`${BASE_URL}/login`, { waitUntil: 'networkidle' });
-  await page.waitForSelector('#login-password', { timeout: 15000 });
+  await page.waitForSelector('#login-user', { timeout: 15000 });
   await runAxe(page, 'login');
   await shot(page, '01_login');
 
   await page.locator('#login-user').selectOption('coordinator');
-  await page.locator('#login-password').fill('coord-demo-26');
   await page.locator('button[type="submit"]').click();
   await page.waitForURL((u) => !u.pathname.includes('/login'), { timeout: 15000 });
   await page.waitForLoadState('networkidle');
@@ -145,7 +144,6 @@ try {
   attachListeners(adminPage);
   await adminPage.goto(`${BASE_URL}/login`, { waitUntil: 'networkidle' });
   await adminPage.locator('#login-user').selectOption('admin');
-  await adminPage.locator('#login-password').fill('admin-demo-26');
   await adminPage.locator('button[type="submit"]').click();
   await adminPage.waitForURL((u) => !u.pathname.includes('/login'), { timeout: 15000 });
   await adminPage.goto(`${BASE_URL}/config`, { waitUntil: 'networkidle' });

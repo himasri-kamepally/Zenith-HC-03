@@ -14,7 +14,6 @@ const DEMO_ROLES = [
 export const LoginPage: React.FC = () => {
   const { login } = useAuth();
   const [username, setUsername] = useState("coordinator");
-  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -23,7 +22,7 @@ export const LoginPage: React.FC = () => {
     setError(null);
     setLoading(true);
     try {
-      await login(username, password);
+      await login(username, "");
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : "Sign-in failed. Verify the backend is running.");
     } finally {
@@ -60,7 +59,7 @@ export const LoginPage: React.FC = () => {
         <div className="banner banner-info" style={{ fontSize: 12 }}>
           <ShieldAlert size={16} style={{ flexShrink: 0, marginTop: 1 }} />
           <div>
-            <strong>Offline Prototype Notice:</strong> Operates exclusively on official synthetic hospital records. Select your role and enter the local passphrase from your team documentation.
+            <strong>Offline Prototype Notice:</strong> Operates exclusively on official synthetic hospital records. Select a team role below to enter the workbench.
           </div>
         </div>
 
@@ -93,24 +92,8 @@ export const LoginPage: React.FC = () => {
             </div>
           </div>
 
-          <div>
-            <label htmlFor="login-password" style={{ display: "block", fontSize: 12.5, fontWeight: 600, marginBottom: 5 }}>
-              Passphrase
-            </label>
-            <input
-              id="login-password"
-              type="password"
-              className="input"
-              style={{ width: "100%" }}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter local passphrase"
-              required
-            />
-          </div>
-
           <button type="submit" className="btn btn-primary" disabled={loading} style={{ justifyContent: "center", padding: "10px 14px" }}>
-            {loading ? "Signing in..." : "Open Care Workbench"}
+            {loading ? "Opening..." : "Open Care Workbench"}
           </button>
         </form>
       </div>
