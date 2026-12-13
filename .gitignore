@@ -14,9 +14,9 @@ __pycache__/
 dist/
 build/
 
-# Datasets (excluded from Git per official submission instructions)
+# Official organizer pack & datasets (excluded from Git per official submission instructions)
 data/
-H3_30Day_Readmission_Risk/H3_30Day_Readmission_Risk/data/
+H3_30Day_Readmission_Risk/
 *.parquet
 
 # Downloaded / trained model artifacts

@@ -7,7 +7,7 @@
 - **Locked Holdout (Semi-Independent):** Primary `0.492326` vs baseline `0.404629`; AUC-PR `0.228145`; Recall@50 `0.575924`; ECE `0.014651`; ROC-AUC `0.778105`; Brier `0.064579`. Hidden test score is unknown.
 - **Phase 7 Enhancements:**
   1. Fixed `390x844` mobile horizontal overflow (`scrollWidth: 390`, `hasOverflow: false`).
-  2. Initialized Git repository with verified `.gitignore` exclusions.
+  2. Initialized Git repository with verified `.gitignore` exclusions (`H3_30Day_Readmission_Risk/`, `data/`, `models/`, `.env`, `.venv/`, `node_modules/`).
   3. Completed genuine fresh-clone reconstruction (`npm ci`, `vite build`, `pip install -r FULL_CODE\requirements-lock.txt`, `phase2_finalize`, `MAX_ABS_DIFF: 0.0`, `4 passed` in `test_phase6.py`).
-  4. Verified strict offline network-isolated operation (`0` external requests).
+  4. Verified offline operation using browser-level network isolation and proxy-based testing (`0` external requests).
   5. Added Windows one-command launcher (`FULL_CODE/launch_demo.bat`), portable root `README.md`, and complete team/jury preparation package.

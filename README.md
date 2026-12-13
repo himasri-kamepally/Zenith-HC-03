@@ -35,7 +35,7 @@
 ### Prerequisites
 - Python 3.14+ (or compatible Python 3.11+)
 - Node.js 20+ and npm
-- Official organizer datasets placed in `H3_30Day_Readmission_Risk/H3_30Day_Readmission_Risk/data/`
+- Official organizer resource pack extracted locally at `H3_30Day_Readmission_Risk/H3_30Day_Readmission_Risk/` (containing `data/`, `evaluate.py`, etc. — excluded from Git and the submission ZIP per organizer rules)
 
 ### Step 1: Python Environment
 ```powershell
@@ -88,7 +88,7 @@ $env:PYTHONPATH = "FULL_CODE\src"
 
 ## 4. Repository & Submission Structure
 - `README.md` — Project overview and reproducible instructions
-- `.gitignore` — Excludes `data/`, `models/`, `.env`, `.venv/`, `node_modules/`, `FULL_CODE/frontend/dist/`, `*.db`, and temp artifacts while preserving `submission/H3_predictions.csv`
+- `.gitignore` — Excludes `H3_30Day_Readmission_Risk/`, `data/`, `models/`, `.env`, `.venv/`, `node_modules/`, `FULL_CODE/frontend/dist/`, `*.db`, and temp artifacts while preserving `submission/H3_predictions.csv`
 - `submission/H3_predictions.csv` — Final `5,486`-row test predictions (`encounter_id`, `risk_score`)
 - `FULL_CODE/` — Source code (`src/h3_readmission/`), configs, frontend (`frontend/`), scripts, tests, and documentation (`docs/`)
 

@@ -61,10 +61,20 @@ def main() -> None:
         "evaluate_sha256": sha256_file(paths.official_evaluator),
     }
 
-    # 4. Git status check
+    # 4. Git status & permitted root structure check
     git_proc = subprocess.run(["git", "status", "--short"], cwd=root, capture_output=True, text=True)
     checks["git_initialized"] = git_proc.returncode == 0
     checks["git_note"] = git_proc.stderr.strip() if git_proc.returncode != 0 else "Git repository active"
+
+    permitted_roots = {"README.md", ".gitignore", "submission", "FULL_CODE", "LICENSE"}
+    ls_proc = subprocess.run(["git", "ls-tree", "--name-only", "HEAD"], cwd=root, capture_output=True, text=True)
+    tracked_roots = {line.strip() for line in ls_proc.stdout.splitlines() if line.strip()} if ls_proc.returncode == 0 else set()
+    unexpected_roots = sorted(tracked_roots - permitted_roots)
+    checks["root_structure_compliant"] = {
+        "tracked_roots": sorted(tracked_roots),
+        "unexpected_roots": unexpected_roots,
+        "passed": len(unexpected_roots) == 0 and {"README.md", ".gitignore", "submission", "FULL_CODE"}.issubset(tracked_roots),
+    }
 
     # 5. Clean-room isolated directory reproducibility test
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
