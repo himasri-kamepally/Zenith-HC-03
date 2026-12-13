@@ -1,0 +1,120 @@
+"""Pydantic v2 request and response schemas for HC-03 API v1."""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Any
+
+from pydantic import BaseModel, Field, field_validator
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class LoginResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    username: str
+    display_name: str
+    role: str
+    permissions: list[str]
+    auth_notice: str = "Prototype local authentication only; not a clinically certified production security system."
+
+
+class SingleEncounterInput(BaseModel):
+    encounter_id: str = "SYNTH-001"
+    patient_id: str = "UHID-SYNTH-001"
+    admit_date: str
+    discharge_date: str
+    age: int = Field(..., ge=18, le=120)
+    sex: str
+    payer_type: str
+    admission_type: str
+    department: str
+    primary_dx_code: str
+    primary_dx_desc: str | None = None
+    secondary_dx_codes: str | None = None
+    n_secondary_dx: int = Field(0, ge=0)
+    procedures: str | None = None
+    length_of_stay_days: int = Field(..., ge=1)
+    prior_admissions_6m: int = Field(0, ge=0)
+    prior_admissions_12m: int = Field(0, ge=0)
+    prior_ed_visits_12m: int = Field(0, ge=0)
+    days_since_last_discharge: float | None = Field(None, ge=0)
+    discharge_disposition: str
+    n_discharge_medications: int = Field(0, ge=0)
+    followup_scheduled: str | None = None
+    hb_g_dl: float | None = None
+    creatinine_mg_dl: float | None = None
+    sodium_mmol_l: float | None = None
+    potassium_mmol_l: float | None = None
+    albumin_g_dl: float | None = None
+    hba1c_pct: float | None = None
+    wbc_10e9_l: float | None = None
+
+    @field_validator("admit_date", "discharge_date")
+    @classmethod
+    def _validate_iso_date(cls, v: str) -> str:
+        try:
+            date.fromisoformat(str(v).strip())
+        except ValueError as exc:
+            raise ValueError(f"Invalid ISO date '{v}'; expected YYYY-MM-DD.") from exc
+        return str(v).strip()
+
+
+class WorklistGenerateRequest(BaseModel):
+    discharge_week_start: str
+    capacity: int = Field(50, ge=1, le=500)
+    waitlist_size: int = Field(15, ge=0, le=100)
+    mode: str = Field("operational", pattern="^(operational|official)$")
+    forced_entity_ids: dict[str, str] = Field(default_factory=dict)
+    excluded_entity_ids: dict[str, str] = Field(default_factory=dict)
+
+
+class WorklistApproveRequest(BaseModel):
+    note: str = "Approved for Monday morning outreach"
+
+
+class InterventionActionRequest(BaseModel):
+    action: str = Field(..., pattern="^(approve|reject|assign|reassign|defer|contact_attempted|contact_completed|contact_unsuccessful|follow_up_arranged|escalate|complete|close)$")
+    assigned_staff: str | None = None
+    reason: str | None = None
+    note: str = ""
+
+
+class WorkflowTransitionRequest(BaseModel):
+    to_status: str
+    note: str = ""
+    assigned_staff: str | None = None
+    override_reason: str | None = None
+    recommendation_approved: bool | None = None
+
+
+class StaffAvailabilityRequest(BaseModel):
+    available: bool
+    count: int | None = Field(None, ge=0, le=20)
+    max_weekly_tasks_assumption: int | None = Field(None, ge=1, le=200)
+
+
+class ImpactSimulationRequest(BaseModel):
+    discharge_week_start: str | None = None
+    capacity: int = Field(50, ge=1, le=500)
+    scenario: str = Field("moderate", pattern="^(conservative|moderate|optimistic|custom)$")
+    contact_success_prob: float | None = Field(None, gt=0.0, le=1.0)
+    relative_risk_reduction: float | None = Field(None, gt=0.0, le=1.0)
+
+
+class ConfigUpdateRequest(BaseModel):
+    default_weekly_capacity: int | None = Field(None, ge=1, le=500)
+    reserve_waitlist_size: int | None = Field(None, ge=0, le=100)
+    pharmacist_available: bool | None = None
+    nurse_count: int | None = Field(None, ge=1, le=20)
+    preview_only: bool = False
+    reason: str = "Configuration update"
+
+
+class DemoResetRequest(BaseModel):
+    confirm: bool
+    confirmation_phrase: str

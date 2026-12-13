@@ -1,0 +1,44 @@
+version: "1.0.0"
+hospital_name: "Chandrapuri District Hospital"
+
+prioritization:
+  default_weekly_capacity: 50
+  deduplicate_high_confidence_operational: true
+  reserve_waitlist_size: 15
+
+staff:
+  roles:
+    nurse:
+      count: 2
+      available: true
+      label: "Care Coordination Nurse"
+    pharmacist:
+      count: 1
+      available: true
+      label: "Clinical Pharmacist"
+  fallback_role_when_pharmacist_unavailable: "nurse"
+
+safety:
+  ambiguous_creatinine_range_mg_dl: [20.0, 35.0]
+  critical_lab_thresholds:
+    hb_g_dl_low: 7.0
+    potassium_mmol_l_high: 5.5
+    potassium_mmol_l_low: 3.0
+    sodium_mmol_l_low: 125.0
+    creatinine_mg_dl_high: 3.0
+  require_human_review_for_all_recommendations: true
+  disclaimer: "CLINICAL DECISION SUPPORT ONLY: Risk scores and suggested interventions assist clinicians and do not replace medical judgment, emergency triage, or prescribing authority."
+
+impact_scenarios:
+  conservative:
+    contact_success_prob: 0.65
+    relative_risk_reduction: 0.12
+    description: "Conservative outreach reach (65%) and modest relative risk reduction (12%)"
+  moderate:
+    contact_success_prob: 0.75
+    relative_risk_reduction: 0.18
+    description: "Moderate outreach reach (75%) and literature-informed relative risk reduction (18%)"
+  optimistic:
+    contact_success_prob: 0.85
+    relative_risk_reduction: 0.25
+    description: "Optimistic outreach reach (85%) and high-adherence relative risk reduction (25%)"

@@ -1,0 +1,106 @@
+{
+  "baseUrl": "http://127.0.0.1:8011",
+  "screens": {
+    "login": {
+      "ok": true,
+      "landedUrl": "http://127.0.0.1:8011/"
+    },
+    "overview": {
+      "ok": true,
+      "length": 2049
+    },
+    "callList": {
+      "ok": true
+    },
+    "patientDrawer": {
+      "ok": true
+    },
+    "patientRegistry": {
+      "ok": true
+    },
+    "careWorkflow": {
+      "ok": true
+    },
+    "staffWorkload": {
+      "ok": true
+    },
+    "impactSimulator": {
+      "ok": true
+    },
+    "fairnessObservatory": {
+      "ok": true
+    },
+    "modelLab": {
+      "ok": true
+    },
+    "configuration": {
+      "ok": true
+    },
+    "auditHistory": {
+      "ok": true
+    }
+  },
+  "axe": {
+    "login": {
+      "totalViolations": 0,
+      "severeCount": 0,
+      "severe": []
+    },
+    "overview": {
+      "totalViolations": 0,
+      "severeCount": 0,
+      "severe": []
+    },
+    "call_list": {
+      "totalViolations": 0,
+      "severeCount": 0,
+      "severe": []
+    },
+    "fairness": {
+      "totalViolations": 0,
+      "severeCount": 0,
+      "severe": []
+    },
+    "model_lab": {
+      "totalViolations": 0,
+      "severeCount": 0,
+      "severe": []
+    }
+  },
+  "viewports": {
+    "1920x1080": {
+      "scrollWidth": 1920,
+      "innerWidth": 1920,
+      "hasOverflow": false
+    },
+    "1440x900": {
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "hasOverflow": false
+    },
+    "1366x768": {
+      "scrollWidth": 1366,
+      "innerWidth": 1366,
+      "hasOverflow": false
+    },
+    "768x1024": {
+      "scrollWidth": 768,
+      "innerWidth": 768,
+      "hasOverflow": false
+    },
+    "390x844": {
+      "scrollWidth": 461,
+      "innerWidth": 390,
+      "hasOverflow": true
+    }
+  },
+  "playground": {
+    "clicked": true,
+    "risk1": "23.4%",
+    "risk2": "13.1%",
+    "changed": true
+  },
+  "consoleErrors": [],
+  "pageErrors": [],
+  "failedRequests": []
+}

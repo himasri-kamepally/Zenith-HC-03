@@ -1,0 +1,319 @@
+{
+  "exposure_audit": {
+    "protected_holdout": {
+      "cohort": "protected_holdout",
+      "n_encounters": 2850,
+      "n_entities": 2850,
+      "holdout_encounter_overlap": 2850,
+      "holdout_entity_overlap": 2850,
+      "date_min": "2025-03-03",
+      "date_max": "2025-06-01"
+    },
+    "cohorts_checked": [
+      {
+        "cohort": "strict_fit",
+        "n_encounters": 9674,
+        "n_entities": 7530,
+        "holdout_encounter_overlap": 0,
+        "holdout_entity_overlap": 0,
+        "date_min": "2024-01-01",
+        "date_max": "2024-11-02"
+      },
+      {
+        "cohort": "strict_dev_val",
+        "n_encounters": 2624,
+        "n_entities": 2624,
+        "holdout_encounter_overlap": 0,
+        "holdout_entity_overlap": 0,
+        "date_min": "2024-12-02",
+        "date_max": "2025-03-02"
+      },
+      {
+        "cohort": "rolling_w1_sep24_fit",
+        "n_encounters": 7676,
+        "n_entities": 6060,
+        "holdout_encounter_overlap": 0,
+        "holdout_entity_overlap": 442,
+        "date_min": "2024-01-01",
+        "date_max": "2024-08-03"
+      },
+      {
+        "cohort": "rolling_w2_nov24_fit",
+        "n_encounters": 9924,
+        "n_entities": 7649,
+        "holdout_encounter_overlap": 0,
+        "holdout_entity_overlap": 554,
+        "date_min": "2024-01-01",
+        "date_max": "2024-10-05"
+      },
+      {
+        "cohort": "rolling_w3_jan25_fit",
+        "n_encounters": 12268,
+        "n_entities": 9151,
+        "holdout_encounter_overlap": 0,
+        "holdout_entity_overlap": 656,
+        "date_min": "2024-01-01",
+        "date_max": "2024-12-07"
+      },
+      {
+        "cohort": "rolling_w1_sep24_val",
+        "n_encounters": 2193,
+        "n_entities": 2193,
+        "holdout_encounter_overlap": 0,
+        "holdout_entity_overlap": 207,
+        "date_min": "2024-09-02",
+        "date_max": "2024-11-01"
+      },
+      {
+        "cohort": "rolling_w2_nov24_val",
+        "n_encounters": 2043,
+        "n_entities": 2043,
+        "holdout_encounter_overlap": 0,
+        "holdout_entity_overlap": 220,
+        "date_min": "2024-11-04",
+        "date_max": "2025-01-03"
+      },
+      {
+        "cohort": "rolling_w3_jan25_val",
+        "n_encounters": 1942,
+        "n_entities": 1942,
+        "holdout_encounter_overlap": 0,
+        "holdout_entity_overlap": 246,
+        "date_min": "2025-01-06",
+        "date_max": "2025-03-02"
+      },
+      {
+        "cohort": "phase1_org_val",
+        "n_encounters": 5610,
+        "n_entities": 5474,
+        "holdout_encounter_overlap": 2491,
+        "holdout_entity_overlap": 2850,
+        "date_min": "2024-12-02",
+        "date_max": "2025-06-01"
+      },
+      {
+        "cohort": "phase1_full_oof",
+        "n_encounters": 20044,
+        "n_entities": 13586,
+        "holdout_encounter_overlap": 2850,
+        "holdout_entity_overlap": 2850,
+        "date_min": "2024-01-01",
+        "date_max": "2025-06-01"
+      }
+    ],
+    "buffer_verification": {
+      "strict_fit_max_discharge": "2024-11-02",
+      "strict_dev_val_min_discharge": "2024-12-02",
+      "strict_buffer_days": 30,
+      "strict_dev_val_max_discharge": "2025-03-02",
+      "holdout_min_discharge": "2025-03-03"
+    }
+  },
+  "cohort_profiles": [
+    {
+      "cohort": "full_train",
+      "n_encounters": 20044,
+      "n_entities": 13586,
+      "mean_age": 49.14,
+      "pct_female": 59.0,
+      "pct_emergency": 93.09,
+      "pct_obgyn": 24.78,
+      "pct_lama": 5.49,
+      "mean_prior_admit_6m": 0.437,
+      "mean_meds": 6.3,
+      "pct_has_prior_admit": 52.91,
+      "unplanned_30d_rate": 0.1351,
+      "planned_30d_rate": 0.0196
+    },
+    {
+      "cohort": "strict_fit_multistay",
+      "n_encounters": 9674,
+      "n_entities": 7530,
+      "mean_age": 46.64,
+      "pct_female": 59.8,
+      "pct_emergency": 92.87,
+      "pct_obgyn": 27.33,
+      "pct_lama": 5.44,
+      "mean_prior_admit_6m": 0.339,
+      "mean_meds": 6.01,
+      "pct_has_prior_admit": 44.19,
+      "unplanned_30d_rate": 0.111,
+      "planned_30d_rate": 0.0184
+    },
+    {
+      "cohort": "strict_fit_single_stay_patients",
+      "n_encounters": 5979,
+      "n_entities": 5979,
+      "mean_age": 43.3,
+      "pct_female": 63.77,
+      "pct_emergency": 93.78,
+      "pct_obgyn": 33.47,
+      "pct_lama": 4.38,
+      "mean_prior_admit_6m": 0.053,
+      "mean_meds": 5.63,
+      "pct_has_prior_admit": 28.45,
+      "unplanned_30d_rate": 0.0059,
+      "planned_30d_rate": 0.0005
+    },
+    {
+      "cohort": "strict_fit_multi_stay_patients",
+      "n_encounters": 3695,
+      "n_entities": 1551,
+      "mean_age": 52.04,
+      "pct_female": 53.37,
+      "pct_emergency": 91.39,
+      "pct_obgyn": 17.4,
+      "pct_lama": 7.14,
+      "mean_prior_admit_6m": 0.801,
+      "mean_meds": 6.62,
+      "pct_has_prior_admit": 69.66,
+      "unplanned_30d_rate": 0.2812,
+      "planned_30d_rate": 0.0474
+    },
+    {
+      "cohort": "strict_fit_index_random",
+      "n_encounters": 7530,
+      "n_entities": 7530,
+      "mean_age": 44.81,
+      "pct_female": 62.03,
+      "pct_emergency": 93.57,
+      "pct_obgyn": 30.66,
+      "pct_lama": 4.87,
+      "mean_prior_admit_6m": 0.173,
+      "mean_meds": 5.81,
+      "pct_has_prior_admit": 36.27,
+      "unplanned_30d_rate": 0.0571,
+      "planned_30d_rate": 0.0084
+    },
+    {
+      "cohort": "strict_fit_index_earliest",
+      "n_encounters": 7530,
+      "n_entities": 7530,
+      "mean_age": 44.78,
+      "pct_female": 62.03,
+      "pct_emergency": 93.75,
+      "pct_obgyn": 30.66,
+      "pct_lama": 5.35,
+      "mean_prior_admit_6m": 0.072,
+      "mean_meds": 5.81,
+      "pct_has_prior_admit": 30.84,
+      "unplanned_30d_rate": 0.0954,
+      "planned_30d_rate": 0.0127
+    },
+    {
+      "cohort": "strict_fit_index_latest",
+      "n_encounters": 7530,
+      "n_entities": 7530,
+      "mean_age": 44.82,
+      "pct_female": 62.03,
+      "pct_emergency": 93.33,
+      "pct_obgyn": 30.61,
+      "pct_lama": 4.34,
+      "mean_prior_admit_6m": 0.279,
+      "mean_meds": 5.79,
+      "pct_has_prior_admit": 41.08,
+      "unplanned_30d_rate": 0.0072,
+      "planned_30d_rate": 0.0011
+    },
+    {
+      "cohort": "strict_dev_val",
+      "n_encounters": 2624,
+      "n_entities": 2624,
+      "mean_age": 47.69,
+      "pct_female": 61.81,
+      "pct_emergency": 93.79,
+      "pct_obgyn": 27.78,
+      "pct_lama": 5.22,
+      "mean_prior_admit_6m": 0.289,
+      "mean_meds": 6.19,
+      "pct_has_prior_admit": 53.32,
+      "unplanned_30d_rate": 0.0564,
+      "planned_30d_rate": 0.005
+    },
+    {
+      "cohort": "organizer_val",
+      "n_encounters": 5610,
+      "n_entities": 5474,
+      "mean_age": 47.8,
+      "pct_female": 61.43,
+      "pct_emergency": 93.57,
+      "pct_obgyn": 27.99,
+      "pct_lama": 5.17,
+      "mean_prior_admit_6m": 0.262,
+      "mean_meds": 6.15,
+      "pct_has_prior_admit": 52.39,
+      "unplanned_30d_rate": 0.0742,
+      "planned_30d_rate": 0.0114
+    },
+    {
+      "cohort": "protected_holdout",
+      "n_encounters": 2850,
+      "n_entities": 2850,
+      "mean_age": 47.94,
+      "pct_female": 61.19,
+      "pct_emergency": 93.26,
+      "pct_obgyn": 28.35,
+      "pct_lama": 5.12,
+      "mean_prior_admit_6m": 0.318,
+      "mean_meds": 6.11,
+      "pct_has_prior_admit": 54.6,
+      "unplanned_30d_rate": 0.0758,
+      "planned_30d_rate": 0.0112
+    },
+    {
+      "cohort": "official_test",
+      "n_encounters": 5486,
+      "n_entities": 5345,
+      "mean_age": 49.36,
+      "pct_female": 59.41,
+      "pct_emergency": 93.04,
+      "pct_obgyn": 25.26,
+      "pct_lama": 5.69,
+      "mean_prior_admit_6m": 0.331,
+      "mean_meds": 6.14,
+      "pct_has_prior_admit": 58.44
+    }
+  ],
+  "covariate_psi": [
+    {
+      "feature": "age",
+      "psi_fit_vs_dev": 0.0112,
+      "psi_fit_vs_test": 0.0323
+    },
+    {
+      "feature": "length_of_stay_days",
+      "psi_fit_vs_dev": 0.012,
+      "psi_fit_vs_test": 0.0059
+    },
+    {
+      "feature": "prior_admissions_6m",
+      "psi_fit_vs_dev": 0.0037,
+      "psi_fit_vs_test": 0.0005
+    },
+    {
+      "feature": "prior_admissions_12m",
+      "psi_fit_vs_dev": 0.0009,
+      "psi_fit_vs_test": 0.0048
+    },
+    {
+      "feature": "n_discharge_medications",
+      "psi_fit_vs_dev": 0.0092,
+      "psi_fit_vs_test": 0.004
+    },
+    {
+      "feature": "days_since_last_discharge",
+      "psi_fit_vs_dev": 0.2055,
+      "psi_fit_vs_test": 0.2685
+    },
+    {
+      "feature": "hb_g_dl",
+      "psi_fit_vs_dev": 0.0044,
+      "psi_fit_vs_test": 0.0037
+    },
+    {
+      "feature": "albumin_g_dl",
+      "psi_fit_vs_dev": 0.0087,
+      "psi_fit_vs_test": 0.0117
+    }
+  ]
+}

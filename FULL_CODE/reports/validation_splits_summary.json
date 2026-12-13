@@ -1,0 +1,118 @@
+{
+  "full_train": {
+    "split": "full_train",
+    "n_encounters": 20044,
+    "n_patient_ids": 13975,
+    "n_entity_patient_ids": 13578,
+    "date_range": [
+      "2024-01-01",
+      "2025-06-01"
+    ],
+    "n_weeks": 74,
+    "weekly_size_min_max_mean": [
+      225,
+      322,
+      270.9
+    ],
+    "unplanned_30d_rate": 0.1351,
+    "n_unplanned": 2708
+  },
+  "organizer_temporal_6m": {
+    "fit": {
+      "split": "organizer_fit",
+      "n_encounters": 10529,
+      "n_patient_ids": 8365,
+      "n_entity_patient_ids": 8120,
+      "date_range": [
+        "2024-01-01",
+        "2024-12-01"
+      ],
+      "n_weeks": 48,
+      "weekly_size_min_max_mean": [
+        187,
+        262,
+        219.4
+      ],
+      "unplanned_30d_rate": 0.1054,
+      "n_unplanned": 1110
+    },
+    "val": {
+      "split": "organizer_val",
+      "n_encounters": 5610,
+      "n_patient_ids": 5610,
+      "n_entity_patient_ids": 5472,
+      "date_range": [
+        "2024-12-02",
+        "2025-06-01"
+      ],
+      "n_weeks": 26,
+      "weekly_size_min_max_mean": [
+        179,
+        246,
+        215.8
+      ],
+      "unplanned_30d_rate": 0.0742,
+      "n_unplanned": 416
+    },
+    "entity_overlap_count": 14
+  },
+  "strict_entity_temporal_with_holdout": {
+    "fit": {
+      "split": "strict_fit",
+      "n_encounters": 9674,
+      "n_patient_ids": 7750,
+      "n_entity_patient_ids": 7524,
+      "date_range": [
+        "2024-01-01",
+        "2024-11-02"
+      ],
+      "n_weeks": 44,
+      "weekly_size_min_max_mean": [
+        186,
+        261,
+        219.9
+      ],
+      "unplanned_30d_rate": 0.111,
+      "n_unplanned": 1074
+    },
+    "dev_val": {
+      "split": "strict_dev_val",
+      "n_encounters": 2624,
+      "n_patient_ids": 2624,
+      "n_entity_patient_ids": 2624,
+      "date_range": [
+        "2024-12-02",
+        "2025-03-02"
+      ],
+      "n_weeks": 13,
+      "weekly_size_min_max_mean": [
+        172,
+        228,
+        201.8
+      ],
+      "unplanned_30d_rate": 0.056,
+      "n_unplanned": 147
+    },
+    "protected_holdout": {
+      "split": "strict_protected_holdout",
+      "n_encounters": 2848,
+      "n_patient_ids": 2848,
+      "n_entity_patient_ids": 2848,
+      "date_range": [
+        "2025-03-03",
+        "2025-06-01"
+      ],
+      "n_weeks": 13,
+      "weekly_size_min_max_mean": [
+        192,
+        240,
+        219.1
+      ],
+      "unplanned_30d_rate": 0.0755,
+      "n_unplanned": 215
+    },
+    "entity_overlap_fit_val": 0,
+    "entity_overlap_fit_holdout": 0,
+    "entity_overlap_val_holdout": 0
+  }
+}

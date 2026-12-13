@@ -1,0 +1,12 @@
+{
+  "cold_startup_ms": 12306.99,
+  "warm_startup_ms": 2152.89,
+  "dashboard_ms": 50.0,
+  "patient_list_page25_ms": 9.69,
+  "explanation_first_lazy_ms": 389.4,
+  "explanation_cached_ms": 17.49,
+  "single_prediction_with_shap_ms": 343.31,
+  "worklist_50_generate_ms": 22.43,
+  "pdf_export_ms": 1982.75,
+  "openapi_paths_count": 26
+}

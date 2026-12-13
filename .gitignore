@@ -1,0 +1,63 @@
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Python caches & artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+dist/
+build/
+
+# Datasets (excluded from Git per official submission instructions)
+data/
+H3_30Day_Readmission_Risk/H3_30Day_Readmission_Risk/data/
+*.parquet
+
+# Downloaded / trained model artifacts
+models/
+*.pkl
+*.joblib
+*.cbm
+*.lgb
+*.xgb
+*.onnx
+
+# Secrets & environment files
+.env
+.env.*
+*.pem
+*.key
+
+# Node / frontend dependencies & builds
+node_modules/
+FULL_CODE/frontend/dist/
+
+# Runtime SQLite databases
+*.db
+*.db-wal
+*.db-shm
+
+# OS / IDE files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Temporary evaluation outputs & training logs
+catboost_info/
+FULL_CODE/reports/phase6_screenshots/
+score.json
+check.json
+val.json
+val_labels.csv
+val_pred.csv
+
+# Keep submission/H3_predictions.csv tracked in Git!
+!submission/
+!submission/H3_predictions.csv

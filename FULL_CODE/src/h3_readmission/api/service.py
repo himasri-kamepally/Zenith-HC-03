@@ -1,0 +1,815 @@
+"""Core application service orchestrating ML inference, CDS, persistence, and reporting."""
+
+from __future__ import annotations
+
+import json
+import time
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+import shap
+
+from h3_readmission.api.storage import CareAppDB, ConflictError, INTERVENTION_TRANSITIONS
+from h3_readmission.call_list import export_monday_morning_call_list
+from h3_readmission.cds_config import load_cds_config
+from h3_readmission.config import ProjectPaths, get_paths
+from h3_readmission.engine import ProductionReadmissionEngine, REQUIRED_INPUT_COLS, sha256_file
+from h3_readmission.impact_and_fairness import estimate_scenario_impact
+from h3_readmission.patient_intelligence import PatientIntelligenceRecord, _humanize_feature, build_patient_intelligence_batch
+from h3_readmission.prioritization import build_operational_weekly_call_list, select_official_top_k_encounters
+
+# Operational display categories (NOT clinically validated diagnostic thresholds)
+OPERATIONAL_RISK_BANDS = {
+    "high": (0.20, 1.01),
+    "moderate": (0.10, 0.20),
+    "low": (0.0, 0.10),
+}
+
+
+class H3ApplicationService:
+    """Reusable application service backing the FastAPI v1 endpoints."""
+
+    def __init__(self, paths: ProjectPaths | None = None, db_path: Path | None = None) -> None:
+        self.paths = paths or get_paths()
+        self.db_path = db_path or (self.paths.full_code_root / "data" / "h3_app.db")
+        self.db = CareAppDB(self.db_path)
+        self.cfg: dict[str, Any] = {}
+        self.engine: ProductionReadmissionEngine | None = None
+        self.raw_test_df: pd.DataFrame | None = None
+        self.feat_test_df: pd.DataFrame | None = None
+        self.startup_stats: dict[str, Any] = {}
+        self.ready: bool = False
+
+    def initialize(self) -> dict[str, Any]:
+        t0 = time.perf_counter()
+        # 1. Validate official datasets & paths
+        for p_req, label in [(self.paths.test_csv, "test.csv"), (self.paths.icd10_csv, "icd10_reference.csv")]:
+            if not p_req.exists():
+                raise FileNotFoundError(f"Required dataset missing: {label} at {p_req}")
+
+        prod_dir = self.paths.project_root / "models" / "production"
+        if not (prod_dir / "production_model.joblib").exists() or not (prod_dir / "manifest.json").exists():
+            raise FileNotFoundError(
+                f"Production model artifact missing under {prod_dir}. "
+                "Reconstruct via: python -m h3_readmission.phase2_finalize"
+            )
+
+        # 2. Load production model (verifies SHA-256 checksum) & CDS config
+        self.engine = ProductionReadmissionEngine.load(prod_dir, icd10_csv=self.paths.icd10_csv)
+        self.cfg = load_cds_config()
+        self.raw_test_df = pd.read_csv(self.paths.test_csv, dtype={"encounter_id": str, "patient_id": str})
+        missing_cols = [c for c in REQUIRED_INPUT_COLS if c not in self.raw_test_df.columns]
+        if missing_cols:
+            raise ValueError(f"test.csv missing required schema columns: {missing_cols}")
+
+        # Prepare features in memory (fast, ~1.5s) for lazy SHAP & ad-hoc queries
+        self.feat_test_df, _ = self.engine.validate_and_prepare(self.raw_test_df)
+
+        # 3. Check cache validity: model_sha256 + config_version
+        model_sha = self.engine.manifest.get("artifact_sha256", "")
+        cfg_ver = str(self.cfg.get("version", "1.0.0"))
+        cache_key = f"{model_sha}:{cfg_ver}"
+        cached_key = self.db.get_meta("index_cache_key")
+
+        warm_start = cached_key == cache_key and self._count_indexed() == len(self.raw_test_df)
+        if not warm_start:
+            self._rebuild_index_and_interventions(cache_key)
+
+        self.ready = True
+        dt_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        self.startup_stats = {
+            "ready": True,
+            "warm_start": warm_start,
+            "startup_ms": dt_ms,
+            "model_version": self.engine.version,
+            "config_version": cfg_ver,
+            "indexed_encounters": self._count_indexed(),
+        }
+        return self.startup_stats
+
+    def _count_indexed(self) -> int:
+        with self.db._connect() as conn:
+            return int(conn.execute("SELECT COUNT(*) FROM encounters_index").fetchone()[0])
+
+    def _rebuild_index_and_interventions(self, cache_key: str) -> None:
+        assert self.engine is not None and self.raw_test_df is not None
+        records, _, _ = build_patient_intelligence_batch(
+            self.engine, self.raw_test_df, cfg=self.cfg, harmonize_duplicates=True, compute_shap=False
+        )
+        ts = datetime.now(timezone.utc).isoformat()
+        with self.db._connect() as conn:
+            conn.execute("DELETE FROM encounters_index")
+            conn.execute("DELETE FROM shap_cache")
+            enc_rows = []
+            int_rows = []
+            for r in records:
+                prim_cat = r.interventions[0]["category"] if r.interventions else "Nurse outreach"
+                enc_rows.append((
+                    r.encounter_id, r.patient_id, r.inferred_attributes["entity_patient_id"],
+                    r.admit_date, r.discharge_date, r.discharge_week_start,
+                    r.source_observations["age"], r.source_observations["sex"], r.source_observations["payer_type"],
+                    self._raw_val(r.encounter_id, "admission_type"),
+                    self._raw_val(r.encounter_id, "department"),
+                    r.source_observations["primary_dx_code_raw"],
+                    r.cleaned_values["primary_dx_norm"], r.cleaned_values["primary_dx_cat3"], r.cleaned_values["primary_dx_chapter"],
+                    self._raw_val(r.encounter_id, "discharge_disposition"),
+                    r.cleaned_values["followup_scheduled_clean"],
+                    r.cleaned_values["n_discharge_medications"], r.cleaned_values["prior_admissions_6m"], r.cleaned_values["prior_admissions_12m"],
+                    r.inferred_attributes["duplicate_confidence"],
+                    r.model_predictions["raw_risk_score"], r.model_predictions["calibrated_unharmonized_score"],
+                    r.model_predictions["calibrated_risk_score"], r.model_predictions["harmonization_delta"],
+                    1 if r.safety["requires_clinician_escalation"] else 0,
+                    prim_cat, r.model_predictions["model_version"], json.dumps(r.to_dict()),
+                ))
+                for idx_rec, iv in enumerate(r.interventions):
+                    rec_id = f"{r.encounter_id}:{iv['rule_id']}:{idx_rec}"
+                    status = "deferred" if iv.get("deferred_reason") else "pending_review"
+                    int_rows.append((
+                        rec_id, r.encounter_id, r.inferred_attributes["entity_patient_id"], r.discharge_week_start,
+                        iv["rule_id"], iv["rule_version"], iv["category"], 1 if iv["is_primary"] else 0,
+                        iv["responsible_role"], None, status, iv["reason"],
+                        json.dumps(iv["triggering_facts"]), json.dumps(iv["missing_info"]),
+                        iv["evidence_source"], iv["limitations"], iv.get("deferred_reason"), "", 1, 1, ts,
+                    ))
+            conn.executemany(
+                """
+                INSERT INTO encounters_index VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                enc_rows,
+            )
+            conn.executemany(
+                """
+                INSERT OR IGNORE INTO interventions VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                int_rows,
+            )
+            conn.commit()
+        self.db.set_meta("index_cache_key", cache_key)
+
+    def _raw_val(self, encounter_id: str, col: str) -> str:
+        assert self.feat_test_df is not None
+        # Fast lookup via cached dict if needed; build once lazily
+        if not hasattr(self, "_raw_lookup"):
+            self._raw_lookup = self.feat_test_df.set_index("encounter_id")[["admission_type", "department", "discharge_disposition"]].to_dict("index")
+        return str(self._raw_lookup[encounter_id][col])
+
+    # ---------------------------- Dashboard & Weeks ----------------------------
+    def list_weeks(self) -> list[dict[str, Any]]:
+        with self.db._connect() as conn:
+            rows = conn.execute("""
+                SELECT discharge_week_start AS week,
+                       COUNT(*) AS n_encounters,
+                       COUNT(DISTINCT entity_patient_id) AS n_unique_entities,
+                       SUM(requires_escalation) AS n_escalations,
+                       ROUND(AVG(calibrated_risk_score), 4) AS mean_calibrated_risk
+                FROM encounters_index
+                GROUP BY discharge_week_start
+                ORDER BY discharge_week_start ASC
+            """).fetchall()
+        return [dict(r) for r in rows]
+
+    def get_dashboard(self, discharge_week_start: str | None = None) -> dict[str, Any]:
+        weeks = self.list_weeks()
+        sel_week = discharge_week_start or (weeks[-1]["week"] if weeks else None)
+        cap = int(self.cfg["prioritization"]["default_weekly_capacity"])
+        with self.db._connect() as conn:
+            tot_enc = int(conn.execute("SELECT COUNT(*) FROM encounters_index").fetchone()[0])
+            tot_ent = int(conn.execute("SELECT COUNT(DISTINCT entity_patient_id) FROM encounters_index").fetchone()[0])
+            wk_row = conn.execute(
+                "SELECT COUNT(*) AS n_enc, COUNT(DISTINCT entity_patient_id) AS n_ent FROM encounters_index WHERE discharge_week_start = ?",
+                (sel_week,),
+            ).fetchone()
+            wl = conn.execute(
+                "SELECT * FROM worklists WHERE discharge_week_start = ? AND mode = 'operational' ORDER BY created_at DESC LIMIT 1",
+                (sel_week,),
+            ).fetchone()
+            int_stats = conn.execute("""
+                SELECT status, COUNT(*) AS cnt FROM interventions
+                WHERE discharge_week_start = ?
+                GROUP BY status
+            """, (sel_week,)).fetchall()
+            esc_pending = int(conn.execute(
+                "SELECT COUNT(*) FROM encounters_index WHERE discharge_week_start = ? AND requires_escalation = 1",
+                (sel_week,),
+            ).fetchone()[0])
+            case_stats = conn.execute("""
+                SELECT status, COUNT(*) AS cnt FROM care_cases WHERE discharge_week_start = ? GROUP BY status
+            """, (sel_week,)).fetchall()
+            int_dist_rows = conn.execute("""
+                SELECT primary_intervention AS category, COUNT(*) AS cnt FROM encounters_index
+                WHERE discharge_week_start = ? GROUP BY primary_intervention ORDER BY cnt DESC
+            """, (sel_week,)).fetchall()
+            risk_bins_rows = conn.execute("""
+                SELECT CASE
+                    WHEN calibrated_risk_score < 0.05 THEN '0-5%'
+                    WHEN calibrated_risk_score < 0.10 THEN '5-10%'
+                    WHEN calibrated_risk_score < 0.20 THEN '10-20%'
+                    WHEN calibrated_risk_score < 0.35 THEN '20-35%'
+                    ELSE '35%+' END AS bin,
+                    COUNT(*) AS cnt
+                FROM encounters_index WHERE discharge_week_start = ?
+                GROUP BY bin
+                ORDER BY MIN(calibrated_risk_score) ASC
+            """, (sel_week,)).fetchall()
+
+        int_map = {r["status"]: int(r["cnt"]) for r in int_stats}
+        case_map = {r["status"]: int(r["cnt"]) for r in case_stats}
+        selected_count = 0
+        expected_readm_selected = 0.0
+        staff_workload: dict[str, Any] = {}
+        if wl:
+            payload = json.loads(wl["payload_json"])
+            selected_count = len(payload["selected"])
+            expected_readm_selected = round(sum(s["calibrated_risk_score"] for s in payload["selected"]), 3)
+            staff_workload = payload["staff_workload"]
+        else:
+            # Preview top-K sum from index without creating persistent worklist
+            with self.db._connect() as conn:
+                top_r = conn.execute(
+                    "SELECT MAX(calibrated_risk_score) AS r FROM encounters_index WHERE discharge_week_start = ? GROUP BY entity_patient_id ORDER BY r DESC LIMIT ?",
+                    (sel_week, cap),
+                ).fetchall()
+                selected_count = len(top_r)
+                expected_readm_selected = round(sum(float(x["r"]) for x in top_r), 3)
+
+        mod = self.cfg["impact_scenarios"]["moderate"]
+        est_averted_mod = round(expected_readm_selected * mod["contact_success_prob"] * mod["relative_risk_reduction"], 3)
+
+        return {
+            "total_discharge_encounters": tot_enc,
+            "unique_inferred_entities": tot_ent,
+            "selected_week": sel_week,
+            "weekly_patient_volume": int(wk_row["n_ent"]) if wk_row else 0,
+            "weekly_encounter_volume": int(wk_row["n_enc"]) if wk_row else 0,
+            "weekly_outreach_capacity": cap,
+            "selected_patient_count": selected_count,
+            "remaining_capacity": max(0, cap - selected_count),
+            "pending_review_interventions": int_map.get("pending_review", 0),
+            "approved_interventions": int_map.get("approved", 0),
+            "assigned_interventions": int_map.get("assigned", 0) + int_map.get("reassigned", 0),
+            "deferred_interventions": int_map.get("deferred", 0),
+            "simulated_contact_attempts": int_map.get("contact_attempted", 0) + case_map.get("contact_attempted", 0),
+            "completed_simulated_interventions": int_map.get("completed", 0),
+            "pending_escalations": esc_pending,
+            "staff_workload": staff_workload,
+            "intervention_distribution": [dict(r) for r in int_dist_rows],
+            "risk_distribution": [dict(r) for r in risk_bins_rows],
+            "workflow_status_distribution": [{"status": k, "count": v} for k, v in int_map.items()],
+            "expected_readmissions_among_selected_predicted": expected_readm_selected,
+            "scenario_moderate_readmissions_averted_estimate": est_averted_mod,
+            "data_distinction_notice": "Probabilities are calibrated model predictions; workflow/contact counts are simulated prototype actions; test outcomes are unobserved.",
+        }
+
+    # ---------------------------- Patient Management ----------------------------
+    def query_patients(
+        self,
+        page: int = 1,
+        page_size: int = 25,
+        search: str | None = None,
+        week: str | None = None,
+        department: str | None = None,
+        min_risk: float | None = None,
+        max_risk: float | None = None,
+        risk_band: str | None = None,
+        intervention_type: str | None = None,
+        review_status: str | None = None,
+        assigned_staff: str | None = None,
+        sort_desc: bool = True,
+    ) -> dict[str, Any]:
+        clauses = ["1=1"]
+        params: list[Any] = []
+        if search:
+            like = f"%{search.strip()}%"
+            clauses.append("(e.encounter_id LIKE ? OR e.patient_id LIKE ? OR e.entity_patient_id LIKE ?)")
+            params.extend([like, like, like])
+        if week:
+            clauses.append("e.discharge_week_start = ?")
+            params.append(week)
+        if department:
+            clauses.append("e.department = ?")
+            params.append(department)
+        if min_risk is not None:
+            clauses.append("e.calibrated_risk_score >= ?")
+            params.append(min_risk)
+        if max_risk is not None:
+            clauses.append("e.calibrated_risk_score <= ?")
+            params.append(max_risk)
+        if risk_band and risk_band.lower() in OPERATIONAL_RISK_BANDS:
+            lo, hi = OPERATIONAL_RISK_BANDS[risk_band.lower()]
+            clauses.append("(e.calibrated_risk_score >= ? AND e.calibrated_risk_score < ?)")
+            params.extend([lo, hi])
+        if intervention_type:
+            clauses.append("e.primary_intervention = ?")
+            params.append(intervention_type)
+        if review_status:
+            clauses.append("EXISTS (SELECT 1 FROM interventions i WHERE i.encounter_id = e.encounter_id AND i.status = ?)")
+            params.append(review_status)
+        if assigned_staff:
+            clauses.append("EXISTS (SELECT 1 FROM interventions i WHERE i.encounter_id = e.encounter_id AND i.assigned_staff = ?)")
+            params.append(assigned_staff)
+
+        where_sql = " AND ".join(clauses)
+        order_sql = "DESC" if sort_desc else "ASC"
+        offset = (max(1, page) - 1) * page_size
+
+        with self.db._connect() as conn:
+            total = int(conn.execute(f"SELECT COUNT(*) FROM encounters_index e WHERE {where_sql}", params).fetchone()[0])
+            rows = conn.execute(
+                f"""
+                SELECT e.encounter_id, e.patient_id, e.entity_patient_id, e.admit_date, e.discharge_date,
+                       e.discharge_week_start, e.age, e.sex, e.payer_type, e.department,
+                       e.primary_dx_norm, e.discharge_disposition, e.followup_scheduled_clean,
+                       e.n_discharge_medications, e.prior_admissions_6m, e.duplicate_confidence,
+                       e.calibrated_risk_score, e.requires_escalation, e.primary_intervention
+                FROM encounters_index e
+                WHERE {where_sql}
+                ORDER BY e.calibrated_risk_score {order_sql}, e.encounter_id ASC
+                LIMIT ? OFFSET ?
+                """,
+                [*params, page_size, offset],
+            ).fetchall()
+
+        return {
+            "page": page,
+            "page_size": page_size,
+            "total": total,
+            "operational_risk_band_definitions": OPERATIONAL_RISK_BANDS,
+            "items": [dict(r) for r in rows],
+        }
+
+    def get_patient_detail(self, encounter_id: str) -> dict[str, Any]:
+        with self.db._connect() as conn:
+            row = conn.execute("SELECT * FROM encounters_index WHERE encounter_id = ?", (encounter_id,)).fetchone()
+            if not row:
+                raise KeyError(f"Encounter not found: {encounter_id}")
+            rec = json.loads(row["record_json"])
+            related = conn.execute(
+                "SELECT encounter_id, patient_id, discharge_date, calibrated_risk_score, duplicate_confidence FROM encounters_index WHERE entity_patient_id = ? AND encounter_id != ?",
+                (row["entity_patient_id"], encounter_id),
+            ).fetchall()
+            ivs = conn.execute(
+                "SELECT * FROM interventions WHERE encounter_id = ? ORDER BY is_primary DESC",
+                (encounter_id,),
+            ).fetchall()
+        rec["related_encounters"] = [dict(r) for r in related]
+        rec["persisted_interventions"] = [dict(r) for r in ivs]
+        return rec
+
+    # ---------------------------- Lazy TreeSHAP Explanation ----------------------------
+    def get_patient_explanation(self, encounter_id: str) -> dict[str, Any]:
+        assert self.engine is not None and self.feat_test_df is not None
+        detail = self.get_patient_detail(encounter_id)
+        model_sha = self.engine.manifest["artifact_sha256"]
+
+        with self.db._connect() as conn:
+            cached = conn.execute(
+                "SELECT shap_json FROM shap_cache WHERE encounter_id = ? AND model_sha256 = ?",
+                (encounter_id, model_sha),
+            ).fetchone()
+            if cached:
+                shap_data = json.loads(cached["shap_json"])
+            else:
+                feat_row_df = self.feat_test_df[self.feat_test_df["encounter_id"] == encounter_id]
+                if feat_row_df.empty:
+                    raise KeyError(f"Encounter not in feature cache: {encounter_id}")
+                feat_row = feat_row_df.iloc[0]
+                comp = self.engine.components[0]
+                X_p = comp["model"]._prepare_X(feat_row_df, fit=False)
+                explainer = shap.TreeExplainer(comp["model"].model)
+                sv = explainer.shap_values(X_p)
+                if isinstance(sv, list):
+                    sv = sv[1]
+                sv0 = sv[0]
+                pos, neg = [], []
+                for j in np.argsort(-sv0):
+                    if sv0[j] > 0 and len(pos) < 5:
+                        fname = str(X_p.columns[j])
+                        pos.append({"feature": fname, "readable": _humanize_feature(fname, feat_row), "shap_log_odds_raw_model": round(float(sv0[j]), 4)})
+                for j in np.argsort(sv0):
+                    if sv0[j] < 0 and len(neg) < 3:
+                        fname = str(X_p.columns[j])
+                        neg.append({"feature": fname, "readable": _humanize_feature(fname, feat_row), "shap_log_odds_raw_model": round(float(sv0[j]), 4)})
+                shap_data = {"risk_increasing": pos, "protective": neg}
+                conn.execute(
+                    "INSERT OR REPLACE INTO shap_cache(encounter_id, model_sha256, shap_json) VALUES (?, ?, ?)",
+                    (encounter_id, model_sha, json.dumps(shap_data)),
+                )
+                conn.commit()
+
+        exp = detail["explanations"]
+        exp["model_associated_risk_contributors"]["risk_increasing"] = shap_data["risk_increasing"]
+        exp["model_associated_risk_contributors"]["protective"] = shap_data["protective"]
+        return {
+            "encounter_id": encounter_id,
+            "model_version": self.engine.version,
+            "calibration_method": self.engine.manifest["calibration_method"],
+            "raw_risk_score": detail["model_predictions"]["raw_risk_score"],
+            "calibrated_unharmonized_score": detail["model_predictions"]["calibrated_unharmonized_score"],
+            "calibrated_risk_score": detail["model_predictions"]["calibrated_risk_score"],
+            "harmonization_delta": detail["model_predictions"]["harmonization_delta"],
+            "safety_warnings": detail["safety"],
+            "explanations": exp,
+        }
+
+    # ---------------------------- Predictions ----------------------------
+    def predict_single_encounter(self, payload: dict[str, Any]) -> dict[str, Any]:
+        assert self.engine is not None
+        t0 = time.perf_counter()
+        res = self.engine.predict_single(payload)
+        exp = self.engine.explain_patient(payload)
+        dt_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        return {
+            **res,
+            "model_version": self.engine.version,
+            "inference_ms": dt_ms,
+            "duplicate_context_disclosure": "Standalone single-encounter inference cannot apply batch-level HIGH-confidence duplicate harmonization.",
+            "explanation": exp,
+        }
+
+    def predict_batch_records(self, raw_df: pd.DataFrame) -> dict[str, Any]:
+        assert self.engine is not None
+        t0 = time.perf_counter()
+        preds = self.engine.predict_batch(raw_df, harmonize_duplicates=True)
+        dt_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        return {
+            "model_version": self.engine.version,
+            "n_records": len(preds),
+            "inference_ms": dt_ms,
+            "predictions": preds.to_dict("records"),
+        }
+
+    # ---------------------------- Worklists & Exports ----------------------------
+    def generate_worklist(
+        self,
+        discharge_week_start: str,
+        capacity: int = 50,
+        waitlist_size: int = 15,
+        mode: str = "operational",
+        forced_entity_ids: dict[str, str] | None = None,
+        excluded_entity_ids: dict[str, str] | None = None,
+        actor: str = "system",
+        actor_role: str = "care_coordinator",
+    ) -> dict[str, Any]:
+        assert self.engine is not None
+        with self.db._connect() as conn:
+            rows = conn.execute(
+                "SELECT record_json FROM encounters_index WHERE discharge_week_start = ?",
+                (discharge_week_start,),
+            ).fetchall()
+        if not rows:
+            raise KeyError(f"No encounters found for discharge week: {discharge_week_start}")
+
+        recs = [PatientIntelligenceRecord(**json.loads(r["record_json"])) for r in rows]
+        cfg_ver = str(self.cfg.get("version", "1.0.0"))
+
+        if mode == "official":
+            df_wk = pd.DataFrame([{"encounter_id": r.encounter_id, "risk_score": r.model_predictions["calibrated_risk_score"], "discharge_week_start": r.discharge_week_start} for r in recs])
+            top_df = select_official_top_k_encounters(df_wk, k=capacity)
+            payload = {
+                "discharge_week_start": discharge_week_start,
+                "mode": "official",
+                "capacity": capacity,
+                "n_week_encounters": len(recs),
+                "selected": top_df.to_dict("records"),
+                "waitlist": [],
+                "staff_workload": {},
+            }
+        else:
+            payload = build_operational_weekly_call_list(
+                recs, discharge_week_start, capacity=capacity, waitlist_size=waitlist_size,
+                cfg=self.cfg, forced_entity_ids=forced_entity_ids, excluded_entity_ids=excluded_entity_ids,
+            )
+            payload["mode"] = "operational"
+
+        wl_id = f"WL-{discharge_week_start}-{mode}-{uuid.uuid4().hex[:8]}"
+        ts = datetime.now(timezone.utc).isoformat()
+        with self.db._connect() as conn:
+            conn.execute(
+                "INSERT INTO worklists VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                (wl_id, discharge_week_start, mode, capacity, waitlist_size, cfg_ver, self.engine.version, "draft", None, None, ts, json.dumps(payload)),
+            )
+            self.db.append_audit(
+                actor, actor_role, "WORKLIST_GENERATED", "worklist", wl_id,
+                None, "draft", f"week={discharge_week_start}, mode={mode}, cap={capacity}",
+                cfg_ver, self.engine.version, conn=conn,
+            )
+            conn.commit()
+        return {"worklist_id": wl_id, "status": "draft", "config_version": cfg_ver, "model_version": self.engine.version, "created_at": ts, **payload}
+
+    def list_worklists(self, week: str | None = None) -> list[dict[str, Any]]:
+        with self.db._connect() as conn:
+            if week:
+                rows = conn.execute(
+                    "SELECT worklist_id, discharge_week_start, mode, capacity, waitlist_size, config_version, model_version, status, approved_by, approved_at, created_at FROM worklists WHERE discharge_week_start = ? ORDER BY created_at DESC",
+                    (week,),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT worklist_id, discharge_week_start, mode, capacity, waitlist_size, config_version, model_version, status, approved_by, approved_at, created_at FROM worklists ORDER BY created_at DESC LIMIT 50"
+                ).fetchall()
+        return [dict(r) for r in rows]
+
+    def get_worklist(self, worklist_id: str) -> dict[str, Any]:
+        with self.db._connect() as conn:
+            row = conn.execute("SELECT * FROM worklists WHERE worklist_id = ?", (worklist_id,)).fetchone()
+            if not row:
+                raise KeyError(f"Worklist not found: {worklist_id}")
+        payload = json.loads(row["payload_json"])
+        return {
+            "worklist_id": row["worklist_id"],
+            "status": row["status"],
+            "approved_by": row["approved_by"],
+            "approved_at": row["approved_at"],
+            "config_version": row["config_version"],
+            "model_version": row["model_version"],
+            "created_at": row["created_at"],
+            **payload,
+        }
+
+    def approve_worklist(self, worklist_id: str, actor: str, actor_role: str, note: str) -> dict[str, Any]:
+        assert self.engine is not None
+        ts = datetime.now(timezone.utc).isoformat()
+        with self.db._connect() as conn:
+            row = conn.execute("SELECT * FROM worklists WHERE worklist_id = ?", (worklist_id,)).fetchone()
+            if not row:
+                raise KeyError(f"Worklist not found: {worklist_id}")
+            prev = row["status"]
+            conn.execute(
+                "UPDATE worklists SET status = 'approved', approved_by = ?, approved_at = ? WHERE worklist_id = ?",
+                (actor, ts, worklist_id),
+            )
+            self.db.append_audit(
+                actor, actor_role, "WORKLIST_APPROVED", "worklist", worklist_id,
+                prev, "approved", note, row["config_version"], self.engine.version, conn=conn,
+            )
+            conn.commit()
+        return self.get_worklist(worklist_id)
+
+    def export_worklist_files(self, worklist_id: str) -> tuple[Path, Path]:
+        wl = self.get_worklist(worklist_id)
+        if wl.get("mode") != "operational":
+            raise ValueError("Printable 1-page call list export is supported for operational worklists.")
+        out_dir = self.paths.reports_dir / "exports"
+        return export_monday_morning_call_list(
+            wl, out_csv=out_dir / f"{worklist_id}.csv", out_pdf=out_dir / f"{worklist_id}.pdf",
+            hospital_name=self.cfg["hospital_name"],
+        )
+
+    # ---------------------------- Interventions & Staff ----------------------------
+    def list_interventions(self, week: str | None = None, status: str | None = None, role: str | None = None, page: int = 1, page_size: int = 50) -> dict[str, Any]:
+        clauses = ["1=1"]
+        params: list[Any] = []
+        if week:
+            clauses.append("discharge_week_start = ?")
+            params.append(week)
+        if status:
+            clauses.append("status = ?")
+            params.append(status)
+        if role:
+            clauses.append("responsible_role = ?")
+            params.append(role)
+        where_sql = " AND ".join(clauses)
+        offset = (max(1, page) - 1) * page_size
+        with self.db._connect() as conn:
+            total = int(conn.execute(f"SELECT COUNT(*) FROM interventions WHERE {where_sql}", params).fetchone()[0])
+            rows = conn.execute(
+                f"SELECT * FROM interventions WHERE {where_sql} ORDER BY is_primary DESC, updated_at DESC LIMIT ? OFFSET ?",
+                [*params, page_size, offset],
+            ).fetchall()
+        return {"page": page, "page_size": page_size, "total": total, "items": [dict(r) for r in rows]}
+
+    def act_on_intervention(
+        self,
+        recommendation_id: str,
+        action: str,
+        actor: str,
+        actor_role: str,
+        assigned_staff: str | None = None,
+        reason: str | None = None,
+        note: str = "",
+    ) -> dict[str, Any]:
+        assert self.engine is not None
+        action_to_status = {
+            "approve": "approved",
+            "reject": "rejected",
+            "assign": "assigned",
+            "reassign": "reassigned",
+            "defer": "deferred",
+            "contact_attempted": "contact_attempted",
+            "contact_completed": "contact_completed",
+            "contact_unsuccessful": "contact_unsuccessful",
+            "follow_up_arranged": "follow_up_arranged",
+            "escalate": "escalated",
+            "complete": "completed",
+            "close": "closed",
+        }
+        target_status = action_to_status[action]
+        cfg_ver = str(self.cfg.get("version", "1.0.0"))
+        pharm_avail = bool(self.cfg["staff"]["roles"]["pharmacist"]["available"])
+
+        with self.db._connect() as conn:
+            row = conn.execute("SELECT * FROM interventions WHERE recommendation_id = ?", (recommendation_id,)).fetchone()
+            if not row:
+                raise KeyError(f"Intervention not found: {recommendation_id}")
+            prev_status = row["status"]
+            if target_status not in INTERVENTION_TRANSITIONS.get(prev_status, set()):
+                raise ValueError(f"Invalid intervention transition: {prev_status} -> {target_status}")
+
+            # Safeguard: never assign pharmacist-only task to a nurse or when pharmacist is unavailable
+            if target_status in ("assigned", "reassigned"):
+                if not assigned_staff:
+                    raise ValueError("assigned_staff is required for assign/reassign.")
+                if row["responsible_role"] == "pharmacist":
+                    if not pharm_avail:
+                        raise ValueError("Pharmacist is currently unavailable; pharmacist medication reconciliation must be deferred, not assigned.")
+                    if not assigned_staff.lower().startswith("pharmacist"):
+                        raise ValueError("Pharmacist-specific intervention cannot be assigned to non-pharmacist staff.")
+
+            if target_status in ("rejected", "closed", "deferred") and not (reason or note):
+                raise ValueError(f"Action '{action}' requires a documented reason.")
+
+            new_staff = assigned_staff if assigned_staff is not None else row["assigned_staff"]
+            new_def = reason if target_status == "deferred" else row["deferred_reason"]
+            new_notes = (row["notes"] + "\n" + note).strip() if note else row["notes"]
+            ts = datetime.now(timezone.utc).isoformat()
+            cur = conn.execute(
+                """
+                UPDATE interventions
+                SET status = ?, assigned_staff = ?, deferred_reason = ?, notes = ?, version = version + 1, updated_at = ?
+                WHERE recommendation_id = ? AND version = ?
+                """,
+                (target_status, new_staff, new_def, new_notes, ts, recommendation_id, row["version"]),
+            )
+            if cur.rowcount == 0:
+                raise ConflictError("Concurrent modification detected on intervention record.")
+            self.db.append_audit(
+                actor, actor_role, f"INTERVENTION_{action.upper()}", "intervention", recommendation_id,
+                prev_status, target_status, reason or note, cfg_ver, self.engine.version, conn=conn,
+            )
+            conn.commit()
+            updated = dict(conn.execute("SELECT * FROM interventions WHERE recommendation_id = ?", (recommendation_id,)).fetchone())
+        return updated
+
+    def get_staff_summary(self, week: str | None = None) -> dict[str, Any]:
+        roles_cfg = self.cfg["staff"]["roles"]
+        clauses = ["1=1"]
+        params: list[Any] = []
+        if week:
+            clauses.append("discharge_week_start = ?")
+            params.append(week)
+        where_sql = " AND ".join(clauses)
+        with self.db._connect() as conn:
+            rows = conn.execute(
+                f"""
+                SELECT assigned_staff, status, COUNT(*) AS tasks, COUNT(DISTINCT entity_patient_id) AS unique_patients
+                FROM interventions
+                WHERE {where_sql} AND assigned_staff IS NOT NULL
+                GROUP BY assigned_staff, status
+                """,
+                params,
+            ).fetchall()
+            deferred_cnt = int(conn.execute(f"SELECT COUNT(*) FROM interventions WHERE {where_sql} AND status = 'deferred'", params).fetchone()[0])
+
+        return {
+            "roles_config": roles_cfg,
+            "workload_limit_note": "Any per-staff workload limits are configurable prototype assumptions, not official hospital mandates.",
+            "deferred_interventions_count": deferred_cnt,
+            "assignments": [dict(r) for r in rows],
+        }
+
+    # ---------------------------- Fairness, Impact, Model, Config ----------------------------
+    def get_fairness_report(self) -> dict[str, Any]:
+        p2 = json.loads((self.paths.reports_dir / "phase2_final_evaluation_and_production.json").read_text(encoding="utf-8"))
+        p3 = json.loads((self.paths.reports_dir / "phase3_cds_summary.json").read_text(encoding="utf-8"))
+        with self.db._connect() as conn:
+            test_dem = {}
+            for col in ("age", "sex", "payer_type"):
+                if col == "age":
+                    rows = conn.execute("""
+                        SELECT CASE WHEN age < 40 THEN '<40' WHEN age < 60 THEN '40-59' WHEN age < 75 THEN '60-74' ELSE '75+' END AS grp,
+                               COUNT(*) AS n, ROUND(AVG(calibrated_risk_score), 4) AS mean_predicted_risk
+                        FROM encounters_index GROUP BY grp
+                    """).fetchall()
+                else:
+                    rows = conn.execute(f"SELECT {col} AS grp, COUNT(*) AS n, ROUND(AVG(calibrated_risk_score), 4) AS mean_predicted_risk FROM encounters_index GROUP BY {col}").fetchall()
+                test_dem[col] = [dict(r) for r in rows]
+
+        return {
+            "labeled_holdout_evaluation": {
+                "cohort": p2["locked_holdout_evaluation"]["cohort"],
+                "n_encounters": p2["locked_holdout_evaluation"]["n_encounters"],
+                "subgroups_cal": p2["locked_holdout_evaluation"]["subgroups_cal"],
+                "policy_comparison": p3["fairness_policy_comparison_holdout"],
+            },
+            "unlabeled_test_demographic_and_prediction_summary": {
+                "cohort": "official_test_unlabeled_5486",
+                "note": "Ground-truth outcomes are hidden for test.csv; only demographic counts and predicted probabilities are reported.",
+                "groups": test_dem,
+            },
+        }
+
+    def simulate_impact(
+        self,
+        discharge_week_start: str | None = None,
+        capacity: int = 50,
+        scenario: str = "moderate",
+        contact_success_prob: float | None = None,
+        relative_risk_reduction: float | None = None,
+    ) -> dict[str, Any]:
+        if scenario == "custom":
+            if contact_success_prob is None or relative_risk_reduction is None:
+                raise ValueError("Custom scenario requires contact_success_prob and relative_risk_reduction.")
+            c_prob, rrr = contact_success_prob, relative_risk_reduction
+        else:
+            sc = self.cfg["impact_scenarios"][scenario]
+            c_prob = contact_success_prob if contact_success_prob is not None else sc["contact_success_prob"]
+            rrr = relative_risk_reduction if relative_risk_reduction is not None else sc["relative_risk_reduction"]
+
+        with self.db._connect() as conn:
+            if discharge_week_start:
+                rows = conn.execute(
+                    "SELECT MAX(calibrated_risk_score) AS r FROM encounters_index WHERE discharge_week_start = ? GROUP BY entity_patient_id ORDER BY r DESC LIMIT ?",
+                    (discharge_week_start, capacity),
+                ).fetchall()
+                n_weeks = 1
+                period_label = discharge_week_start
+            else:
+                weeks = [r["week"] for r in self.list_weeks()]
+                rows = []
+                for wk in weeks:
+                    rows.extend(conn.execute(
+                        "SELECT MAX(calibrated_risk_score) AS r FROM encounters_index WHERE discharge_week_start = ? GROUP BY entity_patient_id ORDER BY r DESC LIMIT ?",
+                        (wk, capacity),
+                    ).fetchall())
+                n_weeks = len(weeks)
+                period_label = f"all_{n_weeks}_test_weeks"
+
+        risks = np.array([float(r["r"]) for r in rows], dtype=float)
+        res = estimate_scenario_impact(risks, c_prob, rrr, f"{scenario}_{period_label}_K{capacity}")
+        res["period"] = period_label
+        res["n_weeks"] = n_weeks
+        res["capacity_per_week"] = capacity
+        res["weekly_avg_averted"] = round(res["estimated_readmissions_averted"] / max(1, n_weeks), 3)
+        res["formula"] = "estimated_readmissions_averted = sum(calibrated_risk) * contact_success_prob * relative_risk_reduction"
+        return res
+
+    def get_model_verification_report(self) -> dict[str, Any]:
+        assert self.engine is not None
+        p2 = json.loads((self.paths.reports_dir / "phase2_final_evaluation_and_production.json").read_text(encoding="utf-8"))
+        p3_gate = json.loads((self.paths.reports_dir / "phase3_production_verification.json").read_text(encoding="utf-8"))
+        p1_lb = json.loads((self.paths.reports_dir / "phase1_leaderboard.json").read_text(encoding="utf-8"))
+        return {
+            "manifest": self.engine.manifest,
+            "verification_gate": p3_gate,
+            "locked_holdout_evaluation": p2["locked_holdout_evaluation"],
+            "phase1_leaderboard": p1_lb["leaderboard"],
+            "reproduction_command": "python -m h3_readmission.phase2_finalize",
+        }
+
+    def update_config(
+        self,
+        actor: str,
+        actor_role: str,
+        default_weekly_capacity: int | None = None,
+        reserve_waitlist_size: int | None = None,
+        pharmacist_available: bool | None = None,
+        nurse_count: int | None = None,
+        preview_only: bool = False,
+        reason: str = "Configuration update",
+    ) -> dict[str, Any]:
+        assert self.engine is not None
+        proposed = json.loads(json.dumps(self.cfg))
+        if default_weekly_capacity is not None:
+            proposed["prioritization"]["default_weekly_capacity"] = default_weekly_capacity
+        if reserve_waitlist_size is not None:
+            proposed["prioritization"]["reserve_waitlist_size"] = reserve_waitlist_size
+        if pharmacist_available is not None:
+            proposed["staff"]["roles"]["pharmacist"]["available"] = pharmacist_available
+        if nurse_count is not None:
+            proposed["staff"]["roles"]["nurse"]["count"] = nurse_count
+
+        if preview_only:
+            return {"preview_only": True, "proposed_config": proposed, "note": "Existing approved worklists remain unchanged."}
+
+        prev_ver = str(self.cfg.get("version", "1.0.0"))
+        parts = prev_ver.split(".")
+        new_ver = f"{parts[0]}.{parts[1]}.{int(parts[2]) + 1}" if len(parts) == 3 and parts[2].isdigit() else f"{prev_ver}.1"
+        proposed["version"] = new_ver
+        self.cfg = proposed
+
+        ts = datetime.now(timezone.utc).isoformat()
+        with self.db._connect() as conn:
+            conn.execute(
+                "INSERT INTO config_snapshots(config_version, updated_by, reason, config_json, created_at) VALUES (?, ?, ?, ?, ?)",
+                (new_ver, actor, reason, json.dumps(proposed), ts),
+            )
+            self.db.append_audit(
+                actor, actor_role, "CONFIG_UPDATED", "config", new_ver,
+                prev_ver, new_ver, reason, new_ver, self.engine.version, conn=conn,
+            )
+            conn.commit()
+        return {"preview_only": False, "config": self.cfg}

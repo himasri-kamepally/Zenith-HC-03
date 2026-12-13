@@ -1,0 +1,24 @@
+{
+  "grouped_oof": {
+    "primary_score": 0.444042,
+    "auc_pr": 0.288035,
+    "recall_at_50_weekly_mean": 0.400736,
+    "ece_10bin": 0.015733,
+    "auc_roc_informational": 0.724907,
+    "brier_informational": 0.107818,
+    "n_scored": 20044,
+    "n_weeks": 74,
+    "prevalence_unplanned": 0.135103
+  },
+  "organizer_test_like_val": {
+    "primary_score": 0.380277,
+    "auc_pr": 0.158945,
+    "recall_at_50_weekly_mean": 0.467554,
+    "ece_10bin": 0.035161,
+    "auc_roc_informational": 0.702272,
+    "brier_informational": 0.068314,
+    "n_scored": 5610,
+    "n_weeks": 26,
+    "prevalence_unplanned": 0.074153
+  }
+}

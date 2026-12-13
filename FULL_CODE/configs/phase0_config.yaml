@@ -1,0 +1,29 @@
+seed: 42
+k_per_week: 50
+n_ece_bins: 10
+ece_cap: 0.10
+weights:
+  auc_pr: 0.4
+  recall_at_50: 0.4
+  calibration: 0.2
+
+paths:
+  pack_dir: "../H3_30Day_Readmission_Risk/H3_30Day_Readmission_Risk"
+  train_csv: "../H3_30Day_Readmission_Risk/H3_30Day_Readmission_Risk/data/train.csv"
+  train_labels_csv: "../H3_30Day_Readmission_Risk/H3_30Day_Readmission_Risk/data/train_labels.csv"
+  test_csv: "../H3_30Day_Readmission_Risk/H3_30Day_Readmission_Risk/data/test.csv"
+  icd10_csv: "../H3_30Day_Readmission_Risk/H3_30Day_Readmission_Risk/data/icd10_reference.csv"
+  official_evaluator: "../H3_30Day_Readmission_Risk/H3_30Day_Readmission_Risk/evaluate.py"
+  official_baseline: "../H3_30Day_Readmission_Risk/H3_30Day_Readmission_Risk/baseline/baseline.py"
+  reports_dir: "reports"
+  figures_dir: "reports/figures"
+  docs_dir: "docs"
+
+validation:
+  oof_n_folds: 5
+  oof_seed: 7
+  temporal_cutoff_date: "2024-12-02"
+  temporal_seed: 0
+  outcome_window_days: 30
+  holdout_start_date: "2025-03-03"
+  val_start_date: "2024-12-02"

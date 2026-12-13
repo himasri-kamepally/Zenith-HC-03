@@ -1,0 +1,45 @@
+{
+  "disaster_recovery": {
+    "missing_model": {
+      "passed": true,
+      "error": "[Errno 2] No such file or directory: 'C:\\\\Users\\\\Manas\\\\AppData\\\\Local\\\\Temp\\\\tmpgvtslej0\\\\empty_models\\\\production_model.joblib'"
+    },
+    "corrupted_checksum": {
+      "passed": true,
+      "error": "Model artifact SHA-256 checksum mismatch!"
+    },
+    "missing_dataset": {
+      "passed": true,
+      "error": "Required dataset missing: test.csv at C:\\Users\\Manas\\AppData\\Local\\Temp\\tmpgvtslej0\\missing_test.csv"
+    },
+    "h3_port_supported": true
+  },
+  "surprise_scenarios": {
+    "A_capacity_change": {
+      "cap35": 35,
+      "cap75": 75
+    },
+    "B_pharmacist_unavailable": {
+      "pharmacist_tasks": 27,
+      "deferred_or_pending_count": 27
+    },
+    "C_D_unseen_and_missing_labs": {
+      "risk_score": 0.016609,
+      "finite": true
+    },
+    "G_capacity_exceeds_eligible": {
+      "selected": 206,
+      "waitlist": 0
+    },
+    "H_custom_impact": {
+      "scenario": "custom_surprise",
+      "n_unique_patients_selected": 35,
+      "sum_calibrated_risk_expected_events": 6.922,
+      "assumed_contact_success_prob": 0.65,
+      "expected_patients_reached": 22.75,
+      "assumed_relative_risk_reduction": 0.22,
+      "estimated_readmissions_averted": 0.99,
+      "note": "Hypothetical scenario estimate; NOT observed outcomes. Each patient counted once regardless of secondary interventions."
+    }
+  }
+}

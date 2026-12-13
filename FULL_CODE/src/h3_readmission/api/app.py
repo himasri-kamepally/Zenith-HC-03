@@ -1,0 +1,410 @@
+"""FastAPI v1 application factory for ZENITH'26 HC-03 Care Coordination Platform."""
+
+from __future__ import annotations
+
+import io
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile, status
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from h3_readmission.api.auth import (
+    ROLE_PERMISSIONS,
+    authenticate_user,
+    create_access_token,
+    get_current_user,
+    require_permission,
+)
+from h3_readmission.api.schemas import (
+    ConfigUpdateRequest,
+    DemoResetRequest,
+    ImpactSimulationRequest,
+    InterventionActionRequest,
+    LoginRequest,
+    LoginResponse,
+    SingleEncounterInput,
+    WorklistApproveRequest,
+    WorklistGenerateRequest,
+)
+from h3_readmission.api.service import H3ApplicationService
+from h3_readmission.api.storage import ConflictError
+
+MAX_UPLOAD_BYTES = 2 * 1024 * 1024  # 2 MB limit
+MAX_UPLOAD_ROWS = 2000
+
+
+def create_app(db_path: Path | None = None) -> FastAPI:
+    service = H3ApplicationService(db_path=db_path)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        service.initialize()
+        app.state.service = service
+        yield
+
+    app = FastAPI(
+        title="ZENITH'26 HC-03 — Readmission Risk & Care Coordination API",
+        version="1.0.0",
+        description="Offline clinical decision-support API backed by frozen CatBoost model h3_prod_v1.0.0.",
+        lifespan=lifespan,
+    )
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[
+            "http://localhost:3000",
+            "http://127.0.0.1:3000",
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+        ],
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "PATCH"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
+
+    @app.exception_handler(KeyError)
+    async def key_error_handler(_: Request, exc: KeyError):
+        return JSONResponse(status_code=404, content={"error": "not_found", "detail": str(exc)})
+
+    @app.exception_handler(ConflictError)
+    async def conflict_handler(_: Request, exc: ConflictError):
+        return JSONResponse(status_code=409, content={"error": "conflict", "detail": str(exc)})
+
+    @app.exception_handler(ValueError)
+    async def value_error_handler(_: Request, exc: ValueError):
+        return JSONResponse(status_code=400, content={"error": "bad_request", "detail": str(exc)})
+
+    def get_svc() -> H3ApplicationService:
+        if not service.ready:
+            service.initialize()
+        return service
+
+    # ---------------------------- Health & Auth ----------------------------
+    @app.get("/api/v1/health", tags=["Health"])
+    def health(svc: H3ApplicationService = Depends(get_svc)) -> dict[str, Any]:
+        return {"status": "ok", **svc.startup_stats}
+
+    @app.post("/api/v1/auth/login", response_model=LoginResponse, tags=["Auth"])
+    def login(body: LoginRequest) -> LoginResponse:
+        user = authenticate_user(body.username, body.password)
+        if not user:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid username or password.")
+        token = create_access_token(user)
+        return LoginResponse(
+            access_token=token,
+            username=user.username,
+            display_name=user.display_name,
+            role=user.role,
+            permissions=sorted(ROLE_PERMISSIONS.get(user.role, set())),
+        )
+
+    @app.get("/api/v1/auth/me", tags=["Auth"])
+    def me(user: dict = Depends(get_current_user)) -> dict[str, Any]:
+        return user
+
+    # ---------------------------- Dashboard & Weeks ----------------------------
+    @app.get("/api/v1/weeks", tags=["Weeks"])
+    def list_weeks(_: dict = Depends(require_permission("read")), svc: H3ApplicationService = Depends(get_svc)) -> dict[str, Any]:
+        return {"weeks": svc.list_weeks()}
+
+    @app.get("/api/v1/dashboard", tags=["Dashboard"])
+    def dashboard(
+        week: str | None = Query(None),
+        _: dict = Depends(require_permission("read")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        return svc.get_dashboard(discharge_week_start=week)
+
+    # ---------------------------- Patients & Explanations ----------------------------
+    @app.get("/api/v1/patients", tags=["Patients"])
+    def list_patients(
+        page: int = Query(1, ge=1),
+        page_size: int = Query(25, ge=1, le=200),
+        search: str | None = None,
+        week: str | None = None,
+        department: str | None = None,
+        min_risk: float | None = Query(None, ge=0.0, le=1.0),
+        max_risk: float | None = Query(None, ge=0.0, le=1.0),
+        risk_band: str | None = Query(None, pattern="^(high|moderate|low)$"),
+        intervention_type: str | None = None,
+        review_status: str | None = None,
+        assigned_staff: str | None = None,
+        sort_desc: bool = True,
+        _: dict = Depends(require_permission("read")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        return svc.query_patients(
+            page=page, page_size=page_size, search=search, week=week, department=department,
+            min_risk=min_risk, max_risk=max_risk, risk_band=risk_band,
+            intervention_type=intervention_type, review_status=review_status,
+            assigned_staff=assigned_staff, sort_desc=sort_desc,
+        )
+
+    @app.get("/api/v1/patients/{encounter_id}", tags=["Patients"])
+    def patient_detail(
+        encounter_id: str,
+        _: dict = Depends(require_permission("read")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        return svc.get_patient_detail(encounter_id)
+
+    @app.get("/api/v1/patients/{encounter_id}/explanation", tags=["Explanations"])
+    def patient_explanation(
+        encounter_id: str,
+        _: dict = Depends(require_permission("read")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        return svc.get_patient_explanation(encounter_id)
+
+    # ---------------------------- Predictions ----------------------------
+    @app.post("/api/v1/predictions/single", tags=["Predictions"])
+    def predict_single(
+        body: SingleEncounterInput,
+        _: dict = Depends(require_permission("read")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        return svc.predict_single_encounter(body.model_dump())
+
+    @app.post("/api/v1/predictions/upload", tags=["Predictions"])
+    async def predict_upload(
+        file: UploadFile = File(...),
+        _: dict = Depends(require_permission("read")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        raw_bytes = await file.read()
+        if len(raw_bytes) > MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail="Uploaded CSV exceeds 2 MB limit.")
+        try:
+            df = pd.read_csv(io.BytesIO(raw_bytes), dtype={"encounter_id": str, "patient_id": str})
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(status_code=400, detail=f"Invalid CSV format: {exc}") from exc
+        if len(df) == 0 or len(df) > MAX_UPLOAD_ROWS:
+            raise HTTPException(status_code=400, detail=f"CSV must contain 1..{MAX_UPLOAD_ROWS} synthetic rows.")
+        return svc.predict_batch_records(df)
+
+    # ---------------------------- Worklists & Exports ----------------------------
+    @app.post("/api/v1/worklists/generate", tags=["Worklists"])
+    def generate_worklist(
+        body: WorklistGenerateRequest,
+        user: dict = Depends(require_permission("worklist:write")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        return svc.generate_worklist(
+            discharge_week_start=body.discharge_week_start,
+            capacity=body.capacity,
+            waitlist_size=body.waitlist_size,
+            mode=body.mode,
+            forced_entity_ids=body.forced_entity_ids,
+            excluded_entity_ids=body.excluded_entity_ids,
+            actor=user["sub"],
+            actor_role=user["role"],
+        )
+
+    @app.get("/api/v1/worklists", tags=["Worklists"])
+    def list_worklists(
+        week: str | None = None,
+        _: dict = Depends(require_permission("read")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        return {"items": svc.list_worklists(week=week)}
+
+    @app.get("/api/v1/worklists/{worklist_id}", tags=["Worklists"])
+    def get_worklist(
+        worklist_id: str,
+        _: dict = Depends(require_permission("read")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        return svc.get_worklist(worklist_id)
+
+    @app.post("/api/v1/worklists/{worklist_id}/approve", tags=["Worklists"])
+    def approve_worklist(
+        worklist_id: str,
+        body: WorklistApproveRequest,
+        user: dict = Depends(require_permission("worklist:approve")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        return svc.approve_worklist(worklist_id, actor=user["sub"], actor_role=user["role"], note=body.note)
+
+    @app.get("/api/v1/exports/{worklist_id}/csv", tags=["Exports"])
+    def export_csv(
+        worklist_id: str,
+        _: dict = Depends(require_permission("read")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> FileResponse:
+        csv_path, _ = svc.export_worklist_files(worklist_id)
+        return FileResponse(csv_path, media_type="text/csv", filename=csv_path.name)
+
+    @app.get("/api/v1/exports/{worklist_id}/pdf", tags=["Exports"])
+    def export_pdf(
+        worklist_id: str,
+        _: dict = Depends(require_permission("read")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> FileResponse:
+        _, pdf_path = svc.export_worklist_files(worklist_id)
+        return FileResponse(pdf_path, media_type="application/pdf", filename=pdf_path.name)
+
+    # ---------------------------- Interventions & Staff ----------------------------
+    @app.get("/api/v1/interventions", tags=["Interventions"])
+    def list_interventions(
+        week: str | None = None,
+        status: str | None = None,
+        role: str | None = None,
+        page: int = Query(1, ge=1),
+        page_size: int = Query(50, ge=1, le=200),
+        _: dict = Depends(require_permission("read")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        return svc.list_interventions(week=week, status=status, role=role, page=page, page_size=page_size)
+
+    @app.post("/api/v1/interventions/{recommendation_id}/action", tags=["Interventions"])
+    def intervention_action(
+        recommendation_id: str,
+        body: InterventionActionRequest,
+        user: dict = Depends(get_current_user),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        # Enforce granular permission based on action
+        needed = "intervention:approve" if body.action in ("approve", "reject") else (
+            "staff:assign" if body.action in ("assign", "reassign") else "workflow:write"
+        )
+        if needed not in ROLE_PERMISSIONS.get(user.get("role", ""), set()):
+            raise HTTPException(status_code=403, detail=f"Role '{user.get('role')}' lacks '{needed}' for action '{body.action}'.")
+        return svc.act_on_intervention(
+            recommendation_id=recommendation_id,
+            action=body.action,
+            actor=user["sub"],
+            actor_role=user["role"],
+            assigned_staff=body.assigned_staff,
+            reason=body.reason,
+            note=body.note,
+        )
+
+    @app.get("/api/v1/staff", tags=["Staff"])
+    def staff_summary(
+        week: str | None = None,
+        _: dict = Depends(require_permission("read")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        return svc.get_staff_summary(week=week)
+
+    # ---------------------------- Fairness, Impact, Audit, Model, Config ----------------------------
+    @app.get("/api/v1/fairness", tags=["Fairness"])
+    def fairness(
+        _: dict = Depends(require_permission("read")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        return svc.get_fairness_report()
+
+    @app.post("/api/v1/impact/simulate", tags=["Impact"])
+    def impact_simulate(
+        body: ImpactSimulationRequest,
+        _: dict = Depends(require_permission("impact:run")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        return svc.simulate_impact(
+            discharge_week_start=body.discharge_week_start,
+            capacity=body.capacity,
+            scenario=body.scenario,
+            contact_success_prob=body.contact_success_prob,
+            relative_risk_reduction=body.relative_risk_reduction,
+        )
+
+    @app.get("/api/v1/audit", tags=["Audit"])
+    def audit_history(
+        target_id: str | None = None,
+        action: str | None = None,
+        limit: int = Query(100, ge=1, le=500),
+        _: dict = Depends(require_permission("audit:read")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        clauses = ["1=1"]
+        params: list[Any] = []
+        if target_id:
+            clauses.append("target_id = ?")
+            params.append(target_id)
+        if action:
+            clauses.append("action = ?")
+            params.append(action)
+        with svc.db._connect() as conn:
+            rows = conn.execute(
+                f"SELECT * FROM audit_log WHERE {' AND '.join(clauses)} ORDER BY seq DESC LIMIT ?",
+                [*params, limit],
+            ).fetchall()
+        return {"items": [dict(r) for r in rows]}
+
+    @app.get("/api/v1/audit/verify", tags=["Audit"])
+    def verify_audit(
+        _: dict = Depends(require_permission("audit:read")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        ok, count = svc.db.verify_audit_chain()
+        return {"chain_valid": ok, "total_events": count, "note": "Tamper-evident prototype SHA-256 hash chain."}
+
+    @app.get("/api/v1/model/verify", tags=["Model"])
+    def model_verify(
+        _: dict = Depends(require_permission("read")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        return svc.get_model_verification_report()
+
+    @app.get("/api/v1/config", tags=["Config"])
+    def get_config(
+        _: dict = Depends(require_permission("read")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        return svc.cfg
+
+    @app.post("/api/v1/config/update", tags=["Config"])
+    def update_config(
+        body: ConfigUpdateRequest,
+        user: dict = Depends(require_permission("config:write")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        return svc.update_config(
+            actor=user["sub"],
+            actor_role=user["role"],
+            default_weekly_capacity=body.default_weekly_capacity,
+            reserve_waitlist_size=body.reserve_waitlist_size,
+            pharmacist_available=body.pharmacist_available,
+            nurse_count=body.nurse_count,
+            preview_only=body.preview_only,
+            reason=body.reason,
+        )
+
+    @app.post("/api/v1/demo/reset", tags=["Admin"])
+    def demo_reset(
+        body: DemoResetRequest,
+        user: dict = Depends(require_permission("demo:reset")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        if not body.confirm or body.confirmation_phrase != "RESET_DEMO_WORKFLOW":
+            raise HTTPException(status_code=400, detail="Explicit confirmation and phrase 'RESET_DEMO_WORKFLOW' required.")
+        assert svc.engine is not None
+        svc.db.reset_demo_state(user["sub"], user["role"], str(svc.cfg.get("version", "1.0.0")), svc.engine.version)
+        return {"status": "reset_complete"}
+
+    # Same-origin static serving of production React build when present
+    dist_dir = Path(__file__).resolve().parents[3] / "frontend" / "dist"
+    if dist_dir.exists() and (dist_dir / "index.html").exists():
+        assets_dir = dist_dir / "assets"
+        if assets_dir.exists():
+            app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="frontend-assets")
+
+        @app.get("/{full_path:path}", include_in_schema=False)
+        def serve_spa(full_path: str):
+            if full_path.startswith("api/") or full_path in ("docs", "redoc", "openapi.json"):
+                raise HTTPException(status_code=404, detail="Not found")
+            candidate = dist_dir / full_path
+            if full_path and candidate.is_file():
+                return FileResponse(candidate)
+            return FileResponse(dist_dir / "index.html")
+
+    return app
+
+
+app = create_app()

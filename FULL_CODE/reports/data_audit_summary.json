@@ -1,0 +1,957 @@
+{
+  "dimensions": {
+    "train_rows": 20044,
+    "train_cols": 32,
+    "test_rows": 5486,
+    "test_cols": 29,
+    "icd10_ref_rows": 184,
+    "train_unique_encounters": 20044,
+    "test_unique_encounters": 5486,
+    "train_unique_patients": 13975,
+    "test_unique_patients": 5486,
+    "patient_overlap_train_test": 0,
+    "encounter_overlap_train_test": 0,
+    "feature_schema_match": true,
+    "label_alignment_ok": true,
+    "train_date_range": [
+      "2024-01-01",
+      "2025-06-01"
+    ],
+    "test_date_range": [
+      "2025-06-02",
+      "2025-11-30"
+    ]
+  },
+  "labels": {
+    "readmission_type_counts": {
+      "none": 16943,
+      "unplanned": 2708,
+      "planned": 393
+    },
+    "any_readmitted_30d_rate": 0.15471,
+    "unplanned_30d_rate": 0.135103,
+    "planned_30d_rate": 0.019607
+  },
+  "patient_multiplicity": {
+    "train_max_stays_per_patient": 13,
+    "train_patients_with_multiple_stays": 3662,
+    "train_pct_patients_multiple_stays": 26.2,
+    "test_max_stays_per_patient": 1
+  },
+  "logical_checks": {
+    "los_mismatch_train": 0,
+    "los_mismatch_test": 0,
+    "prior_6m_gt_12m_train": 0,
+    "prior_6m_gt_12m_test": 0,
+    "n_secondary_dx_mismatch_train": 0,
+    "n_secondary_dx_mismatch_test": 0,
+    "age_multiple_of_5_pct_train": 26.1,
+    "age_multiple_of_5_pct_test": 27.32
+  },
+  "missingness": [
+    {
+      "column": "encounter_id",
+      "train_missing": 0,
+      "train_missing_pct": 0.0,
+      "test_missing": 0,
+      "test_missing_pct": 0.0
+    },
+    {
+      "column": "patient_id",
+      "train_missing": 0,
+      "train_missing_pct": 0.0,
+      "test_missing": 0,
+      "test_missing_pct": 0.0
+    },
+    {
+      "column": "admit_date",
+      "train_missing": 0,
+      "train_missing_pct": 0.0,
+      "test_missing": 0,
+      "test_missing_pct": 0.0
+    },
+    {
+      "column": "discharge_date",
+      "train_missing": 0,
+      "train_missing_pct": 0.0,
+      "test_missing": 0,
+      "test_missing_pct": 0.0
+    },
+    {
+      "column": "age",
+      "train_missing": 0,
+      "train_missing_pct": 0.0,
+      "test_missing": 0,
+      "test_missing_pct": 0.0
+    },
+    {
+      "column": "sex",
+      "train_missing": 0,
+      "train_missing_pct": 0.0,
+      "test_missing": 0,
+      "test_missing_pct": 0.0
+    },
+    {
+      "column": "payer_type",
+      "train_missing": 0,
+      "train_missing_pct": 0.0,
+      "test_missing": 0,
+      "test_missing_pct": 0.0
+    },
+    {
+      "column": "admission_type",
+      "train_missing": 0,
+      "train_missing_pct": 0.0,
+      "test_missing": 0,
+      "test_missing_pct": 0.0
+    },
+    {
+      "column": "department",
+      "train_missing": 0,
+      "train_missing_pct": 0.0,
+      "test_missing": 0,
+      "test_missing_pct": 0.0
+    },
+    {
+      "column": "primary_dx_code",
+      "train_missing": 0,
+      "train_missing_pct": 0.0,
+      "test_missing": 0,
+      "test_missing_pct": 0.0
+    },
+    {
+      "column": "primary_dx_desc",
+      "train_missing": 588,
+      "train_missing_pct": 2.93,
+      "test_missing": 167,
+      "test_missing_pct": 3.04,
+      "unplanned_rate_when_missing": 0.119,
+      "unplanned_rate_when_present": 0.1356,
+      "missingness_risk_diff": -0.0165
+    },
+    {
+      "column": "secondary_dx_codes",
+      "train_missing": 4405,
+      "train_missing_pct": 21.98,
+      "test_missing": 1264,
+      "test_missing_pct": 23.04,
+      "unplanned_rate_when_missing": 0.1065,
+      "unplanned_rate_when_present": 0.1432,
+      "missingness_risk_diff": -0.0367
+    },
+    {
+      "column": "n_secondary_dx",
+      "train_missing": 0,
+      "train_missing_pct": 0.0,
+      "test_missing": 0,
+      "test_missing_pct": 0.0
+    },
+    {
+      "column": "procedures",
+      "train_missing": 5961,
+      "train_missing_pct": 29.74,
+      "test_missing": 1733,
+      "test_missing_pct": 31.59,
+      "unplanned_rate_when_missing": 0.1079,
+      "unplanned_rate_when_present": 0.1466,
+      "missingness_risk_diff": -0.0388
+    },
+    {
+      "column": "length_of_stay_days",
+      "train_missing": 0,
+      "train_missing_pct": 0.0,
+      "test_missing": 0,
+      "test_missing_pct": 0.0
+    },
+    {
+      "column": "prior_admissions_6m",
+      "train_missing": 0,
+      "train_missing_pct": 0.0,
+      "test_missing": 0,
+      "test_missing_pct": 0.0
+    },
+    {
+      "column": "prior_admissions_12m",
+      "train_missing": 0,
+      "train_missing_pct": 0.0,
+      "test_missing": 0,
+      "test_missing_pct": 0.0
+    },
+    {
+      "column": "prior_ed_visits_12m",
+      "train_missing": 0,
+      "train_missing_pct": 0.0,
+      "test_missing": 0,
+      "test_missing_pct": 0.0
+    },
+    {
+      "column": "days_since_last_discharge",
+      "train_missing": 9439,
+      "train_missing_pct": 47.09,
+      "test_missing": 2280,
+      "test_missing_pct": 41.56,
+      "unplanned_rate_when_missing": 0.0843,
+      "unplanned_rate_when_present": 0.1803,
+      "missingness_risk_diff": -0.096
+    },
+    {
+      "column": "discharge_disposition",
+      "train_missing": 0,
+      "train_missing_pct": 0.0,
+      "test_missing": 0,
+      "test_missing_pct": 0.0
+    },
+    {
+      "column": "n_discharge_medications",
+      "train_missing": 0,
+      "train_missing_pct": 0.0,
+      "test_missing": 0,
+      "test_missing_pct": 0.0
+    },
+    {
+      "column": "followup_scheduled",
+      "train_missing": 6174,
+      "train_missing_pct": 30.8,
+      "test_missing": 1659,
+      "test_missing_pct": 30.24,
+      "unplanned_rate_when_missing": 0.1412,
+      "unplanned_rate_when_present": 0.1324,
+      "missingness_risk_diff": 0.0089
+    },
+    {
+      "column": "hb_g_dl",
+      "train_missing": 628,
+      "train_missing_pct": 3.13,
+      "test_missing": 197,
+      "test_missing_pct": 3.59,
+      "unplanned_rate_when_missing": 0.1449,
+      "unplanned_rate_when_present": 0.1348,
+      "missingness_risk_diff": 0.0101
+    },
+    {
+      "column": "creatinine_mg_dl",
+      "train_missing": 1021,
+      "train_missing_pct": 5.09,
+      "test_missing": 307,
+      "test_missing_pct": 5.6,
+      "unplanned_rate_when_missing": 0.1254,
+      "unplanned_rate_when_present": 0.1356,
+      "missingness_risk_diff": -0.0103
+    },
+    {
+      "column": "sodium_mmol_l",
+      "train_missing": 1360,
+      "train_missing_pct": 6.79,
+      "test_missing": 390,
+      "test_missing_pct": 7.11,
+      "unplanned_rate_when_missing": 0.1471,
+      "unplanned_rate_when_present": 0.1342,
+      "missingness_risk_diff": 0.0128
+    },
+    {
+      "column": "potassium_mmol_l",
+      "train_missing": 1409,
+      "train_missing_pct": 7.03,
+      "test_missing": 399,
+      "test_missing_pct": 7.27,
+      "unplanned_rate_when_missing": 0.1576,
+      "unplanned_rate_when_present": 0.1334,
+      "missingness_risk_diff": 0.0242
+    },
+    {
+      "column": "albumin_g_dl",
+      "train_missing": 4154,
+      "train_missing_pct": 20.72,
+      "test_missing": 1180,
+      "test_missing_pct": 21.51,
+      "unplanned_rate_when_missing": 0.0898,
+      "unplanned_rate_when_present": 0.1469,
+      "missingness_risk_diff": -0.0572
+    },
+    {
+      "column": "hba1c_pct",
+      "train_missing": 12856,
+      "train_missing_pct": 64.14,
+      "test_missing": 3539,
+      "test_missing_pct": 64.51,
+      "unplanned_rate_when_missing": 0.1301,
+      "unplanned_rate_when_present": 0.144,
+      "missingness_risk_diff": -0.0139
+    },
+    {
+      "column": "wbc_10e9_l",
+      "train_missing": 597,
+      "train_missing_pct": 2.98,
+      "test_missing": 175,
+      "test_missing_pct": 3.19,
+      "unplanned_rate_when_missing": 0.1474,
+      "unplanned_rate_when_present": 0.1347,
+      "missingness_risk_diff": 0.0127
+    }
+  ],
+  "numeric_summary": [
+    {
+      "column": "age",
+      "train_mean": 49.138,
+      "train_std": 20.922,
+      "train_min": 18.0,
+      "train_p50": 49.0,
+      "train_p99": 90.0,
+      "train_max": 98.0,
+      "test_mean": 49.356,
+      "test_p50": 48.0,
+      "test_max": 99.0,
+      "ks_stat": 0.0257,
+      "psi": 0.0147,
+      "plausible_bounds": [
+        18,
+        105
+      ],
+      "train_out_of_bounds": 0,
+      "test_out_of_bounds": 0
+    },
+    {
+      "column": "length_of_stay_days",
+      "train_mean": 5.178,
+      "train_std": 3.624,
+      "train_min": 1.0,
+      "train_p50": 4.0,
+      "train_p99": 18.0,
+      "train_max": 40.0,
+      "test_mean": 5.044,
+      "test_p50": 4.0,
+      "test_max": 45.0,
+      "ks_stat": 0.0249,
+      "psi": 0.0042,
+      "plausible_bounds": [
+        1,
+        180
+      ],
+      "train_out_of_bounds": 0,
+      "test_out_of_bounds": 0
+    },
+    {
+      "column": "prior_admissions_6m",
+      "train_mean": 0.437,
+      "train_std": 0.896,
+      "train_min": 0.0,
+      "train_p50": 0.0,
+      "train_p99": 4.0,
+      "train_max": 9.0,
+      "test_mean": 0.331,
+      "test_p50": 0.0,
+      "test_max": 8.0,
+      "ks_stat": 0.0547,
+      "psi": 0.0162
+    },
+    {
+      "column": "prior_admissions_12m",
+      "train_mean": 0.711,
+      "train_std": 1.273,
+      "train_min": 0.0,
+      "train_p50": 0.0,
+      "train_p99": 6.0,
+      "train_max": 12.0,
+      "test_mean": 0.603,
+      "test_p50": 0.0,
+      "test_max": 13.0,
+      "ks_stat": 0.042,
+      "psi": 0.0081
+    },
+    {
+      "column": "prior_ed_visits_12m",
+      "train_mean": 0.477,
+      "train_std": 0.852,
+      "train_min": 0.0,
+      "train_p50": 0.0,
+      "train_p99": 4.0,
+      "train_max": 10.0,
+      "test_mean": 0.466,
+      "test_p50": 0.0,
+      "test_max": 7.0,
+      "ks_stat": 0.0126,
+      "psi": 0.0014
+    },
+    {
+      "column": "days_since_last_discharge",
+      "train_mean": 246.766,
+      "train_std": 246.587,
+      "train_min": 1.0,
+      "train_p50": 170.0,
+      "train_p99": 919.96,
+      "train_max": 1046.0,
+      "test_mean": 377.106,
+      "test_p50": 293.0,
+      "test_max": 1232.0,
+      "ks_stat": 0.1557,
+      "psi": 0.1852
+    },
+    {
+      "column": "n_discharge_medications",
+      "train_mean": 6.301,
+      "train_std": 2.63,
+      "train_min": 1.0,
+      "train_p50": 6.0,
+      "train_p99": 12.0,
+      "train_max": 18.0,
+      "test_mean": 6.144,
+      "test_p50": 6.0,
+      "test_max": 16.0,
+      "ks_stat": 0.0304,
+      "psi": 0.0055
+    },
+    {
+      "column": "n_secondary_dx",
+      "train_mean": 1.431,
+      "train_std": 1.175,
+      "train_min": 0.0,
+      "train_p50": 1.0,
+      "train_p99": 5.0,
+      "train_max": 9.0,
+      "test_mean": 1.397,
+      "test_p50": 1.0,
+      "test_max": 8.0,
+      "ks_stat": 0.0107,
+      "psi": 0.0012
+    },
+    {
+      "column": "hb_g_dl",
+      "train_mean": 11.587,
+      "train_std": 4.71,
+      "train_min": 6.9,
+      "train_p50": 11.4,
+      "train_p99": 15.5,
+      "train_max": 149.0,
+      "test_mean": 11.593,
+      "test_p50": 11.5,
+      "test_max": 143.0,
+      "ks_stat": 0.0196,
+      "psi": 0.0041,
+      "plausible_bounds": [
+        3.0,
+        22.0
+      ],
+      "train_out_of_bounds": 34,
+      "test_out_of_bounds": 6
+    },
+    {
+      "column": "creatinine_mg_dl",
+      "train_mean": 1.514,
+      "train_std": 9.46,
+      "train_min": 0.3,
+      "train_p50": 0.87,
+      "train_p99": 7.11,
+      "train_max": 629.0,
+      "test_mean": 1.526,
+      "test_p50": 0.85,
+      "test_max": 388.0,
+      "ks_stat": 0.0193,
+      "psi": 0.0036,
+      "plausible_bounds": [
+        0.2,
+        20.0
+      ],
+      "train_out_of_bounds": 75,
+      "test_out_of_bounds": 19
+    },
+    {
+      "column": "sodium_mmol_l",
+      "train_mean": 137.487,
+      "train_std": 5.165,
+      "train_min": 12.9,
+      "train_p50": 138.0,
+      "train_p99": 144.0,
+      "train_max": 150.0,
+      "test_mean": 137.589,
+      "test_p50": 138.0,
+      "test_max": 148.0,
+      "ks_stat": 0.0183,
+      "psi": 0.0035,
+      "plausible_bounds": [
+        110.0,
+        175.0
+      ],
+      "train_out_of_bounds": 21,
+      "test_out_of_bounds": 6
+    },
+    {
+      "column": "potassium_mmol_l",
+      "train_mean": 4.237,
+      "train_std": 1.745,
+      "train_min": 2.6,
+      "train_p50": 4.2,
+      "train_p99": 5.2,
+      "train_max": 51.0,
+      "test_mean": 4.187,
+      "test_p50": 4.2,
+      "test_max": 45.0,
+      "ks_stat": 0.0182,
+      "psi": 0.0056,
+      "plausible_bounds": [
+        1.8,
+        9.0
+      ],
+      "train_out_of_bounds": 36,
+      "test_out_of_bounds": 4
+    },
+    {
+      "column": "albumin_g_dl",
+      "train_mean": 3.362,
+      "train_std": 0.526,
+      "train_min": 1.3,
+      "train_p50": 3.4,
+      "train_p99": 4.6,
+      "train_max": 5.2,
+      "test_mean": 3.369,
+      "test_p50": 3.4,
+      "test_max": 5.1,
+      "ks_stat": 0.0094,
+      "psi": 0.0009,
+      "plausible_bounds": [
+        1.0,
+        6.0
+      ],
+      "train_out_of_bounds": 0,
+      "test_out_of_bounds": 0
+    },
+    {
+      "column": "hba1c_pct",
+      "train_mean": 7.173,
+      "train_std": 4.318,
+      "train_min": 4.2,
+      "train_p50": 5.9,
+      "train_p99": 12.3,
+      "train_max": 101.0,
+      "test_mean": 7.32,
+      "test_p50": 5.9,
+      "test_max": 87.0,
+      "ks_stat": 0.0191,
+      "psi": 0.0053,
+      "plausible_bounds": [
+        3.5,
+        20.0
+      ],
+      "train_out_of_bounds": 44,
+      "test_out_of_bounds": 17
+    },
+    {
+      "column": "wbc_10e9_l",
+      "train_mean": 51.58,
+      "train_std": 636.927,
+      "train_min": 1.3,
+      "train_p50": 8.1,
+      "train_p99": 16.9,
+      "train_max": 15800.0,
+      "test_mean": 55.0,
+      "test_p50": 8.0,
+      "test_max": 14900.0,
+      "ks_stat": 0.0193,
+      "psi": 0.0046,
+      "plausible_bounds": [
+        0.2,
+        100.0
+      ],
+      "train_out_of_bounds": 96,
+      "test_out_of_bounds": 30
+    }
+  ],
+  "anomalies": {
+    "hb_g_dl": {
+      "bounds": [
+        3.0,
+        22.0
+      ],
+      "train_below": 0,
+      "train_above": 34,
+      "test_below": 0,
+      "test_above": 6,
+      "train_examples": [
+        120.0,
+        101.0,
+        123.0,
+        129.0,
+        121.0,
+        149.0,
+        127.0,
+        144.0,
+        100.0,
+        97.0
+      ],
+      "test_examples": [
+        137.0,
+        143.0,
+        142.0,
+        82.0,
+        135.0,
+        108.0
+      ]
+    },
+    "creatinine_mg_dl": {
+      "bounds": [
+        0.2,
+        20.0
+      ],
+      "train_below": 0,
+      "train_above": 75,
+      "test_below": 0,
+      "test_above": 19,
+      "train_examples": [
+        55.0,
+        58.0,
+        67.0,
+        50.0,
+        57.0,
+        62.0,
+        27.0,
+        496.0,
+        36.0,
+        75.0
+      ],
+      "test_examples": [
+        150.0,
+        299.0,
+        95.0,
+        90.0,
+        95.0,
+        64.0,
+        73.0,
+        76.0,
+        129.0,
+        80.0
+      ]
+    },
+    "sodium_mmol_l": {
+      "bounds": [
+        110.0,
+        175.0
+      ],
+      "train_below": 21,
+      "train_above": 0,
+      "test_below": 6,
+      "test_above": 0,
+      "train_examples": [
+        13.8,
+        13.1,
+        13.7,
+        13.5,
+        13.8,
+        14.4,
+        13.3,
+        13.7,
+        13.5,
+        14.1
+      ],
+      "test_examples": [
+        14.0,
+        14.5,
+        13.6,
+        13.1,
+        13.8,
+        13.8
+      ]
+    },
+    "potassium_mmol_l": {
+      "bounds": [
+        1.8,
+        9.0
+      ],
+      "train_below": 0,
+      "train_above": 36,
+      "test_below": 0,
+      "test_above": 4,
+      "train_examples": [
+        43.0,
+        48.0,
+        46.0,
+        40.0,
+        36.0,
+        41.0,
+        44.0,
+        42.0,
+        46.0,
+        36.0
+      ],
+      "test_examples": [
+        39.0,
+        45.0,
+        43.0,
+        39.0
+      ]
+    },
+    "hba1c_pct": {
+      "bounds": [
+        3.5,
+        20.0
+      ],
+      "train_below": 0,
+      "train_above": 44,
+      "test_below": 0,
+      "test_above": 17,
+      "train_examples": [
+        39.0,
+        36.0,
+        34.0,
+        89.0,
+        39.0,
+        74.0,
+        33.0,
+        41.0,
+        92.0,
+        37.0
+      ],
+      "test_examples": [
+        36.0,
+        45.0,
+        41.0,
+        64.0,
+        38.0,
+        58.0,
+        36.0,
+        87.0,
+        58.0,
+        33.0
+      ]
+    },
+    "wbc_10e9_l": {
+      "bounds": [
+        0.2,
+        100.0
+      ],
+      "train_below": 0,
+      "train_above": 96,
+      "test_below": 0,
+      "test_above": 30,
+      "train_examples": [
+        8600.0,
+        9200.0,
+        12600.0,
+        8500.0,
+        10400.0,
+        8400.0,
+        6700.0,
+        7400.0,
+        7500.0,
+        6900.0
+      ],
+      "test_examples": [
+        10300.0,
+        11300.0,
+        8800.0,
+        9500.0,
+        9300.0,
+        5000.0,
+        12600.0,
+        7400.0,
+        7700.0,
+        3900.0
+      ]
+    }
+  },
+  "categorical_summary": {
+    "sex": [
+      {
+        "category": "F",
+        "train_count": 11825,
+        "train_pct": 59.0,
+        "test_pct": 59.41,
+        "unplanned_rate": 0.1042
+      },
+      {
+        "category": "M",
+        "train_count": 8219,
+        "train_pct": 41.0,
+        "test_pct": 40.59,
+        "unplanned_rate": 0.1796
+      }
+    ],
+    "payer_type": [
+      {
+        "category": "CGHS/ESIS",
+        "train_count": 691,
+        "train_pct": 3.45,
+        "test_pct": 3.5,
+        "unplanned_rate": 0.1172
+      },
+      {
+        "category": "Employer/Corporate",
+        "train_count": 821,
+        "train_pct": 4.1,
+        "test_pct": 3.66,
+        "unplanned_rate": 0.078
+      },
+      {
+        "category": "PM-JAY (Ayushman Bharat)",
+        "train_count": 8961,
+        "train_pct": 44.71,
+        "test_pct": 47.43,
+        "unplanned_rate": 0.1396
+      },
+      {
+        "category": "Private insurance",
+        "train_count": 932,
+        "train_pct": 4.65,
+        "test_pct": 4.74,
+        "unplanned_rate": 0.1062
+      },
+      {
+        "category": "Self-pay",
+        "train_count": 8639,
+        "train_pct": 43.1,
+        "test_pct": 40.67,
+        "unplanned_rate": 0.1404
+      }
+    ],
+    "admission_type": [
+      {
+        "category": "Elective",
+        "train_count": 1385,
+        "train_pct": 6.91,
+        "test_pct": 6.96,
+        "unplanned_rate": 0.0419
+      },
+      {
+        "category": "Emergency",
+        "train_count": 18659,
+        "train_pct": 93.09,
+        "test_pct": 93.04,
+        "unplanned_rate": 0.142
+      }
+    ],
+    "department": [
+      {
+        "category": "Cardiology",
+        "train_count": 823,
+        "train_pct": 4.11,
+        "test_pct": 4.12,
+        "unplanned_rate": 0.1883
+      },
+      {
+        "category": "General Medicine",
+        "train_count": 9235,
+        "train_pct": 46.07,
+        "test_pct": 47.9,
+        "unplanned_rate": 0.1843
+      },
+      {
+        "category": "General Surgery",
+        "train_count": 1648,
+        "train_pct": 8.22,
+        "test_pct": 8.4,
+        "unplanned_rate": 0.091
+      },
+      {
+        "category": "Nephrology",
+        "train_count": 995,
+        "train_pct": 4.96,
+        "test_pct": 3.92,
+        "unplanned_rate": 0.2563
+      },
+      {
+        "category": "Obstetrics & Gynaecology",
+        "train_count": 4966,
+        "train_pct": 24.78,
+        "test_pct": 25.26,
+        "unplanned_rate": 0.0195
+      },
+      {
+        "category": "Oncology (Day Care)",
+        "train_count": 408,
+        "train_pct": 2.04,
+        "test_pct": 1.55,
+        "unplanned_rate": 0.0784
+      },
+      {
+        "category": "Orthopaedics",
+        "train_count": 536,
+        "train_pct": 2.67,
+        "test_pct": 2.33,
+        "unplanned_rate": 0.0933
+      },
+      {
+        "category": "Pulmonary Medicine",
+        "train_count": 1433,
+        "train_pct": 7.15,
+        "test_pct": 6.51,
+        "unplanned_rate": 0.1863
+      }
+    ],
+    "discharge_disposition": [
+      {
+        "category": "Home",
+        "train_count": 15325,
+        "train_pct": 76.46,
+        "test_pct": 76.25,
+        "unplanned_rate": 0.1271
+      },
+      {
+        "category": "Home health",
+        "train_count": 232,
+        "train_pct": 1.16,
+        "test_pct": 1.09,
+        "unplanned_rate": 0.181
+      },
+      {
+        "category": "Home with self-care advice",
+        "train_count": 2957,
+        "train_pct": 14.75,
+        "test_pct": 14.97,
+        "unplanned_rate": 0.0947
+      },
+      {
+        "category": "LAMA / DAMA (left against medical advice)",
+        "train_count": 1101,
+        "train_pct": 5.49,
+        "test_pct": 5.69,
+        "unplanned_rate": 0.346
+      },
+      {
+        "category": "Transferred to other facility",
+        "train_count": 429,
+        "train_pct": 2.14,
+        "test_pct": 2.01,
+        "unplanned_rate": 0.1329
+      }
+    ],
+    "followup_scheduled": [
+      {
+        "category": "<MISSING>",
+        "train_count": 6174,
+        "train_pct": 30.8,
+        "test_pct": 30.24,
+        "unplanned_rate": 0.1412
+      },
+      {
+        "category": "N",
+        "train_count": 6155,
+        "train_pct": 30.71,
+        "test_pct": 32.54,
+        "unplanned_rate": 0.1771
+      },
+      {
+        "category": "Y",
+        "train_count": 7715,
+        "train_pct": 38.49,
+        "test_pct": 37.22,
+        "unplanned_rate": 0.0967
+      }
+    ]
+  },
+  "weekly_summary": {
+    "train_n_weeks": 74,
+    "train_weekly_discharges_min_max_mean": [
+      225,
+      322,
+      270.9
+    ],
+    "train_weekly_unplanned_rate_min_max": [
+      0.089,
+      0.1828
+    ],
+    "test_n_weeks": 26,
+    "test_weekly_discharges_min_max_mean": [
+      189,
+      255,
+      211.0
+    ]
+  }
+}

@@ -1,0 +1,106 @@
+[
+  {
+    "experiment_id": "EXP-001",
+    "hypothesis": "Official 9-feature L2 LogReg baseline establishes our benchmark floor on all 3 dev cohorts.",
+    "model": "official_baseline_logreg",
+    "features": "9_baseline_num",
+    "calibration": "none",
+    "strict_dev_primary": 0.306891,
+    "org_val_primary": 0.379750,
+    "oof_primary": 0.444097,
+    "decision": "BASELINE_REF"
+  },
+  {
+    "experiment_id": "EXP-002",
+    "hypothesis": "Adding 95 engineered clinical, ICD-10, lab-cleaned, missingness, and interaction features improves linear LogReg.",
+    "model": "improved_logreg",
+    "features": "95_full_engineered",
+    "calibration": "none",
+    "strict_dev_primary": 0.366480,
+    "org_val_primary": 0.422759,
+    "oof_primary": 0.534536,
+    "decision": "SHORTLISTED (+0.0596 strict_dev_val; best AUC-PR=0.1774)"
+  },
+  {
+    "experiment_id": "EXP-003",
+    "hypothesis": "HistGradientBoosting with native categorical & missing handling captures non-linearities.",
+    "model": "hist_gb",
+    "features": "95_full_engineered",
+    "calibration": "none",
+    "strict_dev_primary": 0.359515,
+    "org_val_primary": 0.420518,
+    "oof_primary": 0.518524,
+    "decision": "KEEP_AS_BENCHMARK (+0.0526 strict_dev_val)"
+  },
+  {
+    "experiment_id": "EXP-004",
+    "hypothesis": "RandomForest with shallow depth=12 and min_samples_leaf=20 provides variance reduction.",
+    "model": "random_forest",
+    "features": "95_full_engineered",
+    "calibration": "none",
+    "strict_dev_primary": 0.373845,
+    "org_val_primary": 0.440405,
+    "oof_primary": 0.502186,
+    "decision": "KEEP_AS_BENCHMARK (+0.0670 strict_dev_val; large 9.5 MB artifact)"
+  },
+  {
+    "experiment_id": "EXP-005",
+    "hypothesis": "CatBoost with native categoricals handles high-cardinality primary_dx_cat3 and department best.",
+    "model": "catboost",
+    "features": "95_full_engineered",
+    "calibration": "none",
+    "strict_dev_primary": 0.383893,
+    "org_val_primary": 0.443254,
+    "oof_primary": 0.532932,
+    "decision": "SHORTLISTED (#1 on strict_dev_val & org_val; ROC-AUC=0.7468)"
+  },
+  {
+    "experiment_id": "EXP-006",
+    "hypothesis": "LightGBM with native categoricals achieves strong Recall@50 and fast training/inference.",
+    "model": "lightgbm",
+    "features": "95_full_engineered",
+    "calibration": "none",
+    "strict_dev_primary": 0.382384,
+    "org_val_primary": 0.402946,
+    "oof_primary": 0.502489,
+    "decision": "SHORTLISTED (#2 on strict_dev_val; best Recall@50=0.5674 & lowest ECE=0.0516)"
+  },
+  {
+    "experiment_id": "EXP-007",
+    "hypothesis": "XGBoost histogram tree method with enable_categorical=True competes with LightGBM/CatBoost.",
+    "model": "xgboost",
+    "features": "95_full_engineered",
+    "calibration": "none",
+    "strict_dev_primary": 0.357516,
+    "org_val_primary": 0.427653,
+    "oof_primary": 0.514900,
+    "decision": "KEEP_AS_BENCHMARK (+0.0506 strict_dev_val)"
+  },
+  {
+    "experiment_id": "EXP-008",
+    "hypothesis": "class_weight=balanced improves minority Recall@50 without hurting primary score.",
+    "model": "lightgbm / improved_logreg (balanced)",
+    "features": "95_full_engineered",
+    "calibration": "none",
+    "strict_dev_primary": 0.263957,
+    "decision": "REJECTED (destroys calibration: ECE=0.2085 / 0.3540)"
+  },
+  {
+    "experiment_id": "EXP-009",
+    "hypothesis": "OOF Platt/Isotonic calibration on multi-stay fit_df improves strict_dev_val ECE.",
+    "model": "catboost / lightgbm / improved_logreg",
+    "features": "95_full_engineered",
+    "calibration": "oof_sigmoid / oof_isotonic",
+    "strict_dev_primary": 0.372271,
+    "decision": "REJECTED_FOR_MULTI_STAY_OOF (base-rate mismatch 11.1% vs 5.6%; Phase 2 must calibrate on index-stay sample)"
+  },
+  {
+    "experiment_id": "EXP-010",
+    "hypothesis": "Harmonizing suspected duplicate test-like pairs by averaging scores improves consistency.",
+    "model": "lightgbm",
+    "features": "95_full_engineered",
+    "calibration": "none",
+    "org_val_primary": 0.403720,
+    "decision": "ACCEPTED (+0.000774 over raw 0.402946)"
+  }
+]

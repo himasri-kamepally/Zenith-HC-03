@@ -1,0 +1,41 @@
+{
+  "required_files": {
+    "readme": true,
+    "gitignore": true,
+    "submission_csv": true,
+    "full_code_dir": true,
+    "frontend_dist": true,
+    "model_joblib": true,
+    "model_manifest": true
+  },
+  "gitignore_patterns": {
+    "data/": true,
+    "models/": true,
+    ".env": true,
+    ".venv/": true,
+    "node_modules/": true
+  },
+  "submission_validation": {
+    "rows": 5486,
+    "expected_rows": 5486,
+    "columns": [
+      "encounter_id",
+      "risk_score"
+    ],
+    "nan_count": 0,
+    "min_prob": 0.00312,
+    "max_prob": 0.674113,
+    "exact_id_match": true,
+    "max_abs_diff_vs_frozen_engine": 0.0,
+    "submission_sha256": "e13f86062118b378ede48b06370467cd79d1393cebbe30471bd951e9dfdeefae",
+    "model_sha256": "0684f7f5f38fd3198e32f718fb006c382f9a0fbd4adaffce90659c4bf219ea7d",
+    "evaluate_sha256": "85aa5ffbd6c48e58c98b146f2dd62085fc8eca5f35473b1ae707a49c84ffbe63"
+  },
+  "git_initialized": false,
+  "git_note": "fatal: not a git repository (or any of the parent directories): .git",
+  "clean_room_reproducibility": {
+    "passed": true,
+    "max_abs_diff": 0.0,
+    "rows_predicted": 5486
+  }
+}

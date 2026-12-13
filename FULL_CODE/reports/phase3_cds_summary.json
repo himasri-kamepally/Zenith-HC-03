@@ -1,0 +1,936 @@
+{
+  "sample_week": "2025-11-24",
+  "sample_week_call_list_summary": {
+    "n_week_encounters": 210,
+    "n_unique_entities": 206,
+    "n_selected": 50,
+    "n_waitlist": 15,
+    "staff_workload": {
+      "unique_patients_contacted": 50,
+      "total_tasks_including_secondary": 91,
+      "by_role": {
+        "nurse": 29,
+        "pharmacist": 21
+      },
+      "by_staff_slot": {
+        "Nurse-1": 15,
+        "Nurse-2": 14,
+        "Pharmacist-1": 21
+      },
+      "pharmacist_available": true
+    }
+  },
+  "weekly_official_vs_operational": [
+    {
+      "week": "2025-06-02",
+      "n_encounters": 214,
+      "n_unique_entities": 206,
+      "n_dups_collapsed": 8,
+      "official_vs_operational_overlap": 48
+    },
+    {
+      "week": "2025-06-09",
+      "n_encounters": 189,
+      "n_unique_entities": 186,
+      "n_dups_collapsed": 3,
+      "official_vs_operational_overlap": 49
+    },
+    {
+      "week": "2025-06-16",
+      "n_encounters": 212,
+      "n_unique_entities": 206,
+      "n_dups_collapsed": 6,
+      "official_vs_operational_overlap": 48
+    },
+    {
+      "week": "2025-06-23",
+      "n_encounters": 199,
+      "n_unique_entities": 198,
+      "n_dups_collapsed": 1,
+      "official_vs_operational_overlap": 50
+    },
+    {
+      "week": "2025-06-30",
+      "n_encounters": 194,
+      "n_unique_entities": 189,
+      "n_dups_collapsed": 5,
+      "official_vs_operational_overlap": 48
+    },
+    {
+      "week": "2025-07-07",
+      "n_encounters": 217,
+      "n_unique_entities": 212,
+      "n_dups_collapsed": 5,
+      "official_vs_operational_overlap": 49
+    },
+    {
+      "week": "2025-07-14",
+      "n_encounters": 201,
+      "n_unique_entities": 195,
+      "n_dups_collapsed": 6,
+      "official_vs_operational_overlap": 50
+    },
+    {
+      "week": "2025-07-21",
+      "n_encounters": 200,
+      "n_unique_entities": 194,
+      "n_dups_collapsed": 6,
+      "official_vs_operational_overlap": 48
+    },
+    {
+      "week": "2025-07-28",
+      "n_encounters": 216,
+      "n_unique_entities": 210,
+      "n_dups_collapsed": 6,
+      "official_vs_operational_overlap": 50
+    },
+    {
+      "week": "2025-08-04",
+      "n_encounters": 210,
+      "n_unique_entities": 202,
+      "n_dups_collapsed": 8,
+      "official_vs_operational_overlap": 47
+    },
+    {
+      "week": "2025-08-11",
+      "n_encounters": 255,
+      "n_unique_entities": 250,
+      "n_dups_collapsed": 5,
+      "official_vs_operational_overlap": 50
+    },
+    {
+      "week": "2025-08-18",
+      "n_encounters": 227,
+      "n_unique_entities": 219,
+      "n_dups_collapsed": 8,
+      "official_vs_operational_overlap": 49
+    },
+    {
+      "week": "2025-08-25",
+      "n_encounters": 232,
+      "n_unique_entities": 228,
+      "n_dups_collapsed": 4,
+      "official_vs_operational_overlap": 50
+    },
+    {
+      "week": "2025-09-01",
+      "n_encounters": 237,
+      "n_unique_entities": 233,
+      "n_dups_collapsed": 4,
+      "official_vs_operational_overlap": 49
+    },
+    {
+      "week": "2025-09-08",
+      "n_encounters": 217,
+      "n_unique_entities": 213,
+      "n_dups_collapsed": 4,
+      "official_vs_operational_overlap": 49
+    },
+    {
+      "week": "2025-09-15",
+      "n_encounters": 208,
+      "n_unique_entities": 201,
+      "n_dups_collapsed": 7,
+      "official_vs_operational_overlap": 50
+    },
+    {
+      "week": "2025-09-22",
+      "n_encounters": 209,
+      "n_unique_entities": 204,
+      "n_dups_collapsed": 5,
+      "official_vs_operational_overlap": 50
+    },
+    {
+      "week": "2025-09-29",
+      "n_encounters": 192,
+      "n_unique_entities": 187,
+      "n_dups_collapsed": 5,
+      "official_vs_operational_overlap": 48
+    },
+    {
+      "week": "2025-10-06",
+      "n_encounters": 206,
+      "n_unique_entities": 196,
+      "n_dups_collapsed": 10,
+      "official_vs_operational_overlap": 48
+    },
+    {
+      "week": "2025-10-13",
+      "n_encounters": 215,
+      "n_unique_entities": 210,
+      "n_dups_collapsed": 5,
+      "official_vs_operational_overlap": 49
+    },
+    {
+      "week": "2025-10-20",
+      "n_encounters": 208,
+      "n_unique_entities": 200,
+      "n_dups_collapsed": 8,
+      "official_vs_operational_overlap": 49
+    },
+    {
+      "week": "2025-10-27",
+      "n_encounters": 207,
+      "n_unique_entities": 199,
+      "n_dups_collapsed": 8,
+      "official_vs_operational_overlap": 48
+    },
+    {
+      "week": "2025-11-03",
+      "n_encounters": 211,
+      "n_unique_entities": 205,
+      "n_dups_collapsed": 6,
+      "official_vs_operational_overlap": 47
+    },
+    {
+      "week": "2025-11-10",
+      "n_encounters": 190,
+      "n_unique_entities": 187,
+      "n_dups_collapsed": 3,
+      "official_vs_operational_overlap": 49
+    },
+    {
+      "week": "2025-11-17",
+      "n_encounters": 210,
+      "n_unique_entities": 209,
+      "n_dups_collapsed": 1,
+      "official_vs_operational_overlap": 50
+    },
+    {
+      "week": "2025-11-24",
+      "n_encounters": 210,
+      "n_unique_entities": 206,
+      "n_dups_collapsed": 4,
+      "official_vs_operational_overlap": 50
+    }
+  ],
+  "intervention_distribution_26w": {
+    "Clinician escalation": 201,
+    "Pharmacist medication reconciliation": 743,
+    "Follow-up appointment coordination": 166,
+    "Discharge instruction clarification": 76,
+    "Nurse outreach": 114
+  },
+  "staff_role_distribution_26w": {
+    "nurse": 557,
+    "pharmacist": 743
+  },
+  "impact_scenarios": [
+    {
+      "scenario": "conservative_26_weeks",
+      "n_unique_patients_selected": 1300,
+      "sum_calibrated_risk_expected_events": 212.018,
+      "assumed_contact_success_prob": 0.65,
+      "expected_patients_reached": 845.0,
+      "assumed_relative_risk_reduction": 0.12,
+      "estimated_readmissions_averted": 16.537,
+      "note": "Hypothetical scenario estimate; NOT observed outcomes. Each patient counted once regardless of secondary interventions.",
+      "weekly_avg_averted": 0.636
+    },
+    {
+      "scenario": "moderate_26_weeks",
+      "n_unique_patients_selected": 1300,
+      "sum_calibrated_risk_expected_events": 212.018,
+      "assumed_contact_success_prob": 0.75,
+      "expected_patients_reached": 975.0,
+      "assumed_relative_risk_reduction": 0.18,
+      "estimated_readmissions_averted": 28.622,
+      "note": "Hypothetical scenario estimate; NOT observed outcomes. Each patient counted once regardless of secondary interventions.",
+      "weekly_avg_averted": 1.101
+    },
+    {
+      "scenario": "optimistic_26_weeks",
+      "n_unique_patients_selected": 1300,
+      "sum_calibrated_risk_expected_events": 212.018,
+      "assumed_contact_success_prob": 0.85,
+      "expected_patients_reached": 1105.0,
+      "assumed_relative_risk_reduction": 0.25,
+      "estimated_readmissions_averted": 45.054,
+      "note": "Hypothetical scenario estimate; NOT observed outcomes. Each patient counted once regardless of secondary interventions.",
+      "weekly_avg_averted": 1.733
+    },
+    {
+      "scenario": "moderate_K25_26_weeks",
+      "n_unique_patients_selected": 650,
+      "sum_calibrated_risk_expected_events": 142.878,
+      "assumed_contact_success_prob": 0.75,
+      "expected_patients_reached": 487.5,
+      "assumed_relative_risk_reduction": 0.18,
+      "estimated_readmissions_averted": 19.289,
+      "note": "Hypothetical scenario estimate; NOT observed outcomes. Each patient counted once regardless of secondary interventions.",
+      "weekly_avg_averted": 0.742
+    },
+    {
+      "scenario": "moderate_K50_26_weeks",
+      "n_unique_patients_selected": 1300,
+      "sum_calibrated_risk_expected_events": 212.018,
+      "assumed_contact_success_prob": 0.75,
+      "expected_patients_reached": 975.0,
+      "assumed_relative_risk_reduction": 0.18,
+      "estimated_readmissions_averted": 28.622,
+      "note": "Hypothetical scenario estimate; NOT observed outcomes. Each patient counted once regardless of secondary interventions.",
+      "weekly_avg_averted": 1.101
+    },
+    {
+      "scenario": "moderate_K75_26_weeks",
+      "n_unique_patients_selected": 1950,
+      "sum_calibrated_risk_expected_events": 258.715,
+      "assumed_contact_success_prob": 0.75,
+      "expected_patients_reached": 1462.5,
+      "assumed_relative_risk_reduction": 0.18,
+      "estimated_readmissions_averted": 34.927,
+      "note": "Hypothetical scenario estimate; NOT observed outcomes. Each patient counted once regardless of secondary interventions.",
+      "weekly_avg_averted": 1.343
+    }
+  ],
+  "surprise_simulations": {
+    "baseline_K50_pharm_avail": {
+      "unique_patients_contacted": 50,
+      "total_tasks_including_secondary": 91,
+      "by_role": {
+        "nurse": 29,
+        "pharmacist": 21
+      },
+      "by_staff_slot": {
+        "Nurse-1": 15,
+        "Nurse-2": 14,
+        "Pharmacist-1": 21
+      },
+      "pharmacist_available": true
+    },
+    "surprise_K35": {
+      "unique_patients_contacted": 35,
+      "total_tasks_including_secondary": 67,
+      "by_role": {
+        "nurse": 22,
+        "pharmacist": 13
+      },
+      "by_staff_slot": {
+        "Nurse-1": 11,
+        "Nurse-2": 11,
+        "Pharmacist-1": 13
+      },
+      "pharmacist_available": true
+    },
+    "surprise_pharmacist_unavailable": {
+      "unique_patients_contacted": 50,
+      "total_tasks_including_secondary": 91,
+      "by_role": {
+        "nurse": 50
+      },
+      "by_staff_slot": {
+        "Nurse-1": 25,
+        "Nurse-2": 25
+      },
+      "pharmacist_available": false
+    }
+  },
+  "fairness_policy_comparison_holdout": {
+    "<40": {
+      "n": 1254,
+      "n_unplanned": 41,
+      "official_recall50": 0.2683,
+      "floor5_u40_recall50": 0.2683,
+      "official_share": 0.0708,
+      "floor5_u40_share": 0.1062
+    },
+    "40-59": {
+      "n": 673,
+      "n_unplanned": 60,
+      "official_recall50": 0.5,
+      "floor5_u40_recall50": 0.5,
+      "official_share": 0.2231,
+      "floor5_u40_share": 0.2185
+    },
+    "60-74": {
+      "n": 554,
+      "n_unplanned": 47,
+      "official_recall50": 0.7447,
+      "floor5_u40_recall50": 0.7447,
+      "official_share": 0.3169,
+      "floor5_u40_share": 0.3015
+    },
+    "75+": {
+      "n": 442,
+      "n_unplanned": 74,
+      "official_recall50": 0.8108,
+      "floor5_u40_recall50": 0.8108,
+      "official_share": 0.3892,
+      "floor5_u40_share": 0.3738
+    }
+  },
+  "global_shap_top15": [
+    {
+      "feature": "primary_dx_cat3",
+      "mean_abs_shap_log_odds": 0.28659
+    },
+    {
+      "feature": "followup_scheduled_clean",
+      "mean_abs_shap_log_odds": 0.22129
+    },
+    {
+      "feature": "primary_dx_chapter",
+      "mean_abs_shap_log_odds": 0.18544
+    },
+    {
+      "feature": "department",
+      "mean_abs_shap_log_odds": 0.18154
+    },
+    {
+      "feature": "albumin_g_dl",
+      "mean_abs_shap_log_odds": 0.11345
+    },
+    {
+      "feature": "discharge_disposition",
+      "mean_abs_shap_log_odds": 0.09392
+    },
+    {
+      "feature": "comorbidity_count_major",
+      "mean_abs_shap_log_odds": 0.0681
+    },
+    {
+      "feature": "hypoalbuminaemia_alb_lt_3_0",
+      "mean_abs_shap_log_odds": 0.06601
+    },
+    {
+      "feature": "age",
+      "mean_abs_shap_log_odds": 0.06594
+    },
+    {
+      "feature": "total_prior_visits_12m",
+      "mean_abs_shap_log_odds": 0.06352
+    },
+    {
+      "feature": "los_log1p",
+      "mean_abs_shap_log_odds": 0.05432
+    },
+    {
+      "feature": "comorb_heart_failure",
+      "mean_abs_shap_log_odds": 0.04193
+    },
+    {
+      "feature": "anaemia_hb_lt_10",
+      "mean_abs_shap_log_odds": 0.03999
+    },
+    {
+      "feature": "prior_ed_visits_12m",
+      "mean_abs_shap_log_odds": 0.03947
+    },
+    {
+      "feature": "is_no_followup",
+      "mean_abs_shap_log_odds": 0.03821
+    }
+  ],
+  "example_patient_explanations": [
+    {
+      "encounter_id": "IPD-7201CZ4O",
+      "patient_id": "UHID-ISMQ55QQ",
+      "admit_date": "2025-08-21",
+      "discharge_date": "2025-08-25",
+      "discharge_week_start": "2025-08-25",
+      "source_observations": {
+        "age": 78,
+        "sex": "M",
+        "payer_type": "PM-JAY (Ayushman Bharat)",
+        "primary_dx_code_raw": "I509",
+        "followup_scheduled_raw": null
+      },
+      "cleaned_values": {
+        "primary_dx_norm": "I50.9",
+        "primary_dx_cat3": "I50",
+        "primary_dx_chapter": "IX Diseases of the circulatory system",
+        "followup_scheduled_clean": "UNKNOWN",
+        "n_discharge_medications": 7,
+        "prior_admissions_6m": 2,
+        "prior_admissions_12m": 6
+      },
+      "inferred_attributes": {
+        "entity_patient_id": "UHID-ISMQ55QQ",
+        "duplicate_confidence": "NONE",
+        "standalone_single_inference_limitation": "Single-encounter API calls lack batch duplicate context."
+      },
+      "model_predictions": {
+        "model_version": "h3_prod_v1.0.0",
+        "raw_risk_score": 0.827565,
+        "calibrated_unharmonized_score": 0.674113,
+        "calibrated_risk_score": 0.674113,
+        "harmonization_delta": 0.0
+      },
+      "explanations": {
+        "observed_patient_facts": [
+          "Primary diagnosis: I50.9 (IX Diseases of the circulatory system)",
+          "Department: General Medicine | Admission: Emergency | Stay: 4 days",
+          "Discharge disposition: LAMA / DAMA (left against medical advice) | Follow-up: UNKNOWN",
+          "Medications at discharge: 7 | Prior admissions (6m/12m): 2/6"
+        ],
+        "model_associated_risk_contributors": {
+          "space_note": "TreeSHAP values are in raw uncalibrated CatBoost log-odds space; final risk_score applies index-prior intercept calibration.",
+          "risk_increasing": [
+            {
+              "feature": "discharge_disposition",
+              "readable": "discharge_disposition: LAMA / DAMA (left against medical advice)",
+              "shap_log_odds_raw_model": 0.8563
+            },
+            {
+              "feature": "total_prior_visits_12m",
+              "readable": "total_prior_visits_12m: 10.0",
+              "shap_log_odds_raw_model": 0.608
+            },
+            {
+              "feature": "primary_dx_cat3",
+              "readable": "Primary diagnosis category: I50 (I50.9)",
+              "shap_log_odds_raw_model": 0.3864
+            },
+            {
+              "feature": "is_lama_dama",
+              "readable": "Discharge disposition: Left against medical advice (LAMA/DAMA)",
+              "shap_log_odds_raw_model": 0.2574
+            },
+            {
+              "feature": "prior_ed_visits_12m",
+              "readable": "Prior ED visits in past 12 months: 4",
+              "shap_log_odds_raw_model": 0.2004
+            }
+          ],
+          "protective": [
+            {
+              "feature": "is_no_followup",
+              "readable": "is_no_followup: 0",
+              "shap_log_odds_raw_model": -0.0401
+            },
+            {
+              "feature": "anaemia_hb_lt_10",
+              "readable": "anaemia_hb_lt_10: 0",
+              "shap_log_odds_raw_model": -0.0314
+            },
+            {
+              "feature": "followup_scheduled_is_missing",
+              "readable": "followup_scheduled missingness indicator: Missing",
+              "shap_log_odds_raw_model": -0.0222
+            }
+          ],
+          "duplicate_harmonization_note": null,
+          "causal_disclaimer": "Statistical associations from historical synthetic data; do not prove causality or constitute medical diagnosis."
+        },
+        "missing_or_uncertain_information": [
+          "followup_scheduled not recorded"
+        ],
+        "possible_care_coordination_opportunities": [
+          "[PRIMARY] Clinician escalation (nurse): Patients leaving against medical advice have substantially elevated early unplanned return risk (34.6% in training data) and may have incomplete discharge plans.",
+          "[SECONDARY] Nurse outreach (nurse): Frequent recent hospitalizations or high-risk cardiopulmonary/renal comorbidity warrants structured transitional care outreach.",
+          "[SECONDARY] Discharge instruction clarification (nurse): Missing follow-up documentation should be verified with the patient/family rather than assuming an appointment exists."
+        ]
+      },
+      "safety": {
+        "requires_clinician_escalation": true,
+        "escalation_reasons": [
+          "Left against medical advice (LAMA / DAMA)"
+        ],
+        "data_quality_warnings": [],
+        "missing_critical_info": [
+          "followup_scheduled not recorded"
+        ],
+        "uncertain_duplicate_warning": null,
+        "safety_disclaimer": "CLINICAL DECISION SUPPORT ONLY: Risk scores and suggested interventions assist clinicians and do not replace medical judgment, emergency triage, or prescribing authority."
+      },
+      "interventions": [
+        {
+          "rule_id": "RULE-INT-001",
+          "rule_version": "1.0.0",
+          "category": "Clinician escalation",
+          "is_primary": true,
+          "triggering_facts": [
+            "Discharge disposition: LAMA / DAMA (left against medical advice)"
+          ],
+          "reason": "Patients leaving against medical advice have substantially elevated early unplanned return risk (34.6% in training data) and may have incomplete discharge plans.",
+          "responsible_role": "nurse",
+          "requires_human_review": true,
+          "missing_info": [
+            "followup_scheduled not recorded"
+          ],
+          "limitations": "Requires clinician verification of discharge safety and patient willingness to re-engage."
+        },
+        {
+          "rule_id": "RULE-INT-005",
+          "rule_version": "1.0.0",
+          "category": "Nurse outreach",
+          "is_primary": false,
+          "triggering_facts": [
+            "2 prior admissions in past 6 months",
+            "Chronic heart failure or chronic kidney disease recorded"
+          ],
+          "reason": "Frequent recent hospitalizations or high-risk cardiopulmonary/renal comorbidity warrants structured transitional care outreach.",
+          "responsible_role": "nurse",
+          "requires_human_review": true,
+          "missing_info": [
+            "followup_scheduled not recorded"
+          ],
+          "limitations": "Socioeconomic barriers and home distance are unobserved."
+        },
+        {
+          "rule_id": "RULE-INT-004",
+          "rule_version": "1.0.0",
+          "category": "Discharge instruction clarification",
+          "is_primary": false,
+          "triggering_facts": [
+            "Follow-up appointment status is blank/unrecorded"
+          ],
+          "reason": "Missing follow-up documentation should be verified with the patient/family rather than assuming an appointment exists.",
+          "responsible_role": "nurse",
+          "requires_human_review": true,
+          "missing_info": [
+            "followup_scheduled not recorded"
+          ],
+          "limitations": "Appointment may have been booked outside the discharge summary."
+        }
+      ],
+      "workflow_status": "pending_review"
+    },
+    {
+      "encounter_id": "IPD-AHTSOMCE",
+      "patient_id": "UHID-BI21W1MP",
+      "admit_date": "2025-10-05",
+      "discharge_date": "2025-10-09",
+      "discharge_week_start": "2025-10-06",
+      "source_observations": {
+        "age": 75,
+        "sex": "M",
+        "payer_type": "Self-pay",
+        "primary_dx_code_raw": "E87.1",
+        "followup_scheduled_raw": "N"
+      },
+      "cleaned_values": {
+        "primary_dx_norm": "E87.1",
+        "primary_dx_cat3": "E87",
+        "primary_dx_chapter": "IV Endocrine, nutritional and metabolic diseases",
+        "followup_scheduled_clean": "N",
+        "n_discharge_medications": 10,
+        "prior_admissions_6m": 5,
+        "prior_admissions_12m": 7
+      },
+      "inferred_attributes": {
+        "entity_patient_id": "UHID-BI21W1MP",
+        "duplicate_confidence": "NONE",
+        "standalone_single_inference_limitation": "Single-encounter API calls lack batch duplicate context."
+      },
+      "model_predictions": {
+        "model_version": "h3_prod_v1.0.0",
+        "raw_risk_score": 0.786843,
+        "calibrated_unharmonized_score": 0.614052,
+        "calibrated_risk_score": 0.614052,
+        "harmonization_delta": 0.0
+      },
+      "explanations": {
+        "observed_patient_facts": [
+          "Primary diagnosis: E87.1 (IV Endocrine, nutritional and metabolic diseases)",
+          "Department: General Medicine | Admission: Emergency | Stay: 4 days",
+          "Discharge disposition: LAMA / DAMA (left against medical advice) | Follow-up: N",
+          "Medications at discharge: 10 | Prior admissions (6m/12m): 5/7"
+        ],
+        "model_associated_risk_contributors": {
+          "space_note": "TreeSHAP values are in raw uncalibrated CatBoost log-odds space; final risk_score applies index-prior intercept calibration.",
+          "risk_increasing": [
+            {
+              "feature": "discharge_disposition",
+              "readable": "discharge_disposition: LAMA / DAMA (left against medical advice)",
+              "shap_log_odds_raw_model": 0.8199
+            },
+            {
+              "feature": "total_prior_visits_12m",
+              "readable": "total_prior_visits_12m: 9.0",
+              "shap_log_odds_raw_model": 0.7192
+            },
+            {
+              "feature": "is_lama_dama",
+              "readable": "Discharge disposition: Left against medical advice (LAMA/DAMA)",
+              "shap_log_odds_raw_model": 0.2539
+            },
+            {
+              "feature": "comorb_heart_failure",
+              "readable": "comorb_heart_failure: 1",
+              "shap_log_odds_raw_model": 0.2129
+            },
+            {
+              "feature": "primary_dx_cat3",
+              "readable": "Primary diagnosis category: E87 (E87.1)",
+              "shap_log_odds_raw_model": 0.2027
+            }
+          ],
+          "protective": [
+            {
+              "feature": "n_secondary_dx",
+              "readable": "n_secondary_dx: 5",
+              "shap_log_odds_raw_model": -0.0793
+            },
+            {
+              "feature": "meds_x_prior_admit",
+              "readable": "meds_x_prior_admit: 60.0",
+              "shap_log_odds_raw_model": -0.063
+            },
+            {
+              "feature": "hypoalbuminaemia_alb_lt_3_0",
+              "readable": "hypoalbuminaemia_alb_lt_3_0: 0",
+              "shap_log_odds_raw_model": -0.0461
+            }
+          ],
+          "duplicate_harmonization_note": null,
+          "causal_disclaimer": "Statistical associations from historical synthetic data; do not prove causality or constitute medical diagnosis."
+        },
+        "missing_or_uncertain_information": [
+          "creatinine_mg_dl not ordered/missing"
+        ],
+        "possible_care_coordination_opportunities": [
+          "[PRIMARY] Clinician escalation (nurse): Patients leaving against medical advice have substantially elevated early unplanned return risk (34.6% in training data) and may have incomplete discharge plans.",
+          "[SECONDARY] Pharmacist medication reconciliation (pharmacist): High medication burden increases risk of adherence errors, drug interactions, and adverse drug events post-discharge.",
+          "[SECONDARY] Follow-up appointment coordination (nurse): Documented absence of a scheduled outpatient follow-up is associated with higher unplanned return risk.",
+          "[SECONDARY] Nurse outreach (nurse): Frequent recent hospitalizations or high-risk cardiopulmonary/renal comorbidity warrants structured transitional care outreach."
+        ]
+      },
+      "safety": {
+        "requires_clinician_escalation": true,
+        "escalation_reasons": [
+          "Left against medical advice (LAMA / DAMA)"
+        ],
+        "data_quality_warnings": [],
+        "missing_critical_info": [
+          "creatinine_mg_dl not ordered/missing"
+        ],
+        "uncertain_duplicate_warning": null,
+        "safety_disclaimer": "CLINICAL DECISION SUPPORT ONLY: Risk scores and suggested interventions assist clinicians and do not replace medical judgment, emergency triage, or prescribing authority."
+      },
+      "interventions": [
+        {
+          "rule_id": "RULE-INT-001",
+          "rule_version": "1.0.0",
+          "category": "Clinician escalation",
+          "is_primary": true,
+          "triggering_facts": [
+            "Discharge disposition: LAMA / DAMA (left against medical advice)"
+          ],
+          "reason": "Patients leaving against medical advice have substantially elevated early unplanned return risk (34.6% in training data) and may have incomplete discharge plans.",
+          "responsible_role": "nurse",
+          "requires_human_review": true,
+          "missing_info": [
+            "creatinine_mg_dl missing",
+            "albumin_g_dl missing"
+          ],
+          "limitations": "Requires clinician verification of discharge safety and patient willingness to re-engage."
+        },
+        {
+          "rule_id": "RULE-INT-002",
+          "rule_version": "1.0.0",
+          "category": "Pharmacist medication reconciliation",
+          "is_primary": false,
+          "triggering_facts": [
+            "10 discharge medications prescribed (>= 8 threshold)"
+          ],
+          "reason": "High medication burden increases risk of adherence errors, drug interactions, and adverse drug events post-discharge.",
+          "responsible_role": "pharmacist",
+          "requires_human_review": true,
+          "missing_info": [
+            "creatinine_mg_dl missing",
+            "albumin_g_dl missing"
+          ],
+          "limitations": "Requires pharmacist/clinician review; does not authorize prescription changes."
+        },
+        {
+          "rule_id": "RULE-INT-003",
+          "rule_version": "1.0.0",
+          "category": "Follow-up appointment coordination",
+          "is_primary": false,
+          "triggering_facts": [
+            "Follow-up appointment status: N (not scheduled at discharge)"
+          ],
+          "reason": "Documented absence of a scheduled outpatient follow-up is associated with higher unplanned return risk.",
+          "responsible_role": "nurse",
+          "requires_human_review": true,
+          "missing_info": [
+            "creatinine_mg_dl missing",
+            "albumin_g_dl missing"
+          ],
+          "limitations": "Clinic slot availability is not observed in this dataset."
+        },
+        {
+          "rule_id": "RULE-INT-005",
+          "rule_version": "1.0.0",
+          "category": "Nurse outreach",
+          "is_primary": false,
+          "triggering_facts": [
+            "5 prior admissions in past 6 months",
+            "Chronic heart failure or chronic kidney disease recorded"
+          ],
+          "reason": "Frequent recent hospitalizations or high-risk cardiopulmonary/renal comorbidity warrants structured transitional care outreach.",
+          "responsible_role": "nurse",
+          "requires_human_review": true,
+          "missing_info": [
+            "creatinine_mg_dl missing",
+            "albumin_g_dl missing"
+          ],
+          "limitations": "Socioeconomic barriers and home distance are unobserved."
+        }
+      ],
+      "workflow_status": "pending_review"
+    },
+    {
+      "encounter_id": "IPD-EDGY6AVM",
+      "patient_id": "UHID-VP1WTMR2",
+      "admit_date": "2025-08-23",
+      "discharge_date": "2025-08-31",
+      "discharge_week_start": "2025-08-25",
+      "source_observations": {
+        "age": 56,
+        "sex": "M",
+        "payer_type": "Self-pay",
+        "primary_dx_code_raw": "I50.9",
+        "followup_scheduled_raw": null
+      },
+      "cleaned_values": {
+        "primary_dx_norm": "I50.9",
+        "primary_dx_cat3": "I50",
+        "primary_dx_chapter": "IX Diseases of the circulatory system",
+        "followup_scheduled_clean": "UNKNOWN",
+        "n_discharge_medications": 10,
+        "prior_admissions_6m": 0,
+        "prior_admissions_12m": 0
+      },
+      "inferred_attributes": {
+        "entity_patient_id": "UHID-VP1WTMR2",
+        "duplicate_confidence": "NONE",
+        "standalone_single_inference_limitation": "Single-encounter API calls lack batch duplicate context."
+      },
+      "model_predictions": {
+        "model_version": "h3_prod_v1.0.0",
+        "raw_risk_score": 0.302963,
+        "calibrated_unharmonized_score": 0.157778,
+        "calibrated_risk_score": 0.157778,
+        "harmonization_delta": -0.0
+      },
+      "explanations": {
+        "observed_patient_facts": [
+          "Primary diagnosis: I50.9 (IX Diseases of the circulatory system)",
+          "Department: General Medicine | Admission: Emergency | Stay: 8 days",
+          "Discharge disposition: Home with self-care advice | Follow-up: UNKNOWN",
+          "Medications at discharge: 10 | Prior admissions (6m/12m): 0/0"
+        ],
+        "model_associated_risk_contributors": {
+          "space_note": "TreeSHAP values are in raw uncalibrated CatBoost log-odds space; final risk_score applies index-prior intercept calibration.",
+          "risk_increasing": [
+            {
+              "feature": "primary_dx_cat3",
+              "readable": "Primary diagnosis category: I50 (I50.9)",
+              "shap_log_odds_raw_model": 0.3877
+            },
+            {
+              "feature": "hypoalbuminaemia_alb_lt_3_0",
+              "readable": "hypoalbuminaemia_alb_lt_3_0: 1",
+              "shap_log_odds_raw_model": 0.1874
+            },
+            {
+              "feature": "comorb_heart_failure",
+              "readable": "comorb_heart_failure: 1",
+              "shap_log_odds_raw_model": 0.1594
+            },
+            {
+              "feature": "primary_dx_chapter",
+              "readable": "ICD-10 chapter: IX Diseases of the circulatory system",
+              "shap_log_odds_raw_model": 0.1571
+            },
+            {
+              "feature": "followup_scheduled_clean",
+              "readable": "Follow-up appointment: Not recorded (missing)",
+              "shap_log_odds_raw_model": 0.1543
+            }
+          ],
+          "protective": [
+            {
+              "feature": "total_prior_visits_12m",
+              "readable": "total_prior_visits_12m: 0.0",
+              "shap_log_odds_raw_model": -0.055
+            },
+            {
+              "feature": "potassium_mmol_l",
+              "readable": "potassium_mmol_l: 4.60",
+              "shap_log_odds_raw_model": -0.0498
+            },
+            {
+              "feature": "discharge_disposition",
+              "readable": "discharge_disposition: Home with self-care advice",
+              "shap_log_odds_raw_model": -0.043
+            }
+          ],
+          "duplicate_harmonization_note": null,
+          "causal_disclaimer": "Statistical associations from historical synthetic data; do not prove causality or constitute medical diagnosis."
+        },
+        "missing_or_uncertain_information": [
+          "followup_scheduled not recorded"
+        ],
+        "possible_care_coordination_opportunities": [
+          "[PRIMARY] Pharmacist medication reconciliation (pharmacist): High medication burden increases risk of adherence errors, drug interactions, and adverse drug events post-discharge.",
+          "[SECONDARY] Nurse outreach (nurse): Frequent recent hospitalizations or high-risk cardiopulmonary/renal comorbidity warrants structured transitional care outreach.",
+          "[SECONDARY] Discharge instruction clarification (nurse): Missing follow-up documentation should be verified with the patient/family rather than assuming an appointment exists."
+        ]
+      },
+      "safety": {
+        "requires_clinician_escalation": false,
+        "escalation_reasons": [],
+        "data_quality_warnings": [],
+        "missing_critical_info": [
+          "followup_scheduled not recorded"
+        ],
+        "uncertain_duplicate_warning": null,
+        "safety_disclaimer": "CLINICAL DECISION SUPPORT ONLY: Risk scores and suggested interventions assist clinicians and do not replace medical judgment, emergency triage, or prescribing authority."
+      },
+      "interventions": [
+        {
+          "rule_id": "RULE-INT-002",
+          "rule_version": "1.0.0",
+          "category": "Pharmacist medication reconciliation",
+          "is_primary": true,
+          "triggering_facts": [
+            "10 discharge medications prescribed (>= 8 threshold)"
+          ],
+          "reason": "High medication burden increases risk of adherence errors, drug interactions, and adverse drug events post-discharge.",
+          "responsible_role": "pharmacist",
+          "requires_human_review": true,
+          "missing_info": [
+            "followup_scheduled not recorded"
+          ],
+          "limitations": "Requires pharmacist/clinician review; does not authorize prescription changes."
+        },
+        {
+          "rule_id": "RULE-INT-005",
+          "rule_version": "1.0.0",
+          "category": "Nurse outreach",
+          "is_primary": false,
+          "triggering_facts": [
+            "Chronic heart failure or chronic kidney disease recorded"
+          ],
+          "reason": "Frequent recent hospitalizations or high-risk cardiopulmonary/renal comorbidity warrants structured transitional care outreach.",
+          "responsible_role": "nurse",
+          "requires_human_review": true,
+          "missing_info": [
+            "followup_scheduled not recorded"
+          ],
+          "limitations": "Socioeconomic barriers and home distance are unobserved."
+        },
+        {
+          "rule_id": "RULE-INT-004",
+          "rule_version": "1.0.0",
+          "category": "Discharge instruction clarification",
+          "is_primary": false,
+          "triggering_facts": [
+            "Follow-up appointment status is blank/unrecorded"
+          ],
+          "reason": "Missing follow-up documentation should be verified with the patient/family rather than assuming an appointment exists.",
+          "responsible_role": "nurse",
+          "requires_human_review": true,
+          "missing_info": [
+            "followup_scheduled not recorded"
+          ],
+          "limitations": "Appointment may have been booked outside the discharge summary."
+        }
+      ],
+      "workflow_status": "pending_review"
+    }
+  ]
+}

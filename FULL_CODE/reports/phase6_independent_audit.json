@@ -1,0 +1,136 @@
+{
+  "robustness_probes": [
+    {
+      "case": "empty_dataframe_0_rows",
+      "status": "OK",
+      "n": 0,
+      "warnings": []
+    },
+    {
+      "case": "single_patient_row",
+      "status": "OK",
+      "n": 1,
+      "warnings": [
+        ""
+      ]
+    },
+    {
+      "case": "all_labs_missing",
+      "status": "OK",
+      "n": 1,
+      "warnings": [
+        ""
+      ]
+    },
+    {
+      "case": "unseen_dept_and_dx",
+      "status": "OK",
+      "n": 1,
+      "warnings": [
+        ""
+      ]
+    },
+    {
+      "case": "ambiguous_creatinine_27",
+      "status": "OK",
+      "n": 1,
+      "warnings": [
+        "creatinine in ambiguous range (20-35); treated as missing"
+      ]
+    },
+    {
+      "case": "extreme_numeric_hb999_age150",
+      "status": "OK",
+      "n": 1,
+      "warnings": [
+        "hb unit error auto-normalized; age outside typical adult range: 150"
+      ]
+    },
+    {
+      "case": "negative_prior_admits",
+      "status": "OK",
+      "n": 1,
+      "warnings": [
+        ""
+      ]
+    },
+    {
+      "case": "malformed_discharge_date",
+      "status": "ERROR: DateParseError: Unknown datetime string format, unable to parse: not-a-date",
+      "n": 1
+    },
+    {
+      "case": "large_batch_5486_rows",
+      "status": "OK",
+      "n": 5486,
+      "warnings": [
+        ""
+      ]
+    }
+  ],
+  "weekly_prioritization_26w": {
+    "n_weeks": 26,
+    "all_weeks_monotonic_risk": true,
+    "all_weeks_unique_selected": true,
+    "capacity_edge_cases": {
+      "0": 0,
+      "1": 1,
+      "25": 25,
+      "35": 35,
+      "50": 50,
+      "75": 75,
+      "500": 206
+    }
+  },
+  "security_audit": {
+    "unauthenticated_dashboard_status": 401,
+    "invalid_token_status": 401,
+    "rbac_matrix": [
+      {
+        "role": "care_coordinator",
+        "dashboard_get": 200,
+        "worklist_gen_post": 200,
+        "config_update_post": 403,
+        "audit_get": 403,
+        "demo_reset_post": 403
+      },
+      {
+        "role": "nurse",
+        "dashboard_get": 200,
+        "worklist_gen_post": 403,
+        "config_update_post": 403,
+        "audit_get": 403,
+        "demo_reset_post": 403
+      },
+      {
+        "role": "pharmacist",
+        "dashboard_get": 200,
+        "worklist_gen_post": 403,
+        "config_update_post": 403,
+        "audit_get": 403,
+        "demo_reset_post": 403
+      },
+      {
+        "role": "clinical_reviewer",
+        "dashboard_get": 200,
+        "worklist_gen_post": 403,
+        "config_update_post": 403,
+        "audit_get": 200,
+        "demo_reset_post": 403
+      },
+      {
+        "role": "admin",
+        "dashboard_get": 200,
+        "worklist_gen_post": 200,
+        "config_update_post": 200,
+        "audit_get": 200,
+        "demo_reset_post": 400
+      }
+    ]
+  },
+  "impact_edge_cases": {
+    "zero_contact_averted": 0.0,
+    "zero_rrr_averted": 0.0,
+    "empty_averted": 0.0
+  }
+}
