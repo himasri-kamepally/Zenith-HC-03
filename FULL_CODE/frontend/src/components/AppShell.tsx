@@ -16,7 +16,6 @@ import {
 import { apiRequest } from "../api/client";
 import type { HealthResponse, WeekSummary } from "../api/types";
 import { useAuth } from "../context/AuthContext";
-import { BlurReveal } from "./reactbits/MotionPrimitives";
 import { BrandLogo } from "./VisualWidgets";
 
 interface AppShellProps {
@@ -52,30 +51,30 @@ export const AppShell: React.FC<AppShellProps> = ({
 
   const primaryNav = [
     { to: "/", label: "Home", icon: Home, perm: "read" },
-    { to: "/priority-patients", label: "Priority Patients", icon: Users, perm: "read" },
-    { to: "/care-journey", label: "Care Journey", icon: HeartHandshake, perm: "read" },
-    { to: "/team-workload", label: "Team Workload", icon: UserCheck, perm: "read" },
+    { to: "/priority-patients", label: "Priority patients", icon: Users, perm: "read" },
+    { to: "/care-journey", label: "Care journey", icon: HeartHandshake, perm: "read" },
+    { to: "/team-workload", label: "Team workload", icon: UserCheck, perm: "read" },
     { to: "/insights", label: "Insights", icon: BarChart3, perm: "read" },
   ].filter((item) => hasPermission(item.perm));
 
   const secondaryNav = [
-    { to: "/model-intelligence", label: "Model Intelligence", icon: Cpu, perm: "read" },
+    { to: "/model-intelligence", label: "Model intelligence", icon: Cpu, perm: "read" },
     { to: "/config", label: "Configuration", icon: Settings, perm: "read" },
-    { to: "/audit", label: "Audit History", icon: ShieldCheck, perm: "audit:read" },
+    { to: "/audit", label: "Audit history", icon: ShieldCheck, perm: "audit:read" },
   ].filter((item) => hasPermission(item.perm));
 
   return (
     <div className="app-shell">
       <aside className={`sidebar ${navOpen ? "open" : ""}`} aria-label="Primary navigation">
-        <div className="sidebar-brand" style={{ display: "flex", alignItems: "center", gap: 11 }}>
+        <div className="sidebar-brand">
           <BrandLogo />
           <div>
             <div className="sidebar-brand-title">Chandrapuri Hospital</div>
-            <div className="sidebar-brand-sub">HC-03 Care Workbench</div>
+            <div className="sidebar-brand-sub">Care workbench</div>
           </div>
         </div>
         <nav className="sidebar-nav">
-          <div className="nav-section-label">Care Operations</div>
+          <div className="nav-section-label">Care operations</div>
           {primaryNav.map((item) => {
             const Icon = item.icon;
             return (
@@ -86,15 +85,13 @@ export const AppShell: React.FC<AppShellProps> = ({
                 className={({ isActive }) => `nav-link ${isActive ? "active" : ""}`}
                 onClick={() => setNavOpen(false)}
               >
-                <Icon size={16} aria-hidden="true" />
+                <Icon size={16} strokeWidth={1.6} aria-hidden="true" />
                 <span>{item.label}</span>
               </NavLink>
             );
           })}
 
-          <div className="nav-section-label" style={{ marginTop: 8 }}>
-            Governance &amp; ML
-          </div>
+          <div className="nav-section-label">Governance and ML</div>
           {secondaryNav.map((item) => {
             const Icon = item.icon;
             return (
@@ -104,14 +101,14 @@ export const AppShell: React.FC<AppShellProps> = ({
                 className={({ isActive }) => `nav-link ${isActive ? "active" : ""}`}
                 onClick={() => setNavOpen(false)}
               >
-                <Icon size={16} aria-hidden="true" />
+                <Icon size={16} strokeWidth={1.6} aria-hidden="true" />
                 <span>{item.label}</span>
               </NavLink>
             );
           })}
         </nav>
         <div className="sidebar-footer">
-          <div>Offline Synthetic Prototype</div>
+          <div>Synthetic data prototype</div>
           <div className="mono" style={{ marginTop: 2 }}>
             {healthQ.data?.model_version || "loading..."}
           </div>
@@ -129,8 +126,8 @@ export const AppShell: React.FC<AppShellProps> = ({
             >
               <Menu size={15} />
             </button>
-            <label htmlFor="global-week-select" style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text-secondary)" }}>
-              Discharge Week
+            <label htmlFor="global-week-select" style={{ fontSize: 13, fontWeight: 500, color: "var(--ink-secondary)" }}>
+              Discharge week
             </label>
             <select
               id="global-week-select"
@@ -140,20 +137,18 @@ export const AppShell: React.FC<AppShellProps> = ({
             >
               {(weeksQ.data?.weeks || []).map((w) => (
                 <option key={w.week} value={w.week}>
-                  {w.week} ({w.n_unique_entities} patients)
+                  {w.week} ({w.n_unique_entities} pts)
                 </option>
               ))}
             </select>
           </div>
           <div className="topbar-right">
-            {healthQ.isError ? (
-              <span className="badge badge-danger">System Offline</span>
-            ) : (
-              <span className="badge badge-ok">
-                Local Engine Ready · {healthQ.data?.indexed_encounters ?? "..."} discharges
-              </span>
-            )}
-            <span className="badge badge-neutral">
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, color: healthQ.isError ? "var(--danger)" : "var(--ink-secondary)" }}>
+              <span style={{ width: 7, height: 7, borderRadius: 99, background: healthQ.isError ? "var(--danger)" : "var(--ok)" }} />
+              {healthQ.isError ? "Backend offline" : `${healthQ.data?.indexed_encounters ?? "..."} discharges indexed`}
+            </span>
+            <span style={{ fontSize: 12.5, color: "var(--ink-muted)" }}>·</span>
+            <span style={{ fontSize: 13, fontWeight: 500, color: "var(--ink-primary)" }}>
               {user?.display_name}
             </span>
             <button type="button" className="btn btn-sm" onClick={logout}>
@@ -163,10 +158,10 @@ export const AppShell: React.FC<AppShellProps> = ({
         </header>
 
         <div className="page-header">
-          <BlurReveal key={title}>
+          <div>
             <h1 className="page-title">{title}</h1>
             <p className="page-desc">{description}</p>
-          </BlurReveal>
+          </div>
           {actions && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{actions}</div>}
         </div>
 

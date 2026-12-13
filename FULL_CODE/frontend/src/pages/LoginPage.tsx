@@ -1,16 +1,16 @@
 import React, { useState } from "react";
-import { ShieldCheck, ArrowRight, HeartPulse, Sparkles, Users, Activity } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { ApiError } from "../api/client";
-import { SpotlightCard, BlurReveal } from "../components/reactbits/MotionPrimitives";
-import { BrandLogo, CapacityRing } from "../components/VisualWidgets";
+import { BrandLogo } from "../components/VisualWidgets";
+import heroImg from "../assets/hospital_hero.jpg";
 
 const DEMO_ROLES = [
-  { username: "coordinator", label: "Maya — Care Coordinator", desc: "Builds weekly outreach lists, assigns staff, and plans capacity" },
-  { username: "nurse1", label: "Nurse Priya — Ward Nurse", desc: "Reviews patient summaries and logs outreach calls" },
-  { username: "pharmacist1", label: "Dr. Arjun — Pharmacist", desc: "Reviews medication reconciliation and polypharmacy risks" },
-  { username: "reviewer", label: "Dr. Rao — Clinical Reviewer", desc: "Approves Monday call lists and audits care decisions" },
-  { username: "admin", label: "System Administrator", desc: "Adjusts hospital capacity, staff availability, and audit logs" },
+  { username: "coordinator", title: "Maya", role: "Care coordinator", desc: "Builds Monday call lists, resolves duplicates, and balances nurse/pharmacist assignments." },
+  { username: "nurse1", title: "Nurse Priya", role: "Ward nurse", desc: "Reviews discharge summaries, conducts outreach calls, and schedules outpatient follow-ups." },
+  { username: "pharmacist1", title: "Dr. Arjun", role: "Hospital pharmacist", desc: "Performs medication reconciliation for polypharmacy discharges and high-risk regimens." },
+  { username: "reviewer", title: "Dr. Rao", role: "Clinical reviewer", desc: "Reviews safety escalations, signs off on weekly call lists, and inspects audit records." },
+  { username: "admin", title: "Hospital admin", role: "Operations administrator", desc: "Adjusts weekly outreach capacity, team availability, and configuration snapshots." },
 ];
 
 export const LoginPage: React.FC = () => {
@@ -19,224 +19,298 @@ export const LoginPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleEnter = async (selectedUser = username) => {
     setError(null);
     setLoading(true);
     try {
-      await login(username, "");
+      await login(selectedUser, "");
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : "Sign-in failed. Verify the backend is running.");
+      setError(err instanceof ApiError ? err.detail : "Unable to connect to local hospital backend.");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div
-      style={{
-        minHeight: "100vh",
-        background:
-          "radial-gradient(circle at 15% 12%, rgba(11, 110, 114, 0.08), transparent 42%), radial-gradient(circle at 88% 84%, rgba(212, 205, 194, 0.42), transparent 48%), #f5f3ee",
-        color: "var(--ink-primary)",
-      }}
-    >
-      {/* Clean Editorial Top Nav */}
+    <div style={{ minHeight: "100vh", background: "var(--paper-bg)", color: "var(--ink-primary)" }}>
+      {/* Quiet Top Navigation */}
       <header
         style={{
-          maxWidth: 1180,
-          margin: "0 auto",
-          padding: "20px 28px",
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          gap: 16,
-          flexWrap: "wrap",
+          borderBottom: "1px solid var(--hairline)",
+          background: "rgba(247, 246, 242, 0.92)",
+          backdropFilter: "blur(8px)",
+          position: "sticky",
+          top: 0,
+          zIndex: 20,
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
-          <BrandLogo />
-          <div>
-            <div style={{ fontWeight: 700, fontSize: 15, letterSpacing: "-0.015em" }}>Chandrapuri District Hospital</div>
-            <div style={{ fontSize: 11.5, color: "var(--ink-muted)" }}>HC-03 · 30-Day Readmission Care Coordination</div>
-          </div>
-        </div>
-        <span className="badge badge-neutral">
-          <ShieldCheck size={13} /> Offline Prototype · Synthetic Data Only
-        </span>
-      </header>
-
-      {/* Main Split Hero */}
-      <main style={{ maxWidth: 1180, margin: "0 auto", padding: "18px 28px 52px" }}>
         <div
           style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))",
-            gap: 28,
+            maxWidth: 1200,
+            margin: "0 auto",
+            padding: "14px 28px",
+            display: "flex",
+            justifyContent: "space-between",
             alignItems: "center",
+            gap: 16,
+            flexWrap: "wrap",
           }}
         >
-          {/* Left Editorial Column + Role Entry */}
-          <BlurReveal>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <BrandLogo />
             <div>
-              <div
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                  padding: "4px 11px",
-                  borderRadius: 999,
-                  background: "var(--accent-soft)",
-                  color: "var(--accent)",
-                  fontSize: 12,
-                  fontWeight: 600,
-                }}
-              >
-                <HeartPulse size={13} /> Resource-Constrained Clinical Triage
-              </div>
-
-              <h1
-                style={{
-                  margin: "14px 0 12px",
-                  fontSize: "clamp(30px, 4vw, 42px)",
-                  fontWeight: 700,
-                  lineHeight: 1.12,
-                  letterSpacing: "-0.03em",
-                }}
-              >
-                Every Monday morning, 50 patients matter most.
-              </h1>
-
-              <p style={{ margin: "0 0 22px", fontSize: 15.5, color: "var(--ink-secondary)", lineHeight: 1.6, maxWidth: 540 }}>
-                Our two nurses and one pharmacist can only reach 50 discharged patients each week. HC-03 turns calibrated readmission risk into a clear, clinician-reviewed weekly call list.
-              </p>
-
-              {/* Inline Role Entry Card */}
-              <SpotlightCard className="panel" style={{ padding: "20px 22px", maxWidth: 460 }}>
-                {error && (
-                  <div className="banner banner-danger" role="alert" style={{ marginBottom: 12 }}>
-                    {error}
-                  </div>
-                )}
-
-                <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 13 }}>
-                  <div>
-                    <label htmlFor="login-user" style={{ display: "block", fontSize: 12.5, fontWeight: 600, marginBottom: 6 }}>
-                      Enter Workbench as Role
-                    </label>
-                    <select
-                      id="login-user"
-                      className="select"
-                      style={{ width: "100%" }}
-                      value={username}
-                      onChange={(e) => setUsername(e.target.value)}
-                    >
-                      {DEMO_ROLES.map((r) => (
-                        <option key={r.username} value={r.username}>
-                          {r.label}
-                        </option>
-                      ))}
-                    </select>
-                    <div style={{ fontSize: 12, color: "var(--ink-muted)", marginTop: 5 }}>
-                      {DEMO_ROLES.find((r) => r.username === username)?.desc}
-                    </div>
-                  </div>
-
-                  <button type="submit" className="btn btn-primary" disabled={loading} style={{ justifyContent: "center", padding: "11px 18px", fontSize: 14 }}>
-                    {loading ? "Opening Workbench..." : "Open Care Workbench"} <ArrowRight size={15} />
-                  </button>
-                </form>
-              </SpotlightCard>
-
-              <p style={{ margin: "12px 0 0", fontSize: 12, color: "var(--ink-muted)", maxWidth: 460 }}>
-                Operates exclusively on official synthetic hospital records. Clinical recommendations always require human review.
-              </p>
-            </div>
-          </BlurReveal>
-
-          {/* Right Nested Architectural Visual Preview */}
-          <BlurReveal delayMs={80}>
-            <div className="process-frame" style={{ padding: 14 }}>
-              <div className="panel" style={{ padding: "22px 24px", display: "flex", flexDirection: "column", gap: 16 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
-                  <div>
-                    <div style={{ fontSize: 11, fontWeight: 700, color: "var(--accent)", letterSpacing: "0.04em" }}>
-                      MONDAY WORKBENCH PREVIEW
-                    </div>
-                    <div style={{ fontSize: 17, fontWeight: 700, marginTop: 2 }}>Week of 2025-11-24</div>
-                  </div>
-                  <span className="badge badge-teal">CatBoost · h3_prod_v1.0.0</span>
-                </div>
-
-                <div style={{ padding: "14px 16px", borderRadius: 12, background: "var(--apple-surface-subtle)", border: "1px solid var(--hairline)" }}>
-                  <CapacityRing selected={50} capacity={50} label="Monday Call Capacity" />
-                </div>
-
-                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                  <div style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-muted)" }}>Sample Prioritized Cases (Synthetic)</div>
-                  {[
-                    { id: "IPD-6DJK3MO2", dx: "Heart failure (I50.0) · LAMA discharge", role: "Nurse-1", risk: "56.3%" },
-                    { id: "IPD-CQI01G92", dx: "CKD Stage 5 (N18.5) · 9 medications", role: "Pharmacist-1", risk: "28.2%" },
-                  ].map((c) => (
-                    <div
-                      key={c.id}
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        padding: "10px 12px",
-                        borderRadius: 10,
-                        border: "1px solid var(--hairline)",
-                        background: "#ffffff",
-                        gap: 10,
-                      }}
-                    >
-                      <div>
-                        <div className="mono" style={{ fontSize: 12.5, fontWeight: 700, color: "var(--accent)" }}>{c.id}</div>
-                        <div style={{ fontSize: 12, color: "var(--ink-secondary)" }}>{c.dx}</div>
-                      </div>
-                      <div style={{ textAlign: "right" }}>
-                        <span className="badge badge-danger mono">{c.risk}</span>
-                        <div style={{ fontSize: 11, color: "var(--ink-muted)", marginTop: 2 }}>{c.role}</div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </BlurReveal>
-        </div>
-
-        {/* Bottom 3-Pillar Workflow Strip */}
-        <section className="process-frame" style={{ marginTop: 36 }}>
-          <div className="process-grid">
-            <div className="panel">
-              <div style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 700, fontSize: 13.5, color: "var(--accent)" }}>
-                <Activity size={16} /> 01 · Calibrated Risk Prediction
-              </div>
-              <p style={{ margin: "8px 0 0", fontSize: 13, color: "var(--ink-secondary)" }}>
-                Benchmarked 7 model families across 95 discharge-time features with zero future leakage and index-prior probability calibration.
-              </p>
-            </div>
-            <div className="panel">
-              <div style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 700, fontSize: 13.5, color: "var(--accent)" }}>
-                <Sparkles size={16} /> 02 · Four-Question Explanations
-              </div>
-              <p style={{ margin: "8px 0 0", fontSize: 13, color: "var(--ink-secondary)" }}>
-                Translates patient history, TreeSHAP associations, missing labs, and clinical safety checks into clear language for staff.
-              </p>
-            </div>
-            <div className="panel">
-              <div style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 700, fontSize: 13.5, color: "var(--accent)" }}>
-                <Users size={16} /> 03 · Protected Team Workflow
-              </div>
-              <p style={{ margin: "8px 0 0", fontSize: 13, color: "var(--ink-secondary)" }}>
-                Deduplicates repeated patient stays, assigns work across 2 nurses and 1 pharmacist, and exports a 1-page Monday call list PDF.
-              </p>
+              <div style={{ fontWeight: 600, fontSize: 14.5, letterSpacing: "-0.01em" }}>Chandrapuri District Hospital</div>
+              <div style={{ fontSize: 12, color: "var(--ink-muted)" }}>Readmission triage workbench</div>
             </div>
           </div>
-        </section>
-      </main>
+
+          <nav style={{ display: "flex", alignItems: "center", gap: 24, flexWrap: "wrap" }} aria-label="Landing sections">
+            <a href="#preview" style={{ fontSize: 13.5, color: "var(--ink-secondary)", textDecoration: "none", fontWeight: 500 }}>Call sheet</a>
+            <a href="#workflow" style={{ fontSize: 13.5, color: "var(--ink-secondary)", textDecoration: "none", fontWeight: 500 }}>Clinical safety</a>
+            <a href="#roles" style={{ fontSize: 13.5, color: "var(--ink-secondary)", textDecoration: "none", fontWeight: 500 }}>Staff roles</a>
+            <button type="button" className="btn btn-primary" onClick={() => handleEnter(username)} disabled={loading}>
+              {loading ? "Opening..." : "Open workbench"} <ArrowRight size={14} />
+            </button>
+          </nav>
+        </div>
+      </header>
+
+      {/* Editorial Scene Hero */}
+      <section
+        style={{
+          position: "relative",
+          minHeight: 560,
+          display: "flex",
+          alignItems: "center",
+          borderBottom: "1px solid var(--hairline)",
+          overflow: "hidden",
+          background: "#ebe7df",
+        }}
+      >
+        <img
+          src={heroImg}
+          alt="Sunlit hospital care station at Chandrapuri District Hospital"
+          style={{
+            position: "absolute",
+            inset: 0,
+            width: "100%",
+            height: "100%",
+            objectFit: "cover",
+            objectPosition: "center right",
+          }}
+        />
+        {/* Calm left-side reading veil so headline sits cleanly on the plaster negative space */}
+        <div
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            inset: 0,
+            background: "linear-gradient(90deg, rgba(247, 246, 242, 0.96) 0%, rgba(247, 246, 242, 0.88) 42%, rgba(247, 246, 242, 0.12) 72%, rgba(247, 246, 242, 0.0) 100%)",
+          }}
+        />
+
+        <div style={{ position: "relative", zIndex: 1, maxWidth: 1200, width: "100%", margin: "0 auto", padding: "56px 28px" }}>
+          <div style={{ maxWidth: 520 }}>
+            <div style={{ fontSize: 13, fontWeight: 500, color: "var(--accent)", marginBottom: 12 }}>
+              Chandrapuri District Hospital · Offline synthetic prototype
+            </div>
+            <h1
+              style={{
+                margin: "0 0 16px",
+                fontSize: "clamp(32px, 4.2vw, 44px)",
+                fontWeight: 600,
+                lineHeight: 1.12,
+                letterSpacing: "-0.025em",
+                color: "var(--ink-primary)",
+              }}
+            >
+              Fifty outreach calls a week. Know who needs them most.
+            </h1>
+            <p style={{ margin: "0 0 24px", fontSize: 15.5, color: "var(--ink-secondary)", lineHeight: 1.6 }}>
+              Every week, over two hundred patients leave the wards while two nurses and one pharmacist can only follow up with fifty. This workbench turns discharge records into one clinician-reviewed Monday call list.
+            </p>
+
+            {error && (
+              <div className="banner banner-danger" role="alert" style={{ marginBottom: 16 }}>
+                {error}
+              </div>
+            )}
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleEnter(username);
+              }}
+              style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}
+            >
+              <div style={{ flex: "1 1 240px" }}>
+                <label htmlFor="login-user" style={{ display: "block", fontSize: 12.5, fontWeight: 500, color: "var(--ink-secondary)", marginBottom: 6 }}>
+                  Enter workbench as role
+                </label>
+                <select
+                  id="login-user"
+                  className="select"
+                  style={{ width: "100%", height: 40 }}
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                >
+                  {DEMO_ROLES.map((r) => (
+                    <option key={r.username} value={r.username}>
+                      {r.title} — {r.role}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button type="submit" className="btn btn-primary" disabled={loading} style={{ height: 40, padding: "0 20px" }}>
+                {loading ? "Opening..." : "Open care workbench"} <ArrowRight size={15} />
+              </button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      {/* Full-Width Live Product Frame Preview */}
+      <section id="preview" style={{ maxWidth: 1200, margin: "0 auto", padding: "52px 28px 36px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 16, flexWrap: "wrap", marginBottom: 18 }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 600, letterSpacing: "-0.015em" }}>
+              Monday morning call sheet, ready for rounds
+            </h2>
+            <p style={{ margin: "6px 0 0", fontSize: 14, color: "var(--ink-secondary)", maxWidth: 620 }}>
+              Duplicate registrations are consolidated into a single outreach slot, clinical safety flags stay visible regardless of rank, and each patient links to a plain-language care summary.
+            </p>
+          </div>
+          <div className="mono" style={{ fontSize: 12.5, color: "var(--ink-muted)" }}>
+            Model h3_prod_v1.0.0 · Calibrated probabilities
+          </div>
+        </div>
+
+        <div className="process-frame">
+          <div className="table-wrap" style={{ borderRadius: 8 }}>
+            <table className="clinical">
+              <thead>
+                <tr>
+                  <th>Priority</th>
+                  <th>Patient encounter</th>
+                  <th>Primary clinical driver</th>
+                  <th>30-day risk</th>
+                  <th>Assigned staff</th>
+                  <th>Recommended action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[
+                  { rank: "#1", enc: "IPD-6DJK3MO2", dx: "Heart failure (I50.0) · Left against medical advice · 6 prior stays", risk: "56.3%", staff: "Nurse-1", action: "Clinician escalation" },
+                  { rank: "#2", enc: "IPD-4PGAMFOI", dx: "Chronic kidney disease (N18.5) · Emergency admission", risk: "40.7%", staff: "Nurse-2", action: "Clinician escalation" },
+                  { rank: "#5", enc: "IPD-CQI01G92", dx: "Chronic kidney disease (N18.5) · 9 discharge medications", risk: "28.2%", staff: "Pharmacist-1", action: "Medication reconciliation" },
+                  { rank: "#9", enc: "IPD-LIG4VLSX", dx: "Pneumonia (J18.9) · No follow-up appointment scheduled", risk: "23.7%", staff: "Nurse-2", action: "Follow-up coordination" },
+                ].map((row) => (
+                  <tr key={row.enc}>
+                    <td className="mono" style={{ fontWeight: 600 }}>{row.rank}</td>
+                    <td className="mono" style={{ color: "var(--accent)", fontWeight: 600 }}>{row.enc}</td>
+                    <td style={{ color: "var(--ink-secondary)" }}>{row.dx}</td>
+                    <td className="mono" style={{ fontWeight: 600, color: "var(--danger)" }}>{row.risk}</td>
+                    <td style={{ color: "var(--ink-secondary)" }}>{row.staff}</td>
+                    <td style={{ fontWeight: 500 }}>{row.action}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      {/* Operational Boundaries & Clinical Workflow */}
+      <section id="workflow" style={{ maxWidth: 1200, margin: "0 auto", padding: "32px 28px 40px" }}>
+        <div className="grid-2" style={{ gap: 28, alignItems: "start" }}>
+          <div>
+            <h2 style={{ margin: "0 0 10px", fontSize: 22, fontWeight: 600, letterSpacing: "-0.015em" }}>
+              Designed around hospital constraints and clinical authority
+            </h2>
+            <p style={{ margin: "0 0 18px", fontSize: 14, color: "var(--ink-secondary)", lineHeight: 1.6 }}>
+              Prediction scores alone do not run a ward. The workbench enforces strict clinical boundaries so model outputs assist nurses, pharmacists, and doctors without making autonomous medical decisions.
+            </p>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {[
+                "Every recommendation is reviewed and approved by hospital staff",
+                "Pharmacist medication reviews defer safely rather than shifting to nurses when unavailable",
+                "Missing lab values are flagged as uncertain data rather than clinical abnormalities",
+                "Readmission probability never replaces emergency triage or urgent assessment",
+              ].map((line) => (
+                <div key={line} style={{ display: "flex", alignItems: "flex-start", gap: 10, fontSize: 13.5, color: "var(--ink-primary)" }}>
+                  <Check size={16} style={{ color: "var(--accent)", marginTop: 2, flexShrink: 0 }} />
+                  <span>{line}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="panel" style={{ padding: "8px 20px" }}>
+            {[
+              { label: "Labeled training cohort", value: "20,044 stays", sub: "Strict discharge-time features with zero future leakage" },
+              { label: "Test cohort evaluated", value: "5,486 stays", sub: "26 Monday-to-Sunday discharge weeks" },
+              { label: "Weekly outreach limit", value: "50 unique patients", sub: "2 ward nurses + 1 pharmacist, configurable for surge scenarios" },
+              { label: "External API dependency", value: "None (100% offline)", sub: "Frozen CatBoost engine, TreeSHAP, and SQLite run locally" },
+            ].map((row, idx, arr) => (
+              <div
+                key={row.label}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "baseline",
+                  gap: 16,
+                  padding: "14px 0",
+                  borderBottom: idx < arr.length - 1 ? "1px solid var(--hairline)" : "none",
+                }}
+              >
+                <div>
+                  <div style={{ fontWeight: 500, fontSize: 13.5 }}>{row.label}</div>
+                  <div style={{ fontSize: 12.5, color: "var(--ink-muted)" }}>{row.sub}</div>
+                </div>
+                <div className="mono" style={{ fontWeight: 600, fontSize: 14, whiteSpace: "nowrap" }}>{row.value}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Direct Role Launchpad */}
+      <section id="roles" style={{ maxWidth: 1200, margin: "0 auto", padding: "16px 28px 64px" }}>
+        <h2 style={{ margin: "0 0 14px", fontSize: 20, fontWeight: 600, letterSpacing: "-0.015em" }}>
+          Enter by hospital role
+        </h2>
+        <div className="panel" style={{ padding: "4px 20px" }}>
+          {DEMO_ROLES.map((r, idx) => (
+            <div
+              key={r.username}
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: 16,
+                flexWrap: "wrap",
+                padding: "14px 0",
+                borderBottom: idx < DEMO_ROLES.length - 1 ? "1px solid var(--hairline)" : "none",
+              }}
+            >
+              <div>
+                <div style={{ fontWeight: 600, fontSize: 14 }}>
+                  {r.title} <span style={{ fontWeight: 400, color: "var(--ink-muted)" }}>· {r.role}</span>
+                </div>
+                <div style={{ fontSize: 13, color: "var(--ink-secondary)", marginTop: 2 }}>{r.desc}</div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => handleEnter(r.username)}
+                disabled={loading}
+              >
+                Enter as {r.title} <ArrowRight size={13} />
+              </button>
+            </div>
+          ))}
+        </div>
+      </section>
     </div>
   );
 };

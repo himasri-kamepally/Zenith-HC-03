@@ -3,7 +3,6 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Cpu, ShieldCheck, ChevronDown } from "lucide-react";
 import { apiRequest, ApiError } from "../api/client";
 import { useToast } from "../context/ToastContext";
-import { SpotlightCard, CountUp } from "../components/reactbits/MotionPrimitives";
 
 export const ModelLabPage: React.FC = () => {
   const { pushToast } = useToast();
@@ -67,10 +66,10 @@ export const ModelLabPage: React.FC = () => {
       <div className="panel">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
           <div>
-            <div style={{ fontSize: 11.5, fontWeight: 700, color: "var(--teal-700)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
-              Technical &amp; Jury Verification Workspace
+            <div style={{ fontSize: 12.5, fontWeight: 500, color: "var(--accent)" }}>
+              Technical and jury verification workspace
             </div>
-            <h2 style={{ margin: "3px 0 4px", fontSize: 18 }}>How the Offline Readmission Engine Works</h2>
+            <h2 style={{ margin: "3px 0 4px", fontSize: 18, fontWeight: 600 }}>How the offline readmission engine works</h2>
             <p style={{ margin: 0, fontSize: 13, color: "var(--text-secondary)" }}>
               Every prediction runs locally on the frozen <strong>{m.algorithm || "CatBoostClassifier"}</strong> model (<span className="mono">{m.version || m.model_version || "h3_prod_v1.0.0"}</span>) trained on {(m.training_rows || 20044).toLocaleString()} synthetic hospital stays with {m.n_features || 95} discharge-time features.
             </p>
@@ -97,26 +96,26 @@ export const ModelLabPage: React.FC = () => {
 
       {/* Key Metrics */}
       <div className="grid-kpi">
-        <SpotlightCard className="kpi-card">
-          <div className="kpi-label">Locked Holdout Primary</div>
-          <div className="kpi-value"><CountUp to={cal.primary_score || 0} decimals={4} /></div>
+        <div className="kpi-card">
+          <div className="kpi-label">Locked holdout primary</div>
+          <div className="kpi-value">{(cal.primary_score || 0).toFixed(4)}</div>
           <div className="kpi-sub">vs {base.primary_score?.toFixed(4)} official baseline</div>
-        </SpotlightCard>
-        <SpotlightCard className="kpi-card">
-          <div className="kpi-label">Weekly Recall@50</div>
-          <div className="kpi-value"><CountUp to={(cal.recall_at_50 || 0) * 100} decimals={1} suffix="%" /></div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Weekly recall@50</div>
+          <div className="kpi-value">{((cal.recall_at_50 || 0) * 100).toFixed(1)}%</div>
           <div className="kpi-sub">Share of readmissions caught in top 50/wk</div>
-        </SpotlightCard>
-        <SpotlightCard className="kpi-card">
-          <div className="kpi-label">Calibration Error (ECE)</div>
-          <div className="kpi-value"><CountUp to={cal.ece || 0} decimals={4} /></div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Calibration error (ECE)</div>
+          <div className="kpi-value">{(cal.ece || 0).toFixed(4)}</div>
           <div className="kpi-sub">ROC-AUC: {cal.roc_auc?.toFixed(4)} · AUC-PR: {cal.auc_pr?.toFixed(4)}</div>
-        </SpotlightCard>
-        <SpotlightCard className="kpi-card">
-          <div className="kpi-label">Model Artifact</div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Model artifact</div>
           <div className="kpi-value mono" style={{ fontSize: 14, marginTop: 8 }}>{String(m.artifact_sha256 || "").slice(0, 14)}...</div>
           <div className="kpi-sub">Size: {Math.round((m.artifact_size_bytes || 0) / 1024)} KB · Offline</div>
-        </SpotlightCard>
+        </div>
       </div>
 
       <div className="grid-2">
@@ -167,24 +166,24 @@ export const ModelLabPage: React.FC = () => {
             </div>
           </div>
           <div className="table-wrap" tabIndex={0} aria-label="Seven-model benchmark table">
-            <table className="clinical">
+            <table className="clinical" style={{ fontSize: 12.5 }}>
               <thead>
                 <tr>
-                  <th>Model</th>
-                  <th>Primary</th>
-                  <th>AUC-PR</th>
-                  <th>Recall@50</th>
-                  <th>ECE</th>
+                  <th style={{ padding: "9px 10px" }}>Model</th>
+                  <th style={{ padding: "9px 10px" }}>Primary</th>
+                  <th style={{ padding: "9px 10px" }}>AUC-PR</th>
+                  <th style={{ padding: "9px 10px" }}>Recall@50</th>
+                  <th style={{ padding: "9px 10px" }}>ECE</th>
                 </tr>
               </thead>
               <tbody>
                 {bench.map((b) => (
                   <tr key={b.model_name} className={b.model_name === "catboost" ? "selected-row" : ""}>
-                    <td className="mono" style={{ fontWeight: b.model_name === "catboost" ? 700 : 500 }}>{b.model_name}</td>
-                    <td className="mono">{b.strict_dev_primary?.toFixed(4)}</td>
-                    <td className="mono">{b.strict_dev_auc_pr?.toFixed(4)}</td>
-                    <td className="mono">{((b.strict_dev_recall50 || 0) * 100).toFixed(1)}%</td>
-                    <td className="mono">{b.strict_dev_ece?.toFixed(4)}</td>
+                    <td className="mono" style={{ padding: "9px 10px", fontWeight: b.model_name === "catboost" ? 600 : 400 }}>{b.model_name}</td>
+                    <td className="mono" style={{ padding: "9px 10px" }}>{b.strict_dev_primary?.toFixed(4)}</td>
+                    <td className="mono" style={{ padding: "9px 10px" }}>{b.strict_dev_auc_pr?.toFixed(4)}</td>
+                    <td className="mono" style={{ padding: "9px 10px" }}>{((b.strict_dev_recall50 || 0) * 100).toFixed(1)}%</td>
+                    <td className="mono" style={{ padding: "9px 10px" }}>{b.strict_dev_ece?.toFixed(4)}</td>
                   </tr>
                 ))}
               </tbody>

@@ -66,7 +66,7 @@ try {
   const homeText = await page.locator('body').innerText();
   await runAxe(page, 'home');
   await shot(page, '02_home');
-  report.screens.home = { ok: homeText.toLowerCase().includes('weekly care plan') && homeText.includes('Review Priority Patients') };
+  report.screens.home = { ok: homeText.toLowerCase().includes('weekly care plan') && homeText.toLowerCase().includes('review priority patients') };
 
   // 3. Priority Patients + Tabs + Patient Care Summary Drawer
   await page.goto(`${BASE_URL}/priority-patients`, { waitUntil: 'networkidle' });
@@ -107,7 +107,7 @@ try {
   await page.waitForTimeout(700);
   await shot(page, '07_team_workload');
   const twText = await page.locator('body').innerText();
-  report.screens.teamWorkload = { ok: twText.includes('Ward Nurses') && twText.includes('Hospital Pharmacist') };
+  report.screens.teamWorkload = { ok: twText.toLowerCase().includes('ward nurses') && twText.toLowerCase().includes('hospital pharmacist') };
 
   // 6. Insights (Impact + Fairness)
   await page.goto(`${BASE_URL}/insights`, { waitUntil: 'networkidle' });

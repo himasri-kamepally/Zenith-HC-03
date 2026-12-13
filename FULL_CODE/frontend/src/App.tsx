@@ -48,7 +48,7 @@ const AuthenticatedApp: React.FC = () => {
       <Route
         path="/"
         element={
-          <AppShell title="Weekly Care Plan" description="See what is happening at the hospital, review this week's outreach capacity, and decide what to do next" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
+          <AppShell title="Weekly care plan" description="Hospital discharge volume, 50-patient outreach readiness, and priority actions" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
             <OverviewPage selectedWeek={selectedWeek} />
           </AppShell>
         }
@@ -56,7 +56,7 @@ const AuthenticatedApp: React.FC = () => {
       <Route
         path="/priority-patients"
         element={
-          <AppShell title="Priority Patients" description="Review who is prioritized for outreach, why they were selected, and inspect all discharged patients" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
+          <AppShell title="Priority patients" description="Review who is prioritized for outreach, why they were selected, and inspect all discharged patients" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
             <CallListPage selectedWeek={selectedWeek} initialTab="selected" />
           </AppShell>
         }
@@ -64,7 +64,7 @@ const AuthenticatedApp: React.FC = () => {
       <Route
         path="/care-journey"
         element={
-          <AppShell title="Care Journey" description="Guide each patient through review, staff assignment, outreach, and completion" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
+          <AppShell title="Care journey" description="Guide each patient through review, staff assignment, outreach, and completion" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
             <WorkflowPage selectedWeek={selectedWeek} />
           </AppShell>
         }
@@ -72,7 +72,7 @@ const AuthenticatedApp: React.FC = () => {
       <Route
         path="/team-workload"
         element={
-          <AppShell title="Team Workload" description="Balance outreach across our two nurses and one pharmacist while respecting role boundaries" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
+          <AppShell title="Team workload" description="Balance outreach across our two nurses and one pharmacist while respecting role boundaries" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
             <StaffPage selectedWeek={selectedWeek} />
           </AppShell>
         }
@@ -90,7 +90,7 @@ const AuthenticatedApp: React.FC = () => {
       <Route
         path="/model-intelligence"
         element={
-          <AppShell title="Model Intelligence" description="Technical verification, 7-model benchmarks, calibration evidence, and live offline inference" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
+          <AppShell title="Model intelligence" description="Technical verification, 7-model benchmarks, calibration evidence, and live offline inference" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
             <ModelLabPage />
           </AppShell>
         }

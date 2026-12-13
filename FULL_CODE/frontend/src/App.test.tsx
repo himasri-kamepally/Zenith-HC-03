@@ -12,9 +12,9 @@ describe("HC-03 Frontend Unit Tests", () => {
 
   it("renders synthetic-data login screen when unauthenticated", () => {
     render(<App />);
-    expect(screen.getByRole("heading", { name: /Every Monday morning, 50 patients matter most/i })).toBeInTheDocument();
-    expect(screen.getByText(/official synthetic hospital records/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Open Care Workbench/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Fifty outreach calls a week/i })).toBeInTheDocument();
+    expect(screen.getAllByText(/Chandrapuri District Hospital/i).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: /Open care workbench/i })).toBeInTheDocument();
   });
 
   it("renders SimpleBars with accessible list items and handles empty state", () => {
