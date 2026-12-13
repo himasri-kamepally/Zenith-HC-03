@@ -2,14 +2,12 @@ import React, { useState } from "react";
 import { NavLink } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
-  Activity,
-  ClipboardList,
+  Home,
   Users,
-  GitPullRequest,
+  HeartHandshake,
   UserCheck,
-  TrendingUp,
-  Scale,
-  FlaskConical,
+  BarChart3,
+  Cpu,
   Settings,
   ShieldCheck,
   LogOut,
@@ -50,15 +48,16 @@ export const AppShell: React.FC<AppShellProps> = ({
     queryFn: () => apiRequest<{ weeks: WeekSummary[] }>("/api/v1/weeks"),
   });
 
-  const navItems = [
-    { to: "/", label: "Overview", icon: Activity, perm: "read" },
-    { to: "/call-list", label: "Monday Call List", icon: ClipboardList, perm: "read" },
-    { to: "/patients", label: "Patient Registry", icon: Users, perm: "read" },
-    { to: "/workflow", label: "Care Workflow", icon: GitPullRequest, perm: "read" },
-    { to: "/staff", label: "Staff & Workload", icon: UserCheck, perm: "read" },
-    { to: "/impact", label: "Impact Simulator", icon: TrendingUp, perm: "impact:run" },
-    { to: "/fairness", label: "Fairness Observatory", icon: Scale, perm: "read" },
-    { to: "/model-lab", label: "Model Laboratory", icon: FlaskConical, perm: "read" },
+  const primaryNav = [
+    { to: "/", label: "Home", icon: Home, perm: "read" },
+    { to: "/priority-patients", label: "Priority Patients", icon: Users, perm: "read" },
+    { to: "/care-journey", label: "Care Journey", icon: HeartHandshake, perm: "read" },
+    { to: "/team-workload", label: "Team Workload", icon: UserCheck, perm: "read" },
+    { to: "/insights", label: "Insights", icon: BarChart3, perm: "read" },
+  ].filter((item) => hasPermission(item.perm));
+
+  const secondaryNav = [
+    { to: "/model-intelligence", label: "Model Intelligence", icon: Cpu, perm: "read" },
     { to: "/config", label: "Configuration", icon: Settings, perm: "read" },
     { to: "/audit", label: "Audit History", icon: ShieldCheck, perm: "audit:read" },
   ].filter((item) => hasPermission(item.perm));
@@ -68,10 +67,11 @@ export const AppShell: React.FC<AppShellProps> = ({
       <aside className={`sidebar ${navOpen ? "open" : ""}`} aria-label="Primary navigation">
         <div className="sidebar-brand">
           <div className="sidebar-brand-title">Chandrapuri District Hospital</div>
-          <div className="sidebar-brand-sub">HC-03 Readmission Care Workbench</div>
+          <div className="sidebar-brand-sub">Care Coordination · HC-03</div>
         </div>
         <nav className="sidebar-nav">
-          {navItems.map((item) => {
+          <div className="nav-section-label">Care Operations</div>
+          {primaryNav.map((item) => {
             const Icon = item.icon;
             return (
               <NavLink
@@ -81,16 +81,34 @@ export const AppShell: React.FC<AppShellProps> = ({
                 className={({ isActive }) => `nav-link ${isActive ? "active" : ""}`}
                 onClick={() => setNavOpen(false)}
               >
-                <Icon size={15} aria-hidden="true" />
+                <Icon size={16} aria-hidden="true" />
+                <span>{item.label}</span>
+              </NavLink>
+            );
+          })}
+
+          <div className="nav-section-label" style={{ marginTop: 8 }}>
+            Governance &amp; ML
+          </div>
+          {secondaryNav.map((item) => {
+            const Icon = item.icon;
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                className={({ isActive }) => `nav-link ${isActive ? "active" : ""}`}
+                onClick={() => setNavOpen(false)}
+              >
+                <Icon size={16} aria-hidden="true" />
                 <span>{item.label}</span>
               </NavLink>
             );
           })}
         </nav>
         <div className="sidebar-footer">
-          <div>Synthetic Data Prototype (Offline)</div>
-          <div className="mono" style={{ marginTop: 2 }}>
-            Model: {healthQ.data?.model_version || "loading..."}
+          <div>Offline Synthetic Prototype</div>
+          <div className="mono" style={{ marginTop: 2, opacity: 0.85 }}>
+            {healthQ.data?.model_version || "loading..."}
           </div>
         </div>
       </aside>
@@ -106,8 +124,8 @@ export const AppShell: React.FC<AppShellProps> = ({
             >
               <Menu size={15} />
             </button>
-            <label htmlFor="global-week-select" style={{ fontSize: 12, fontWeight: 600, color: "var(--text-secondary)" }}>
-              Discharge Week:
+            <label htmlFor="global-week-select" style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text-secondary)" }}>
+              Discharge Week
             </label>
             <select
               id="global-week-select"
@@ -117,19 +135,21 @@ export const AppShell: React.FC<AppShellProps> = ({
             >
               {(weeksQ.data?.weeks || []).map((w) => (
                 <option key={w.week} value={w.week}>
-                  {w.week} ({w.n_unique_entities} pts)
+                  {w.week} ({w.n_unique_entities} patients)
                 </option>
               ))}
             </select>
           </div>
           <div className="topbar-right">
             {healthQ.isError ? (
-              <span className="badge badge-danger">Backend Offline</span>
+              <span className="badge badge-danger">System Offline</span>
             ) : (
-              <span className="badge badge-ok">API Ready · {healthQ.data?.indexed_encounters ?? "..."} stays</span>
+              <span className="badge badge-ok">
+                Local Engine Ready · {healthQ.data?.indexed_encounters ?? "..."} discharges
+              </span>
             )}
             <span className="badge badge-neutral">
-              {user?.display_name} ({user?.role})
+              {user?.display_name}
             </span>
             <button type="button" className="btn btn-sm" onClick={logout}>
               <LogOut size={13} /> Sign out
@@ -139,9 +159,6 @@ export const AppShell: React.FC<AppShellProps> = ({
 
         <div className="page-header">
           <div>
-            <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 2 }}>
-              HC-03 Care Coordination / {title}
-            </div>
             <h1 className="page-title">{title}</h1>
             <p className="page-desc">{description}</p>
           </div>

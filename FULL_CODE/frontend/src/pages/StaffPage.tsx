@@ -1,5 +1,6 @@
 import React from "react";
 import { useQuery } from "@tanstack/react-query";
+import { ShieldCheck, AlertTriangle, Users, ClipboardCheck } from "lucide-react";
 import { apiRequest } from "../api/client";
 
 export const StaffPage: React.FC<{ selectedWeek: string }> = ({ selectedWeek }) => {
@@ -9,62 +10,111 @@ export const StaffPage: React.FC<{ selectedWeek: string }> = ({ selectedWeek }) 
     enabled: Boolean(selectedWeek),
   });
 
-  if (staffQ.isLoading) return <div className="panel">Loading staff &amp; workload summary...</div>;
+  if (staffQ.isLoading) return <div className="panel">Loading team workload...</div>;
   if (staffQ.isError) return <div className="banner banner-danger">{(staffQ.error as Error).message}</div>;
+
   const d = staffQ.data;
   const roles = d.roles_config || {};
+  const breakdown: any[] = d.staff_breakdown || [];
+  const nurseCfg = roles.nurse || { count: 2, available: true };
+  const pharmCfg = roles.pharmacist || { count: 1, available: true };
 
   return (
-    <div>
-      <div className="banner banner-info">
-        <span>{d.workload_limit_note} Pharmacist medication reconciliation is deferred (never reassigned to nurses) if the pharmacist is unavailable.</span>
-      </div>
-
-      <div className="grid-kpi">
-        {Object.entries(roles).map(([key, cfg]: [string, any]) => (
-          <div key={key} className="kpi-card">
-            <div className="kpi-label">{cfg.label || key}</div>
-            <div className="kpi-value">
-              {cfg.count} · {cfg.available ? "Available" : "Unavailable"}
-            </div>
-            <div className="kpi-sub">
-              {key === "pharmacist" ? "Eligible for medication reconciliation" : "Eligible for outreach, follow-up & escalation"}
-            </div>
-          </div>
-        ))}
-        <div className="kpi-card">
-          <div className="kpi-label">Deferred Interventions ({selectedWeek})</div>
-          <div className="kpi-value">{d.deferred_interventions_count}</div>
-          <div className="kpi-sub">Pending professional review</div>
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <div className="banner banner-info" style={{ marginBottom: 0 }}>
+        <ShieldCheck size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+        <div>
+          <strong>Role Boundaries Protected:</strong> {d.workload_limit_note} If the pharmacist is unavailable, medication reconciliation tasks are safely deferred rather than reassigned to nurses.
         </div>
       </div>
 
+      {/* Team Capacity Overview */}
+      <div className="grid-3">
+        <div className="panel">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <strong style={{ fontSize: 15 }}>Ward Nurses</strong>
+            <span className={`badge ${nurseCfg.available ? "badge-ok" : "badge-warn"}`}>
+              {nurseCfg.count} {nurseCfg.available ? "Available" : "Unavailable"}
+            </span>
+          </div>
+          <p style={{ margin: "6px 0 0", fontSize: 13, color: "var(--text-secondary)" }}>
+            Responsible for discharge phone outreach, follow-up appointment coordination, and escalation checks.
+          </p>
+        </div>
+
+        <div className="panel">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <strong style={{ fontSize: 15 }}>Hospital Pharmacist</strong>
+            <span className={`badge ${pharmCfg.available ? "badge-ok" : "badge-warn"}`}>
+              {pharmCfg.count} {pharmCfg.available ? "Available" : "Unavailable"}
+            </span>
+          </div>
+          <p style={{ margin: "6px 0 0", fontSize: 13, color: "var(--text-secondary)" }}>
+            Responsible for medication reconciliation and polypharmacy safety reviews.
+          </p>
+        </div>
+
+        <div className="panel">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <strong style={{ fontSize: 15 }}>Deferred Tasks ({selectedWeek})</strong>
+            <span className={`badge ${d.deferred_interventions_count > 0 ? "badge-warn" : "badge-ok"}`}>
+              {d.deferred_interventions_count} deferred
+            </span>
+          </div>
+          <p style={{ margin: "6px 0 0", fontSize: 13, color: "var(--text-secondary)" }}>
+            Medication tasks held safely for pharmacist review when the pharmacist is unavailable.
+          </p>
+        </div>
+      </div>
+
+      {/* Individual Staff Cards / Table */}
       <div className="panel">
         <div className="panel-header">
-          <h2 className="panel-title">Assigned Workload Breakdown ({selectedWeek})</h2>
+          <div>
+            <h2 className="panel-title">Outreach Patients vs. Total Tasks ({selectedWeek})</h2>
+            <div className="panel-sub">
+              One patient may need more than one intervention, so total tasks can exceed unique patients assigned.
+            </div>
+          </div>
         </div>
-        {d.assignments?.length === 0 ? (
-          <div style={{ color: "var(--text-muted)", fontSize: 12.5 }}>
-            No interventions have been explicitly assigned to staff slots yet for this week. Assign tasks in the Care Workflow or Monday Call List.
+
+        {breakdown.length === 0 ? (
+          <div style={{ padding: "24px 0", textAlign: "center", color: "var(--text-muted)", fontSize: 13 }}>
+            No staff assignments recorded for {selectedWeek} yet. Build or assign patients in Priority Patients or Care Journey.
           </div>
         ) : (
           <div className="table-wrap">
             <table className="clinical">
               <thead>
                 <tr>
-                  <th>Staff Slot</th>
-                  <th>Status</th>
-                  <th>Unique Patients</th>
-                  <th>Total Tasks</th>
+                  <th>Team Member</th>
+                  <th>Unique Patients Assigned</th>
+                  <th>Total Intervention Tasks</th>
+                  <th>Pending Tasks</th>
+                  <th>Completed (Simulated)</th>
                 </tr>
               </thead>
               <tbody>
-                {d.assignments.map((a: any, i: number) => (
-                  <tr key={i}>
-                    <td className="mono">{a.assigned_staff}</td>
-                    <td>{a.status}</td>
-                    <td className="mono">{a.unique_patients}</td>
-                    <td className="mono">{a.tasks}</td>
+                {breakdown.map((row) => (
+                  <tr key={row.staff_member}>
+                    <td style={{ fontWeight: 700 }}>
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                        {String(row.staff_member).includes("DEFERRED") ? <AlertTriangle size={14} color="var(--warn-700)" /> : <Users size={14} color="var(--teal-700)" />}
+                        {row.staff_member}
+                      </span>
+                    </td>
+                    <td className="num"><strong>{row.unique_patients}</strong> patients</td>
+                    <td className="num">{row.total_tasks} tasks</td>
+                    <td className="num">
+                      <span className={`badge ${row.pending_tasks > 0 ? "badge-warn" : "badge-neutral"}`}>
+                        {row.pending_tasks} pending
+                      </span>
+                    </td>
+                    <td className="num">
+                      <span className="badge badge-ok">
+                        <ClipboardCheck size={12} /> {row.completed_tasks} completed
+                      </span>
+                    </td>
                   </tr>
                 ))}
               </tbody>
