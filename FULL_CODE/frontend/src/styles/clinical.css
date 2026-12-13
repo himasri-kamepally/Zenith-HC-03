@@ -1,30 +1,30 @@
 :root {
-  --apple-bg: #f5f5f7;
+  --apple-bg: #f5f3ee;
   --apple-surface: #ffffff;
-  --apple-surface-subtle: #fbfbfd;
-  --apple-glass: rgba(255, 255, 255, 0.78);
-  --apple-sidebar: rgba(245, 245, 247, 0.86);
-  --ink-primary: #1d1d1f;
-  --ink-secondary: #515154;
-  --ink-muted: #636366;
-  --accent: #076975;
-  --accent-hover: #05525c;
-  --accent-soft: rgba(10, 126, 140, 0.10);
-  --accent-border: rgba(10, 126, 140, 0.22);
-  --hairline: rgba(0, 0, 0, 0.075);
-  --hairline-strong: rgba(0, 0, 0, 0.14);
-  --danger: #c81e1e;
-  --danger-bg: #fef2f2;
+  --apple-surface-subtle: #faf9f5;
+  --apple-glass: rgba(250, 249, 245, 0.86);
+  --apple-sidebar: #f2efe9;
+  --ink-primary: #1c1917;
+  --ink-secondary: #57534e;
+  --ink-muted: #57534e;
+  --accent: #0b6e72;
+  --accent-hover: #085458;
+  --accent-soft: rgba(11, 110, 114, 0.09);
+  --accent-border: rgba(11, 110, 114, 0.22);
+  --hairline: #e6e1d8;
+  --hairline-strong: #d4cdc2;
+  --danger: #b42318;
+  --danger-bg: #fef3f2;
   --warn: #92400e;
   --warn-bg: #fffbeb;
   --ok: #047857;
   --ok-bg: #ecfdf5;
-  --radius-lg: 16px;
-  --radius: 12px;
-  --radius-sm: 9px;
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.03), 0 8px 24px rgba(0, 0, 0, 0.04);
-  --shadow-pill: 0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04);
-  --shadow-drawer: -12px 0 40px rgba(0, 0, 0, 0.12);
+  --radius-lg: 14px;
+  --radius: 10px;
+  --radius-sm: 7px;
+  --shadow-card: 0 1px 2px rgba(28, 25, 23, 0.035);
+  --shadow-pill: 0 1px 2px rgba(28, 25, 23, 0.06);
+  --shadow-drawer: -12px 0 36px rgba(28, 25, 23, 0.10);
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", "Inter", system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
 
@@ -184,7 +184,21 @@ html, body, #root {
 .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
 
-/* macOS Segmented Control */
+/* Nested Architectural Process Frame (MengTo clean-minimal-beige-light-mode) */
+.process-frame {
+  background: var(--apple-surface-subtle);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  padding: 8px;
+}
+.process-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 960px) {
+  .process-grid { grid-template-columns: 1fr; }
+}
 .segmented {
   display: inline-flex;
   background: rgba(0, 0, 0, 0.05);

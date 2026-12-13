@@ -41,7 +41,7 @@ export const OverviewPage: React.FC<{ selectedWeek: string }> = ({ selectedWeek 
           className="panel"
           style={{
             padding: "26px 28px",
-            background: "linear-gradient(135deg, #ffffff 0%, #f4fbfb 100%)",
+            background: "linear-gradient(135deg, #ffffff 0%, #faf9f5 100%)",
           }}
         >
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 24, flexWrap: "wrap" }}>
@@ -79,8 +79,9 @@ export const OverviewPage: React.FC<{ selectedWeek: string }> = ({ selectedWeek 
         </SpotlightCard>
       </BlurReveal>
 
-      {/* 3-Step Guided Care Flow */}
-      <section className="grid-3">
+      {/* 3-Step Guided Care Flow (Nested Process Frame) */}
+      <section className="process-frame">
+        <div className="process-grid">
         <SpotlightCard className="panel" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 12 }}>
           <div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -149,6 +150,7 @@ export const OverviewPage: React.FC<{ selectedWeek: string }> = ({ selectedWeek 
             View Team <ArrowRight size={13} />
           </button>
         </SpotlightCard>
+        </div>
       </section>
 
       {/* Immediate Useful Preview: Top 5 Patients + Visual Distributions */}

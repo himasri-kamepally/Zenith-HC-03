@@ -39,7 +39,7 @@ export const LoginPage: React.FC = () => {
         placeItems: "center",
         padding: 24,
         background:
-          "radial-gradient(circle at 20% 20%, rgba(10, 126, 140, 0.08), transparent 45%), radial-gradient(circle at 80% 80%, rgba(10, 126, 140, 0.06), transparent 50%), #f5f5f7",
+          "radial-gradient(circle at 22% 18%, rgba(11, 110, 114, 0.07), transparent 46%), radial-gradient(circle at 80% 82%, rgba(212, 205, 194, 0.35), transparent 52%), #f5f3ee",
       }}
     >
       <BlurReveal>
