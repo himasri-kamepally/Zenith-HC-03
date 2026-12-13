@@ -9,11 +9,9 @@ import { AppShell } from "./components/AppShell";
 import { LoginPage } from "./pages/LoginPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { CallListPage } from "./pages/CallListPage";
-import { PatientsPage } from "./pages/PatientsPage";
 import { WorkflowPage } from "./pages/WorkflowPage";
 import { StaffPage } from "./pages/StaffPage";
-import { ImpactPage } from "./pages/ImpactPage";
-import { FairnessPage } from "./pages/FairnessPage";
+import { InsightsPage } from "./pages/InsightsPage";
 import { ModelLabPage } from "./pages/ModelLabPage";
 import { AuditPage, ConfigPage } from "./pages/ConfigAndAuditPages";
 
@@ -46,70 +44,53 @@ const AuthenticatedApp: React.FC = () => {
 
   return (
     <Routes>
+      {/* 5 Primary Destinations */}
       <Route
         path="/"
         element={
-          <AppShell title="Operations Overview" description="Weekly discharge volume, outreach capacity, and simulated workflow status" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
+          <AppShell title="Weekly care plan" description="Hospital discharge volume, 50-patient outreach readiness, and priority actions" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
             <OverviewPage selectedWeek={selectedWeek} />
           </AppShell>
         }
       />
       <Route
-        path="/call-list"
+        path="/priority-patients"
         element={
-          <AppShell title="Monday Morning Call List" description="Resource-constrained 50-patient weekly outreach worklist (Operational vs Official modes)" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
-            <CallListPage selectedWeek={selectedWeek} />
+          <AppShell title="Priority patients" description="Review who is prioritized for outreach, why they were selected, and inspect all discharged patients" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
+            <CallListPage selectedWeek={selectedWeek} initialTab="selected" />
           </AppShell>
         }
       />
       <Route
-        path="/patients"
+        path="/care-journey"
         element={
-          <AppShell title="Patient Registry" description="Searchable synthetic discharge encounters, calibrated risk scores, and CSV batch scoring" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
-            <PatientsPage selectedWeek={selectedWeek} />
-          </AppShell>
-        }
-      />
-      <Route
-        path="/workflow"
-        element={
-          <AppShell title="Care Workflow" description="Simulated intervention approvals, staff assignments, and outreach tracking" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
+          <AppShell title="Care journey" description="Guide each patient through review, staff assignment, outreach, and completion" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
             <WorkflowPage selectedWeek={selectedWeek} />
           </AppShell>
         }
       />
       <Route
-        path="/staff"
+        path="/team-workload"
         element={
-          <AppShell title="Staff & Workload" description="Role eligibility and workload across two nurses and one pharmacist" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
+          <AppShell title="Team workload" description="Balance outreach across our two nurses and one pharmacist while respecting role boundaries" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
             <StaffPage selectedWeek={selectedWeek} />
           </AppShell>
         }
       />
       <Route
-        path="/impact"
+        path="/insights"
         element={
-          hasPermission("impact:run") ? (
-            <AppShell title="Impact Simulator" description="Scenario-based readmissions averted estimation (hypothetical assumptions)" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
-              <ImpactPage selectedWeek={selectedWeek} />
-            </AppShell>
-          ) : (
-            <Navigate to="/" replace />
-          )
-        }
-      />
-      <Route
-        path="/fairness"
-        element={
-          <AppShell title="Fairness Observatory" description="Subgroup calibration, ranking, and allocation audit across age, sex, and payer type" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
-            <FairnessPage />
+          <AppShell title="Insights" description="Understand potential program impact and check fairness across patient groups" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
+            <InsightsPage selectedWeek={selectedWeek} initialTab="impact" />
           </AppShell>
         }
       />
+
+      {/* 3 Secondary Governance & ML Destinations */}
       <Route
-        path="/model-lab"
+        path="/model-intelligence"
         element={
-          <AppShell title="Model Laboratory" description="Jury verification, CatBoost benchmark history, checksums, and live synthetic playground" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
+          <AppShell title="Model intelligence" description="Technical verification, 7-model benchmarks, calibration evidence, and live offline inference" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
             <ModelLabPage />
           </AppShell>
         }
@@ -117,7 +98,7 @@ const AuthenticatedApp: React.FC = () => {
       <Route
         path="/config"
         element={
-          <AppShell title="Configuration & Surprise Challenge" description="Versioned capacity, waitlist, and staff availability settings" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
+          <AppShell title="Configuration" description="Adjust weekly outreach capacity, reserve waitlist size, and team availability" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
             <ConfigPage />
           </AppShell>
         }
@@ -126,7 +107,7 @@ const AuthenticatedApp: React.FC = () => {
         path="/audit"
         element={
           hasPermission("audit:read") ? (
-            <AppShell title="Audit History" description="Tamper-evident SHA-256 hash-chained activity log" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
+            <AppShell title="Audit History" description="Tamper-evident log of clinical reviews, assignments, and configuration updates" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
               <AuditPage />
             </AppShell>
           ) : (
@@ -134,21 +115,53 @@ const AuthenticatedApp: React.FC = () => {
           )
         }
       />
+
+      {/* Backward-compatible route aliases */}
+      <Route
+        path="/call-list"
+        element={
+          <AppShell title="Priority Patients" description="Review who is prioritized for outreach, why they were selected, and inspect all discharged patients" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
+            <CallListPage selectedWeek={selectedWeek} initialTab="selected" />
+          </AppShell>
+        }
+      />
+      <Route
+        path="/patients"
+        element={
+          <AppShell title="Priority Patients" description="Review who is prioritized for outreach, why they were selected, and inspect all discharged patients" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
+            <CallListPage selectedWeek={selectedWeek} initialTab="registry" />
+          </AppShell>
+        }
+      />
+      <Route path="/workflow" element={<Navigate to="/care-journey" replace />} />
+      <Route path="/staff" element={<Navigate to="/team-workload" replace />} />
+      <Route path="/impact" element={<Navigate to="/insights" replace />} />
+      <Route
+        path="/fairness"
+        element={
+          <AppShell title="Insights" description="Understand potential program impact and check fairness across patient groups" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
+            <InsightsPage selectedWeek={selectedWeek} initialTab="fairness" />
+          </AppShell>
+        }
+      />
+      <Route path="/model-lab" element={<Navigate to="/model-intelligence" replace />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
 };
 
-export const App: React.FC = () => (
-  <QueryClientProvider client={queryClient}>
-    <ToastProvider>
+export function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <BrowserRouter>
-          <AuthenticatedApp />
-        </BrowserRouter>
+        <ToastProvider>
+          <BrowserRouter>
+            <AuthenticatedApp />
+          </BrowserRouter>
+        </ToastProvider>
       </AuthProvider>
-    </ToastProvider>
-  </QueryClientProvider>
-);
+    </QueryClientProvider>
+  );
+}
 
 export default App;

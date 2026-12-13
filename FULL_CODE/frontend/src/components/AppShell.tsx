@@ -2,14 +2,12 @@ import React, { useState } from "react";
 import { NavLink } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
-  Activity,
-  ClipboardList,
+  Home,
   Users,
-  GitPullRequest,
+  HeartHandshake,
   UserCheck,
-  TrendingUp,
-  Scale,
-  FlaskConical,
+  BarChart3,
+  Cpu,
   Settings,
   ShieldCheck,
   LogOut,
@@ -18,6 +16,7 @@ import {
 import { apiRequest } from "../api/client";
 import type { HealthResponse, WeekSummary } from "../api/types";
 import { useAuth } from "../context/AuthContext";
+import { BrandLogo } from "./VisualWidgets";
 
 interface AppShellProps {
   title: string;
@@ -50,28 +49,33 @@ export const AppShell: React.FC<AppShellProps> = ({
     queryFn: () => apiRequest<{ weeks: WeekSummary[] }>("/api/v1/weeks"),
   });
 
-  const navItems = [
-    { to: "/", label: "Overview", icon: Activity, perm: "read" },
-    { to: "/call-list", label: "Monday Call List", icon: ClipboardList, perm: "read" },
-    { to: "/patients", label: "Patient Registry", icon: Users, perm: "read" },
-    { to: "/workflow", label: "Care Workflow", icon: GitPullRequest, perm: "read" },
-    { to: "/staff", label: "Staff & Workload", icon: UserCheck, perm: "read" },
-    { to: "/impact", label: "Impact Simulator", icon: TrendingUp, perm: "impact:run" },
-    { to: "/fairness", label: "Fairness Observatory", icon: Scale, perm: "read" },
-    { to: "/model-lab", label: "Model Laboratory", icon: FlaskConical, perm: "read" },
+  const primaryNav = [
+    { to: "/", label: "Home", icon: Home, perm: "read" },
+    { to: "/priority-patients", label: "Priority patients", icon: Users, perm: "read" },
+    { to: "/care-journey", label: "Care journey", icon: HeartHandshake, perm: "read" },
+    { to: "/team-workload", label: "Team workload", icon: UserCheck, perm: "read" },
+    { to: "/insights", label: "Insights", icon: BarChart3, perm: "read" },
+  ].filter((item) => hasPermission(item.perm));
+
+  const secondaryNav = [
+    { to: "/model-intelligence", label: "Model intelligence", icon: Cpu, perm: "read" },
     { to: "/config", label: "Configuration", icon: Settings, perm: "read" },
-    { to: "/audit", label: "Audit History", icon: ShieldCheck, perm: "audit:read" },
+    { to: "/audit", label: "Audit history", icon: ShieldCheck, perm: "audit:read" },
   ].filter((item) => hasPermission(item.perm));
 
   return (
     <div className="app-shell">
       <aside className={`sidebar ${navOpen ? "open" : ""}`} aria-label="Primary navigation">
         <div className="sidebar-brand">
-          <div className="sidebar-brand-title">Chandrapuri District Hospital</div>
-          <div className="sidebar-brand-sub">HC-03 Readmission Care Workbench</div>
+          <BrandLogo />
+          <div>
+            <div className="sidebar-brand-title">Chandrapuri Hospital</div>
+            <div className="sidebar-brand-sub">Care workbench</div>
+          </div>
         </div>
         <nav className="sidebar-nav">
-          {navItems.map((item) => {
+          <div className="nav-section-label">Care operations</div>
+          {primaryNav.map((item) => {
             const Icon = item.icon;
             return (
               <NavLink
@@ -81,16 +85,32 @@ export const AppShell: React.FC<AppShellProps> = ({
                 className={({ isActive }) => `nav-link ${isActive ? "active" : ""}`}
                 onClick={() => setNavOpen(false)}
               >
-                <Icon size={15} aria-hidden="true" />
+                <Icon size={16} strokeWidth={1.6} aria-hidden="true" />
+                <span>{item.label}</span>
+              </NavLink>
+            );
+          })}
+
+          <div className="nav-section-label">Governance and ML</div>
+          {secondaryNav.map((item) => {
+            const Icon = item.icon;
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                className={({ isActive }) => `nav-link ${isActive ? "active" : ""}`}
+                onClick={() => setNavOpen(false)}
+              >
+                <Icon size={16} strokeWidth={1.6} aria-hidden="true" />
                 <span>{item.label}</span>
               </NavLink>
             );
           })}
         </nav>
         <div className="sidebar-footer">
-          <div>Synthetic Data Prototype (Offline)</div>
+          <div>Synthetic data prototype</div>
           <div className="mono" style={{ marginTop: 2 }}>
-            Model: {healthQ.data?.model_version || "loading..."}
+            {healthQ.data?.model_version || "loading..."}
           </div>
         </div>
       </aside>
@@ -106,8 +126,8 @@ export const AppShell: React.FC<AppShellProps> = ({
             >
               <Menu size={15} />
             </button>
-            <label htmlFor="global-week-select" style={{ fontSize: 12, fontWeight: 600, color: "var(--text-secondary)" }}>
-              Discharge Week:
+            <label htmlFor="global-week-select" style={{ fontSize: 13, fontWeight: 500, color: "var(--ink-secondary)" }}>
+              Discharge week
             </label>
             <select
               id="global-week-select"
@@ -123,13 +143,13 @@ export const AppShell: React.FC<AppShellProps> = ({
             </select>
           </div>
           <div className="topbar-right">
-            {healthQ.isError ? (
-              <span className="badge badge-danger">Backend Offline</span>
-            ) : (
-              <span className="badge badge-ok">API Ready · {healthQ.data?.indexed_encounters ?? "..."} stays</span>
-            )}
-            <span className="badge badge-neutral">
-              {user?.display_name} ({user?.role})
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, color: healthQ.isError ? "var(--danger)" : "var(--ink-secondary)" }}>
+              <span style={{ width: 7, height: 7, borderRadius: 99, background: healthQ.isError ? "var(--danger)" : "var(--ok)" }} />
+              {healthQ.isError ? "Backend offline" : `${healthQ.data?.indexed_encounters ?? "..."} discharges indexed`}
+            </span>
+            <span style={{ fontSize: 12.5, color: "var(--ink-muted)" }}>·</span>
+            <span style={{ fontSize: 13, fontWeight: 500, color: "var(--ink-primary)" }}>
+              {user?.display_name}
             </span>
             <button type="button" className="btn btn-sm" onClick={logout}>
               <LogOut size={13} /> Sign out
@@ -139,9 +159,6 @@ export const AppShell: React.FC<AppShellProps> = ({
 
         <div className="page-header">
           <div>
-            <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 2 }}>
-              HC-03 Care Coordination / {title}
-            </div>
             <h1 className="page-title">{title}</h1>
             <p className="page-desc">{description}</p>
           </div>

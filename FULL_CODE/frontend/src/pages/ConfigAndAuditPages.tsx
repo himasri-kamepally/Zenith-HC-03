@@ -52,40 +52,61 @@ export const ConfigPage: React.FC = () => {
   const c = cfgQ.data;
 
   return (
-    <div>
-      <div className="banner banner-info">
-        <span>Active Config Version: <strong className="mono">{c.version}</strong> · Approved historical worklists remain locked and unchanged when configuration changes.</span>
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <div className="banner banner-info" style={{ marginBottom: 0 }}>
+        <span>
+          Active Version: <strong className="mono">{c.version}</strong> · Historical approved outreach lists remain locked and unchanged when settings are updated.
+        </span>
       </div>
 
       <div className="grid-2">
         <div className="panel">
           <div className="panel-header">
-            <h2 className="panel-title">Surprise Challenge Controls</h2>
+            <div>
+              <h2 className="panel-title">Hospital Capacity &amp; Staffing Rules</h2>
+              <div className="panel-sub">Configure weekly outreach limits and pharmacist availability</div>
+            </div>
           </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <label style={{ fontSize: 12.5 }}>
-              Default Weekly Outreach Capacity (default 50):
-              <input type="number" className="input mono" style={{ width: "100%", marginTop: 3 }} value={cap} onChange={(e) => setCap(Number(e.target.value))} />
-            </label>
-            <label style={{ fontSize: 12.5 }}>
-              Waitlist Size:
-              <input type="number" className="input mono" style={{ width: "100%", marginTop: 3 }} value={waitlist} onChange={(e) => setWaitlist(Number(e.target.value))} />
-            </label>
-            <label style={{ fontSize: 12.5, display: "flex", alignItems: "center", gap: 8 }}>
-              <input type="checkbox" checked={pharmAvail} onChange={(e) => setPharmAvail(e.target.checked)} />
-              Pharmacist Available (if unchecked, med reconciliation defers safely)
-            </label>
-            <label style={{ fontSize: 12.5 }}>
-              Audit Reason:
-              <input className="input" style={{ width: "100%", marginTop: 3 }} value={reason} onChange={(e) => setReason(e.target.value)} />
-            </label>
+
+          <div style={{ display: "flex", flexDirection: "column" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid var(--hairline)" }}>
+              <div>
+                <div style={{ fontWeight: 600, fontSize: 13.5 }}>Weekly Outreach Capacity</div>
+                <div style={{ fontSize: 12, color: "var(--ink-muted)" }}>Maximum unique patients contacted per week (default 50)</div>
+              </div>
+              <input type="number" className="input mono" style={{ width: 92, textAlign: "right" }} value={cap} onChange={(e) => setCap(Number(e.target.value))} aria-label="Weekly Outreach Capacity" />
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid var(--hairline)" }}>
+              <div>
+                <div style={{ fontWeight: 600, fontSize: 13.5 }}>Reserve Waitlist Size</div>
+                <div style={{ fontSize: 12, color: "var(--ink-muted)" }}>Backup patients queued if outreach slots open</div>
+              </div>
+              <input type="number" className="input mono" style={{ width: 92, textAlign: "right" }} value={waitlist} onChange={(e) => setWaitlist(Number(e.target.value))} aria-label="Reserve Waitlist Size" />
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid var(--hairline)" }}>
+              <div>
+                <div style={{ fontWeight: 600, fontSize: 13.5 }}>Pharmacist Available</div>
+                <div style={{ fontSize: 12, color: "var(--ink-muted)" }}>When off, medication reviews defer safely instead of reassigning to nurses</div>
+              </div>
+              <input type="checkbox" checked={pharmAvail} onChange={(e) => setPharmAvail(e.target.checked)} aria-label="Pharmacist Available" style={{ width: 18, height: 18, accentColor: "var(--accent)" }} />
+            </div>
+
+            <div style={{ padding: "12px 0" }}>
+              <label htmlFor="cfg-reason" style={{ display: "block", fontWeight: 600, fontSize: 13, marginBottom: 6 }}>
+                Change Note (Saved to Audit History)
+              </label>
+              <input id="cfg-reason" className="input" style={{ width: "100%" }} value={reason} onChange={(e) => setReason(e.target.value)} />
+            </div>
+
             {hasPermission("config:write") ? (
-              <div style={{ display: "flex", gap: 8 }}>
-                <button type="button" className="btn" onClick={() => mut.mutate(true)}>Preview Changes</button>
-                <button type="button" className="btn btn-primary" onClick={() => mut.mutate(false)}>Apply &amp; Audit</button>
+              <div style={{ display: "flex", gap: 10, paddingTop: 4 }}>
+                <button type="button" className="btn" onClick={() => mut.mutate(true)}>Preview Impact</button>
+                <button type="button" className="btn btn-primary" onClick={() => mut.mutate(false)}>Save &amp; Audit</button>
               </div>
             ) : (
-              <div style={{ fontSize: 12, color: "var(--text-muted)" }}>Read-only view (admin role required to apply changes).</div>
+              <div style={{ fontSize: 12.5, color: "var(--ink-muted)" }}>Read-only view — System Administrator role required to save changes.</div>
             )}
           </div>
         </div>

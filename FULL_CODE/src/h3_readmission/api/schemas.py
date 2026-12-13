@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field, field_validator
 
 class LoginRequest(BaseModel):
     username: str
-    password: str
+    password: str = ""
 
 
 class LoginResponse(BaseModel):

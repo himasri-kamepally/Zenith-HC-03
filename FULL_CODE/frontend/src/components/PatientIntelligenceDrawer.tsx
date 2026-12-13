@@ -1,6 +1,6 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { X, AlertTriangle, CheckCircle2 } from "lucide-react";
+import { X, AlertTriangle, CheckCircle2, Info, ChevronDown } from "lucide-react";
 import { apiRequest, ApiError } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
@@ -16,6 +16,15 @@ export const PatientIntelligenceDrawer: React.FC<DrawerProps> = ({ encounterId, 
   const qc = useQueryClient();
   const [actionNote, setActionNote] = useState("");
   const [assignSlot, setAssignSlot] = useState("Nurse-1");
+
+  useEffect(() => {
+    if (!encounterId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [encounterId, onClose]);
 
   const detailQ = useQuery({
     queryKey: ["patient-detail", encounterId],
@@ -36,7 +45,7 @@ export const PatientIntelligenceDrawer: React.FC<DrawerProps> = ({ encounterId, 
         body: JSON.stringify({ action, assigned_staff: staff, reason, note: actionNote }),
       }),
     onSuccess: () => {
-      pushToast("Intervention workflow updated.", "ok");
+      pushToast("Care journey updated (simulated prototype action).", "ok");
       setActionNote("");
       qc.invalidateQueries({ queryKey: ["patient-detail", encounterId] });
       qc.invalidateQueries({ queryKey: ["interventions"] });
@@ -53,186 +62,228 @@ export const PatientIntelligenceDrawer: React.FC<DrawerProps> = ({ encounterId, 
   const ex = expQ.data;
   const posContribs = ex?.explanations?.model_associated_risk_contributors?.risk_increasing || [];
   const negContribs = ex?.explanations?.model_associated_risk_contributors?.protective || [];
-  const maxShap = Math.max(0.01, ...posContribs.map((c: any) => Math.abs(c.shap_log_odds_raw_model)), ...negContribs.map((c: any) => Math.abs(c.shap_log_odds_raw_model)));
+  const maxShap = Math.max(
+    0.01,
+    ...posContribs.map((c: any) => Math.abs(c.shap_log_odds_raw_model)),
+    ...negContribs.map((c: any) => Math.abs(c.shap_log_odds_raw_model))
+  );
+  const safetyWarnings = ex?.safety_warnings || d?.safety?.warnings || [];
+  const missingList = ex?.explanations?.missing_or_uncertain_information || [];
+  const observedFacts = ex?.explanations?.observed_patient_facts || [];
+  const obs = d?.source_observations || {};
+  const cleaned = d?.cleaned_values || {};
+  const calRisk = ex?.calibrated_risk_score ?? d?.model_predictions?.calibrated_risk_score ?? 0;
+  const rawRisk = ex?.raw_risk_score ?? d?.model_predictions?.raw_risk_score ?? 0;
 
   return (
-    <div className="drawer-backdrop" role="dialog" aria-modal="true" aria-label="Patient Intelligence Panel">
+    <div className="drawer-backdrop" role="dialog" aria-modal="true" aria-label="Patient Care Summary">
       <div className="drawer">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid var(--border)", paddingBottom: 10 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", borderBottom: "1px solid var(--border)", paddingBottom: 12 }}>
           <div>
-            <div className="mono" style={{ fontSize: 12, color: "var(--teal-700)", fontWeight: 700 }}>{encounterId}</div>
-            <h2 style={{ margin: 0, fontSize: 17 }}>Patient Intelligence &amp; Explanation</h2>
+            <div className="mono" style={{ fontSize: 12, color: "var(--teal-700)", fontWeight: 700 }}>
+              {encounterId} · Patient {d?.patient_id || "..."}
+            </div>
+            <h2 style={{ margin: "2px 0 0", fontSize: 18 }}>Patient Care Summary</h2>
           </div>
-          <button type="button" className="btn btn-sm" onClick={onClose} aria-label="Close panel">
+          <button type="button" className="btn btn-sm" onClick={onClose} aria-label="Close patient panel">
             <X size={15} /> Close
           </button>
         </div>
 
-        {(detailQ.isLoading || expQ.isLoading) && <div>Loading patient intelligence &amp; TreeSHAP explanations...</div>}
-        {detailQ.isError && <div className="banner banner-danger">{(detailQ.error as Error).message}</div>}
-
-        {d && (
+        {detailQ.isLoading || expQ.isLoading ? (
+          <div>Loading patient story...</div>
+        ) : !d || !ex ? (
+          <div className="banner banner-danger">Unable to load patient details.</div>
+        ) : (
           <>
-            {/* Safety Warnings */}
-            {d.safety?.requires_clinician_escalation && (
-              <div className="banner banner-danger">
-                <AlertTriangle size={16} />
+            {/* Clinical Safety Banner (Always Visible) */}
+            {safetyWarnings.length > 0 && (
+              <div className="banner banner-danger" role="alert" style={{ marginBottom: 0 }}>
+                <AlertTriangle size={17} style={{ flexShrink: 0, marginTop: 2 }} />
                 <div>
-                  <strong>Clinician Escalation Flagged:</strong> {d.safety.escalation_reasons.join("; ")}
+                  <strong>Clinical Safety Review Required</strong>
+                  <ul style={{ margin: "4px 0 0 16px", padding: 0, fontSize: 12.5 }}>
+                    {safetyWarnings.map((w: any, i: number) => (
+                      <li key={i}>{w.message}</li>
+                    ))}
+                  </ul>
+                  <div style={{ fontSize: 11.5, marginTop: 4 }}>
+                    Readmission risk does not measure emergency severity; standard clinical judgment takes precedence.
+                  </div>
                 </div>
               </div>
             )}
-            {d.safety?.uncertain_duplicate_warning && (
-              <div className="banner banner-warn">
-                <AlertTriangle size={16} />
-                <span>{d.safety.uncertain_duplicate_warning}</span>
-              </div>
-            )}
 
-            {/* Readmission Risk */}
-            <div className="panel" style={{ background: "var(--bg-subtle)" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                <div>
-                  <div className="kpi-label">Calibrated 30-Day Unplanned Risk</div>
-                  <div className="kpi-value mono" style={{ color: d.model_predictions.calibrated_risk_score >= 0.2 ? "var(--danger-700)" : "var(--teal-700)" }}>
-                    {(d.model_predictions.calibrated_risk_score * 100).toFixed(1)}%
-                  </div>
-                </div>
-                <div style={{ fontSize: 11.5, color: "var(--text-secondary)", textAlign: "right" }}>
-                  <div>Raw model score: <span className="mono">{(d.model_predictions.raw_risk_score * 100).toFixed(1)}%</span></div>
-                  <div>Duplicate harmonization delta: <span className="mono">{d.model_predictions.harmonization_delta >= 0 ? "+" : ""}{(d.model_predictions.harmonization_delta * 100).toFixed(2)}%</span></div>
-                  <div>Model: <span className="mono">{d.model_predictions.model_version}</span></div>
-                </div>
+            {/* Question 1: What do we know about this patient? */}
+            <section className="panel" style={{ padding: "14px 16px" }}>
+              <h3 className="panel-title" style={{ marginBottom: 8 }}>1. What do we know about this patient?</h3>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, fontSize: 13 }}>
+                <div><strong>Age / Sex:</strong> {obs.age ?? "—"} yrs · {obs.sex ?? "—"}</div>
+                <div><strong>Payer:</strong> {obs.payer_type ?? "—"}</div>
+                <div><strong>Stay Dates:</strong> {d.admit_date} to {d.discharge_date}</div>
+                <div><strong>Primary Dx:</strong> <span className="mono">{cleaned.primary_dx_norm || obs.primary_dx_code_raw || "—"}</span></div>
+                <div><strong>Follow-up:</strong> {cleaned.followup_scheduled_clean || obs.followup_scheduled_raw || "Not recorded"}</div>
+                <div><strong>Duplicate Status:</strong> {d.inferred_attributes?.duplicate_confidence || "NONE"}</div>
               </div>
-              <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 6 }}>
-                Not an emergency triage score. {d.safety?.safety_disclaimer}
-              </div>
-            </div>
-
-            {/* Observed Clinical Facts */}
-            <div className="panel">
-              <h3 className="panel-title" style={{ marginBottom: 6 }}>Observed Patient Facts</h3>
-              <div style={{ fontSize: 12, color: "var(--text-secondary)", marginBottom: 6 }}>
-                Patient ID: <span className="mono">{d.patient_id}</span> · Entity: <span className="mono">{d.inferred_attributes?.entity_patient_id}</span> · Age/Sex: {d.source_observations?.age}/{d.source_observations?.sex} · Payer: {d.source_observations?.payer_type}
-              </div>
-              <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5 }}>
-                {(d.explanations?.observed_patient_facts || []).map((f: string, idx: number) => (
-                  <li key={idx}>{f}</li>
-                ))}
-              </ul>
-              {d.related_encounters?.length > 0 && (
-                <div style={{ marginTop: 8, fontSize: 12 }}>
-                  <strong>Related Suspected Duplicate Encounters:</strong>{" "}
-                  {d.related_encounters.map((re: any) => `${re.encounter_id} (${re.patient_id}, ${re.duplicate_confidence})`).join(", ")}
-                </div>
-              )}
-            </div>
-
-            {/* TreeSHAP Contributions */}
-            {ex && (
-              <div className="panel">
-                <h3 className="panel-title" style={{ marginBottom: 4 }}>Model-Associated Risk Contributors (Raw Log-Odds)</h3>
-                <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 8 }}>
-                  {ex.explanations?.model_associated_risk_contributors?.space_note} Not causal proof.
-                </div>
-                {posContribs.map((c: any) => (
-                  <div key={c.feature} style={{ display: "grid", gridTemplateColumns: "1fr 90px 56px", alignItems: "center", gap: 6, fontSize: 12, marginBottom: 4 }}>
-                    <span>{c.readable}</span>
-                    <div style={{ height: 8, background: "#fee4e2", borderRadius: 2 }}>
-                      <div style={{ width: `${Math.round((Math.abs(c.shap_log_odds_raw_model) / maxShap) * 100)}%`, height: "100%", background: "var(--danger-700)" }} />
-                    </div>
-                    <span className="mono" style={{ textAlign: "right", color: "var(--danger-700)" }}>+{c.shap_log_odds_raw_model.toFixed(3)}</span>
-                  </div>
-                ))}
-                {negContribs.map((c: any) => (
-                  <div key={c.feature} style={{ display: "grid", gridTemplateColumns: "1fr 90px 56px", alignItems: "center", gap: 6, fontSize: 12, marginBottom: 4 }}>
-                    <span>{c.readable}</span>
-                    <div style={{ height: 8, background: "#d1fae5", borderRadius: 2 }}>
-                      <div style={{ width: `${Math.round((Math.abs(c.shap_log_odds_raw_model) / maxShap) * 100)}%`, height: "100%", background: "var(--ok-700)" }} />
-                    </div>
-                    <span className="mono" style={{ textAlign: "right", color: "var(--ok-700)" }}>{c.shap_log_odds_raw_model.toFixed(3)}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* Missing Information */}
-            {d.explanations?.missing_or_uncertain_information?.length > 0 && (
-              <div className="panel">
-                <h3 className="panel-title" style={{ marginBottom: 4 }}>Missing or Uncertain Information</h3>
-                <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12, color: "var(--warn-700)" }}>
-                  {d.explanations.missing_or_uncertain_information.map((m: string, idx: number) => (
-                    <li key={idx}>{m}</li>
+              {observedFacts.length > 0 && (
+                <ul style={{ margin: "10px 0 0 18px", padding: 0, fontSize: 12.5, color: "var(--text-secondary)" }}>
+                  {observedFacts.slice(0, 4).map((f: string, i: number) => (
+                    <li key={i}>{f}</li>
                   ))}
                 </ul>
-              </div>
-            )}
+              )}
+            </section>
 
-            {/* Interventions & Workflow Actions */}
-            <div className="panel">
-              <h3 className="panel-title" style={{ marginBottom: 8 }}>Clinician-Reviewed Intervention Recommendations</h3>
-              <div style={{ display: "flex", gap: 6, marginBottom: 10, flexWrap: "wrap" }}>
-                <input
-                  className="input"
-                  style={{ flex: 1, minWidth: 160 }}
-                  placeholder="Optional review/outreach note..."
-                  value={actionNote}
-                  onChange={(e) => setActionNote(e.target.value)}
-                />
-                <select className="select" value={assignSlot} onChange={(e) => setAssignSlot(e.target.value)} aria-label="Staff slot">
-                  <option value="Nurse-1">Nurse-1</option>
-                  <option value="Nurse-2">Nurse-2</option>
-                  <option value="Pharmacist-1">Pharmacist-1</option>
-                </select>
+            {/* Question 2: Why has this patient been prioritized? */}
+            <section className="panel" style={{ padding: "14px 16px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 8 }}>
+                <h3 className="panel-title">2. Why has this patient been prioritized?</h3>
+                <span className="badge badge-teal mono" style={{ fontSize: 13 }}>
+                  {(calRisk * 100).toFixed(1)}% 30-day risk
+                </span>
               </div>
-              {(d.persisted_interventions || []).map((iv: any) => (
-                <div key={iv.recommendation_id} style={{ border: "1px solid var(--border)", borderRadius: 4, padding: 10, marginBottom: 8 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                    <strong>{iv.category}</strong>
-                    <div style={{ display: "flex", gap: 4 }}>
-                      <span className="badge badge-neutral">{iv.rule_id}</span>
-                      <span className={`badge ${iv.status === "completed" || iv.status === "approved" ? "badge-ok" : iv.status === "deferred" ? "badge-warn" : "badge-teal"}`}>
-                        {iv.status}
-                      </span>
+              <p style={{ margin: "0 0 10px", fontSize: 12.5, color: "var(--text-secondary)" }}>
+                These patient characteristics were most strongly associated with higher or lower readmission risk in the model (statistical association, not medical proof of cause):
+              </p>
+
+              <div className="grid-2" style={{ gap: 12 }}>
+                <div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: "var(--danger-700)", marginBottom: 5 }}>
+                    Factors Increasing Risk
+                  </div>
+                  {posContribs.slice(0, 4).map((c: any) => (
+                    <div key={c.feature} style={{ fontSize: 12.5, marginBottom: 6 }}>
+                      <div style={{ fontWeight: 500 }}>{c.readable}</div>
+                      <div style={{ height: 5, background: "#f1f5f9", borderRadius: 3, marginTop: 2 }}>
+                        <div style={{ width: `${(Math.abs(c.shap_log_odds_raw_model) / maxShap) * 100}%`, height: "100%", background: "var(--danger-700)", borderRadius: 3 }} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: "var(--ok-700)", marginBottom: 5 }}>
+                    Protective Factors
+                  </div>
+                  {negContribs.slice(0, 4).map((c: any) => (
+                    <div key={c.feature} style={{ fontSize: 12.5, marginBottom: 6 }}>
+                      <div style={{ fontWeight: 500 }}>{c.readable}</div>
+                      <div style={{ height: 5, background: "#f1f5f9", borderRadius: 3, marginTop: 2 }}>
+                        <div style={{ width: `${(Math.abs(c.shap_log_odds_raw_model) / maxShap) * 100}%`, height: "100%", background: "var(--ok-700)", borderRadius: 3 }} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </section>
+
+            {/* Question 3: What information is missing or uncertain? */}
+            <section className="panel" style={{ padding: "14px 16px" }}>
+              <h3 className="panel-title" style={{ marginBottom: 6 }}>3. What information is missing or uncertain?</h3>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 6 }}>
+                <span className="badge badge-neutral">
+                  Duplicate check: {d.inferred_attributes?.duplicate_confidence || "NONE"}
+                </span>
+                {Number(ex?.harmonization_delta || 0) !== 0 && (
+                  <span className="badge badge-teal">Duplicate risk harmonized across stays</span>
+                )}
+              </div>
+              {missingList.length === 0 ? (
+                <div style={{ fontSize: 12.5, color: "var(--ok-700)", display: "flex", alignItems: "center", gap: 6 }}>
+                  <CheckCircle2 size={14} /> No critical missing labs or data-quality flags detected.
+                </div>
+              ) : (
+                <ul style={{ margin: "4px 0 0 18px", padding: 0, fontSize: 12.5, color: "var(--warn-700)" }}>
+                  {missingList.map((m: string, i: number) => (
+                    <li key={i}>{m}</li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            {/* Question 4: What should the care team consider doing next? */}
+            <section className="panel" style={{ padding: "14px 16px" }}>
+              <h3 className="panel-title" style={{ marginBottom: 8 }}>4. What should the care team consider doing next?</h3>
+              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                {(d.persisted_interventions || d.interventions || []).map((inv: any) => (
+                  <div key={inv.recommendation_id} style={{ border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", padding: 12, background: "var(--bg-subtle)" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <strong>{inv.category}</strong>
+                      <div style={{ display: "flex", gap: 6 }}>
+                        <span className="badge badge-teal">{inv.is_primary ? "Primary Action" : "Secondary"}</span>
+                        <span className="badge badge-neutral">Role: {inv.responsible_role}</span>
+                      </div>
+                    </div>
+                    <p style={{ margin: "6px 0", fontSize: 12.5, color: "var(--text-secondary)" }}>{inv.reason}</p>
+                    <div style={{ fontSize: 11.5, color: "var(--text-muted)", marginBottom: 8 }}>
+                      Clinician review required · Simulated prototype action
+                    </div>
+
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                      {hasPermission("intervention:approve") && (
+                        <button type="button" className="btn btn-primary btn-sm" onClick={() => actMut.mutate({ recId: inv.recommendation_id, action: "approve" })}>
+                          <CheckCircle2 size={13} /> Approve
+                        </button>
+                      )}
+                      {hasPermission("staff:assign") && (
+                        <>
+                          <select className="select" style={{ padding: "4px 8px", fontSize: 12 }} value={assignSlot} onChange={(e) => setAssignSlot(e.target.value)} aria-label="Staff member">
+                            <option value="Nurse-1">Nurse-1</option>
+                            <option value="Nurse-2">Nurse-2</option>
+                            <option value="Pharmacist-1">Pharmacist-1</option>
+                          </select>
+                          <button type="button" className="btn btn-sm" onClick={() => actMut.mutate({ recId: inv.recommendation_id, action: "assign", staff: assignSlot })}>
+                            Assign
+                          </button>
+                        </>
+                      )}
+                      {hasPermission("workflow:write") && (
+                        <>
+                          <button type="button" className="btn btn-sm" onClick={() => actMut.mutate({ recId: inv.recommendation_id, action: "contact_attempted" })}>
+                            Log Contact Attempt
+                          </button>
+                          <button type="button" className="btn btn-sm" onClick={() => actMut.mutate({ recId: inv.recommendation_id, action: "complete" })}>
+                            Mark Completed
+                          </button>
+                          <button type="button" className="btn btn-sm" onClick={() => actMut.mutate({ recId: inv.recommendation_id, action: "escalate", reason: "Clinician safety review" })}>
+                            Escalate
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
-                  <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 4 }}>{iv.reason}</div>
-                  <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 3 }}>
-                    Role: {iv.responsible_role} {iv.assigned_staff ? `· Assigned: ${iv.assigned_staff}` : ""} · {iv.evidence_source}
-                  </div>
-                  {iv.deferred_reason && (
-                    <div style={{ fontSize: 11.5, color: "var(--warn-700)", marginTop: 3 }}>Deferred: {iv.deferred_reason}</div>
-                  )}
-                  <div style={{ display: "flex", gap: 5, marginTop: 8, flexWrap: "wrap" }}>
-                    {hasPermission("intervention:approve") && iv.status === "pending_review" && (
-                      <button type="button" className="btn btn-sm btn-primary" onClick={() => actMut.mutate({ recId: iv.recommendation_id, action: "approve" })}>
-                        <CheckCircle2 size={12} /> Approve
-                      </button>
-                    )}
-                    {hasPermission("staff:assign") && iv.status === "approved" && (
-                      <button type="button" className="btn btn-sm" onClick={() => actMut.mutate({ recId: iv.recommendation_id, action: "assign", staff: assignSlot })}>
-                        Assign {assignSlot}
-                      </button>
-                    )}
-                    {hasPermission("workflow:write") && (iv.status === "assigned" || iv.status === "reassigned") && (
-                      <button type="button" className="btn btn-sm" onClick={() => actMut.mutate({ recId: iv.recommendation_id, action: "contact_attempted" })}>
-                        Record Sim Contact
-                      </button>
-                    )}
-                    {hasPermission("workflow:write") && iv.status === "contact_attempted" && (
-                      <button type="button" className="btn btn-sm btn-primary" onClick={() => actMut.mutate({ recId: iv.recommendation_id, action: "complete" })}>
-                        Complete Sim
-                      </button>
-                    )}
-                    {hasPermission("workflow:write") && iv.status !== "closed" && iv.status !== "deferred" && (
-                      <button type="button" className="btn btn-sm" onClick={() => actMut.mutate({ recId: iv.recommendation_id, action: "defer", reason: actionNote || "Deferred pending review" })}>
-                        Defer
-                      </button>
-                    )}
-                  </div>
+                ))}
+              </div>
+              <input
+                className="input"
+                style={{ width: "100%", marginTop: 10 }}
+                placeholder="Optional care team note (saved to simulated audit log)..."
+                value={actionNote}
+                onChange={(e) => setActionNote(e.target.value)}
+              />
+            </section>
+
+            {/* Expandable Technical Details */}
+            <details className="panel" style={{ padding: "12px 16px" }}>
+              <summary style={{ cursor: "pointer", fontWeight: 600, fontSize: 13, display: "flex", alignItems: "center", gap: 6 }}>
+                <ChevronDown size={14} /> Technical Details (Model Probabilities, TreeSHAP Log-Odds &amp; Rules)
+              </summary>
+              <div style={{ marginTop: 10, fontSize: 12, color: "var(--text-secondary)", display: "flex", flexDirection: "column", gap: 6 }}>
+                <div>
+                  <strong>Model:</strong> <span className="mono">{ex.model_version}</span> ·{" "}
+                  <strong>Calibrated Risk:</strong> <span className="mono">{(calRisk * 100).toFixed(2)}%</span> ·{" "}
+                  <strong>Raw Model Score:</strong> <span className="mono">{(rawRisk * 100).toFixed(2)}%</span>
                 </div>
-              ))}
-            </div>
+                <div>
+                  <strong>Top TreeSHAP (raw log-odds):</strong>{" "}
+                  <span className="mono">
+                    {posContribs.slice(0, 3).map((c: any) => `${c.feature}: +${Number(c.shap_log_odds_raw_model).toFixed(3)}`).join(", ")}
+                  </span>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                  <Info size={13} /> {ex.explanation_method_and_limitations}
+                </div>
+              </div>
+            </details>
           </>
         )}
       </div>

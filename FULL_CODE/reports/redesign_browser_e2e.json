@@ -1,0 +1,109 @@
+{
+  "baseUrl": "http://127.0.0.1:8010",
+  "screens": {
+    "home": {
+      "ok": true
+    },
+    "priorityPatients": {
+      "ok": true
+    },
+    "patientStoryDrawer": {
+      "ok": true
+    },
+    "registryTab": {
+      "ok": true
+    },
+    "careJourney": {
+      "ok": true
+    },
+    "teamWorkload": {
+      "ok": true
+    },
+    "insights": {
+      "ok": true
+    },
+    "config": {
+      "ok": true
+    },
+    "audit": {
+      "ok": true
+    }
+  },
+  "axe": {
+    "login": {
+      "totalViolations": 0,
+      "severeCount": 0,
+      "severe": []
+    },
+    "home": {
+      "totalViolations": 0,
+      "severeCount": 0,
+      "severe": []
+    },
+    "priority_patients": {
+      "totalViolations": 0,
+      "severeCount": 0,
+      "severe": []
+    },
+    "insights_fairness": {
+      "totalViolations": 0,
+      "severeCount": 0,
+      "severe": []
+    },
+    "model_intelligence": {
+      "totalViolations": 0,
+      "severeCount": 0,
+      "severe": []
+    }
+  },
+  "viewports": {
+    "1920x1080_home": {
+      "scrollWidth": 1920,
+      "innerWidth": 1920,
+      "hasOverflow": false
+    },
+    "1920x1080_priority": {
+      "scrollWidth": 1920,
+      "innerWidth": 1920,
+      "hasOverflow": false
+    },
+    "1366x768_home": {
+      "scrollWidth": 1366,
+      "innerWidth": 1366,
+      "hasOverflow": false
+    },
+    "1366x768_priority": {
+      "scrollWidth": 1366,
+      "innerWidth": 1366,
+      "hasOverflow": false
+    },
+    "768x1024_home": {
+      "scrollWidth": 768,
+      "innerWidth": 768,
+      "hasOverflow": false
+    },
+    "768x1024_priority": {
+      "scrollWidth": 768,
+      "innerWidth": 768,
+      "hasOverflow": false
+    },
+    "390x844_home": {
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "hasOverflow": false
+    },
+    "390x844_priority": {
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "hasOverflow": false
+    }
+  },
+  "playground": {
+    "risk1": "20.4%",
+    "risk2": "12.3%",
+    "changed": true
+  },
+  "consoleErrors": [],
+  "pageErrors": [],
+  "failedRequests": []
+}

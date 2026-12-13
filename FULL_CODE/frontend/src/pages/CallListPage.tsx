@@ -1,13 +1,23 @@
 import React, { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileDown, CheckCircle2, RefreshCw, AlertTriangle } from "lucide-react";
+import { FileDown, CheckCircle2, RefreshCw, AlertTriangle, Search, Info } from "lucide-react";
 import { apiRequest, ApiError, downloadBlob } from "../api/client";
 import type { WorklistResponse } from "../api/types";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { PatientIntelligenceDrawer } from "../components/PatientIntelligenceDrawer";
+import { PatientsPage } from "./PatientsPage";
 
-export const CallListPage: React.FC<{ selectedWeek: string }> = ({ selectedWeek }) => {
+function riskBadge(prob: number): { label: string; cls: string } {
+  if (prob >= 0.20) return { label: "High", cls: "badge-danger" };
+  if (prob >= 0.10) return { label: "Elevated", cls: "badge-warn" };
+  return { label: "Lower", cls: "badge-ok" };
+}
+
+export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "selected" | "waitlist" | "registry" }> = ({
+  selectedWeek,
+  initialTab = "selected",
+}) => {
   const { hasPermission } = useAuth();
   const { pushToast } = useToast();
   const qc = useQueryClient();
@@ -15,8 +25,10 @@ export const CallListPage: React.FC<{ selectedWeek: string }> = ({ selectedWeek 
   const [mode, setMode] = useState<"operational" | "official">("operational");
   const [capacity, setCapacity] = useState(50);
   const [search, setSearch] = useState("");
-  const [tab, setTab] = useState<"selected" | "waitlist">("selected");
+  const [tab, setTab] = useState<"selected" | "waitlist" | "registry">(initialTab);
+  const [quickFilter, setQuickFilter] = useState<"all" | "safety" | "nurse" | "pharmacist">("all");
   const [selectedEncounter, setSelectedEncounter] = useState<string | null>(null);
+  const [showAdvancedControls, setShowAdvancedControls] = useState(false);
 
   const listQ = useQuery({
     queryKey: ["worklists", selectedWeek],
@@ -42,11 +54,11 @@ export const CallListPage: React.FC<{ selectedWeek: string }> = ({ selectedWeek 
         body: JSON.stringify({ discharge_week_start: selectedWeek, capacity, waitlist_size: 15, mode }),
       }),
     onSuccess: (res) => {
-      pushToast(`Generated ${res.mode} call list (${res.selected.length} rows).`, "ok");
+      pushToast(`Updated ${res.mode === "operational" ? "unique-patient" : "official"} priority list (${res.selected.length} patients).`, "ok");
       qc.invalidateQueries({ queryKey: ["worklists", selectedWeek] });
       qc.invalidateQueries({ queryKey: ["dashboard", selectedWeek] });
     },
-    onError: (err) => pushToast(err instanceof ApiError ? err.detail : "Failed to generate worklist", "error"),
+    onError: (err) => pushToast(err instanceof ApiError ? err.detail : "Failed to generate priority list", "error"),
   });
 
   const approveMut = useMutation({
@@ -56,197 +68,351 @@ export const CallListPage: React.FC<{ selectedWeek: string }> = ({ selectedWeek 
         body: JSON.stringify({ note: "Approved for Monday morning outreach" }),
       }),
     onSuccess: () => {
-      pushToast("Worklist approved and locked.", "ok");
+      pushToast("Weekly outreach list approved and locked.", "ok");
       qc.invalidateQueries({ queryKey: ["worklists", selectedWeek] });
     },
     onError: (err) => pushToast(err instanceof ApiError ? err.detail : "Approval failed", "error"),
   });
 
   const wl = detailQ.data;
+  const stats = useMemo(() => {
+    const sel = wl?.selected || [];
+    const avgRisk = sel.length ? sel.reduce((a: number, r: any) => a + (r.calibrated_risk_score || 0), 0) / sel.length : 0;
+    const escalations = sel.filter((r: any) => r.requires_clinician_escalation).length;
+    return { count: sel.length, avgRisk, escalations };
+  }, [wl]);
+
   const rows = useMemo(() => {
-    const src = tab === "selected" ? wl?.selected || [] : wl?.waitlist || [];
+    let src = tab === "selected" ? wl?.selected || [] : wl?.waitlist || [];
+    if (mode === "operational") {
+      if (quickFilter === "safety") src = src.filter((r: any) => r.requires_clinician_escalation);
+      if (quickFilter === "nurse") src = src.filter((r: any) => r.assigned_role === "nurse");
+      if (quickFilter === "pharmacist") src = src.filter((r: any) => r.assigned_role === "pharmacist");
+    }
     if (!search.trim()) return src;
     const q = search.trim().toLowerCase();
-    return src.filter((r: any) =>
-      JSON.stringify(r).toLowerCase().includes(q)
-    );
-  }, [wl, tab, search]);
+    return src.filter((r: any) => JSON.stringify(r).toLowerCase().includes(q));
+  }, [wl, tab, search, quickFilter, mode]);
 
   return (
-    <div>
-      <div className="panel" style={{ marginBottom: 12, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <label htmlFor="wl-mode" style={{ fontSize: 12, fontWeight: 600 }}>Mode:</label>
-          <select id="wl-mode" className="select" value={mode} onChange={(e) => setMode(e.target.value as any)}>
-            <option value="operational">Operational (Unique Patients, Dedup HIGH)</option>
-            <option value="official">Official Scorer Mode (Encounter-Level)</option>
-          </select>
-
-          <label htmlFor="wl-cap" style={{ fontSize: 12, fontWeight: 600 }}>Capacity:</label>
-          <input
-            id="wl-cap"
-            type="number"
-            min={1}
-            max={200}
-            className="input mono"
-            style={{ width: 72 }}
-            value={capacity}
-            onChange={(e) => setCapacity(Number(e.target.value) || 50)}
-          />
-
-          <input
-            className="input"
-            placeholder="Filter ID, intervention, staff..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            style={{ width: 210 }}
-          />
-        </div>
-
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {hasPermission("worklist:write") && (
+    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      {/* Top Workspace Bar: Segmented View + Primary Actions */}
+      <div className="panel" style={{ padding: "14px 18px", display: "flex", flexDirection: "column", gap: 12 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          <div className="segmented" role="tablist" aria-label="Patient list views">
             <button
               type="button"
-              className="btn btn-primary"
-              disabled={genMut.isPending || wl?.status === "approved"}
-              onClick={() => genMut.mutate()}
-              title={wl?.status === "approved" ? "Approved worklist is locked against silent overwrite" : "Generate weekly call list"}
+              role="tab"
+              aria-selected={tab === "selected"}
+              className={`segmented-btn ${tab === "selected" ? "active" : ""}`}
+              onClick={() => setTab("selected")}
             >
-              <RefreshCw size={14} /> {wl ? "Regenerate Draft" : "Generate Call List"}
+              Selected for Outreach ({wl?.selected.length ?? 0})
             </button>
-          )}
-          {wl && wl.status !== "approved" && hasPermission("worklist:approve") && (
-            <button type="button" className="btn" onClick={() => approveMut.mutate(wl.worklist_id)}>
-              <CheckCircle2 size={14} /> Approve List
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "waitlist"}
+              className={`segmented-btn ${tab === "waitlist" ? "active" : ""}`}
+              onClick={() => setTab("waitlist")}
+            >
+              Reserve Waitlist ({wl?.waitlist.length ?? 0})
             </button>
-          )}
-          {wl && mode === "operational" && (
-            <>
-              <button
-                type="button"
-                className="btn"
-                onClick={() =>
-                  downloadBlob(`/api/v1/exports/${wl.worklist_id}/csv`, `${wl.worklist_id}.csv`).catch((e) =>
-                    pushToast(e.message, "error")
-                  )
-                }
-              >
-                <FileDown size={14} /> CSV
-              </button>
-              <button
-                type="button"
-                className="btn"
-                onClick={() =>
-                  downloadBlob(`/api/v1/exports/${wl.worklist_id}/pdf`, `${wl.worklist_id}.pdf`).catch((e) =>
-                    pushToast(e.message, "error")
-                  )
-                }
-              >
-                <FileDown size={14} /> 1-Page PDF
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-
-      {wl && (
-        <div className="banner banner-info" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
-          <div>
-            <strong>{wl.worklist_id}</strong> · Status: <span className="badge badge-teal">{wl.status}</span> ·
-            Model: <span className="mono">{wl.model_version}</span> · Config: <span className="mono">{wl.config_version}</span> ·
-            Selected: <strong>{wl.selected.length}/{wl.capacity}</strong>
-            {mode === "operational" && ` · HIGH duplicates collapsed: ${wl.n_high_conf_duplicates_collapsed ?? 0}`}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "registry"}
+              className={`segmented-btn ${tab === "registry" ? "active" : ""}`}
+              onClick={() => setTab("registry")}
+            >
+              All Discharged Patients
+            </button>
           </div>
-          {mode === "operational" && (
-            <div style={{ display: "flex", gap: 6 }}>
-              <button type="button" className={`btn btn-sm ${tab === "selected" ? "btn-primary" : ""}`} onClick={() => setTab("selected")}>
-                Selected ({wl.selected.length})
-              </button>
-              <button type="button" className={`btn btn-sm ${tab === "waitlist" ? "btn-primary" : ""}`} onClick={() => setTab("waitlist")}>
-                Waitlist ({wl.waitlist.length})
-              </button>
+
+          {tab !== "registry" && (
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+              {wl && (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => downloadBlob(`/api/v1/exports/${wl.worklist_id}/csv`, `${wl.worklist_id}.csv`)}
+                  >
+                    <FileDown size={14} /> Export CSV
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => downloadBlob(`/api/v1/exports/${wl.worklist_id}/pdf`, `${wl.worklist_id}.pdf`)}
+                  >
+                    <FileDown size={14} /> 1-Page Call List PDF
+                  </button>
+                </>
+              )}
+
+              {wl && wl.status !== "approved" && hasPermission("worklist:approve") && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={approveMut.isPending}
+                  onClick={() => approveMut.mutate(wl.worklist_id)}
+                >
+                  <CheckCircle2 size={14} /> Approve Weekly List
+                </button>
+              )}
+
+              {hasPermission("worklist:write") && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={genMut.isPending}
+                  onClick={() => genMut.mutate()}
+                >
+                  <RefreshCw size={14} /> {wl ? "Refresh Draft" : "Build Weekly List"}
+                </button>
+              )}
             </div>
           )}
         </div>
-      )}
 
-      {!wl && !listQ.isLoading && (
-        <div className="panel" style={{ textAlign: "center", padding: 28 }}>
-          <p style={{ margin: "0 0 10px", color: "var(--text-secondary)" }}>
-            No persisted {mode} call list exists yet for week <strong className="mono">{selectedWeek}</strong>.
-          </p>
-          {hasPermission("worklist:write") && (
-            <button type="button" className="btn btn-primary" onClick={() => genMut.mutate()}>
-              Generate Monday Morning Call List ({capacity} patients)
-            </button>
-          )}
+        {tab !== "registry" && (
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", flex: "1 1 320px" }}>
+              <div style={{ position: "relative", flex: "1 1 230px", maxWidth: 320 }}>
+                <Search size={14} style={{ position: "absolute", left: 11, top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
+                <input
+                  className="input"
+                  style={{ width: "100%", paddingLeft: 32 }}
+                  placeholder="Search patient, stay, action..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  aria-label="Filter priority patients"
+                />
+              </div>
+              {mode === "operational" && (
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  {[
+                    { id: "all", label: "All" },
+                    { id: "safety", label: "Safety Review" },
+                    { id: "nurse", label: "Nurses" },
+                    { id: "pharmacist", label: "Pharmacist" },
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      className={`btn btn-sm ${quickFilter === f.id ? "btn-primary" : ""}`}
+                      onClick={() => setQuickFilter(f.id as any)}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+              {wl && (
+                <span style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>
+                  Status: <strong style={{ color: wl.status === "approved" ? "var(--ok-700)" : "var(--teal-700)" }}>{wl.status === "approved" ? "Approved & Locked" : "Draft"}</strong>
+                  {mode === "operational" && wl.n_high_conf_duplicates_collapsed ? (
+                    <> · <strong>{wl.n_high_conf_duplicates_collapsed}</strong> duplicate stays grouped</>
+                  ) : null}
+                </span>
+              )}
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setShowAdvancedControls((s) => !s)}
+              >
+                {showAdvancedControls ? "Hide List Options" : "List Options"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {tab !== "registry" && showAdvancedControls && (
+          <div style={{ paddingTop: 10, borderTop: "1px solid var(--border)", display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+            <label style={{ fontSize: 12.5, fontWeight: 600 }}>
+              Ranking Mode:{" "}
+              <select className="select" value={mode} onChange={(e) => setMode(e.target.value as any)}>
+                <option value="operational">Unique Patients (Recommended for Outreach)</option>
+                <option value="official">All Encounters (Official Scoring View)</option>
+              </select>
+            </label>
+            <label style={{ fontSize: 12.5, fontWeight: 600 }}>
+              Weekly Capacity:{" "}
+              <input
+                type="number"
+                className="input mono"
+                style={{ width: 76 }}
+                min={1}
+                max={500}
+                value={capacity}
+                onChange={(e) => setCapacity(Number(e.target.value))}
+              />
+            </label>
+            <span style={{ fontSize: 12, color: "var(--text-muted)", display: "inline-flex", alignItems: "center", gap: 5 }}>
+              <Info size={13} /> Operational mode prevents calling the same patient twice when duplicate registrations exist.
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* Quiet Operational Summary Strip */}
+      {tab !== "registry" && wl && mode === "operational" && (
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: 12,
+            padding: "10px 16px",
+            borderRadius: "var(--radius)",
+            background: "var(--apple-surface-subtle)",
+            border: "1px solid var(--hairline)",
+            fontSize: 13,
+          }}
+        >
+          <div>
+            Showing <strong>{rows.length}</strong> prioritized patients for <strong>{selectedWeek}</strong> · Average 30-day risk{" "}
+            <strong className="mono">{(stats.avgRisk * 100).toFixed(1)}%</strong>
+          </div>
+          <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+            <span className="badge badge-danger">{stats.escalations} Safety Reviews</span>
+            <span style={{ fontSize: 12, color: "var(--ink-muted)" }}>Click any patient row to open their care story</span>
+          </div>
         </div>
       )}
 
-      {wl && (
+      {/* Content */}
+      {tab === "registry" ? (
+        <PatientsPage selectedWeek={selectedWeek} embedded />
+      ) : listQ.isLoading || detailQ.isLoading ? (
+        <div className="panel">Loading priority patients for {selectedWeek}...</div>
+      ) : !wl ? (
+        <div className="panel" style={{ textAlign: "center", padding: "36px 20px" }}>
+          <h3 style={{ margin: "0 0 6px" }}>No outreach list built for {selectedWeek} yet</h3>
+          <p style={{ margin: "0 0 14px", color: "var(--text-secondary)", fontSize: 13 }}>
+            Build this week’s 50-patient priority list to see who needs outreach first and why.
+          </p>
+          {hasPermission("worklist:write") && (
+            <button type="button" className="btn btn-primary" onClick={() => genMut.mutate()}>
+              Build Weekly List
+            </button>
+          )}
+        </div>
+      ) : mode === "official" ? (
         <div className="table-wrap">
           <table className="clinical">
             <thead>
               <tr>
-                <th>#</th>
-                <th>Encounter ID</th>
-                <th>Patient / Entity</th>
-                <th>Calibrated Risk</th>
-                {mode === "operational" && (
-                  <>
-                    <th>Safety / Dup</th>
-                    <th>Primary Intervention</th>
-                    <th>Assigned Staff</th>
-                    <th>Key Risk Contributors</th>
-                    <th>Status</th>
-                  </>
-                )}
+                <th>Rank</th>
+                <th>Encounter</th>
+                <th>30-Day Risk</th>
+                <th>Action</th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((r: any, idx: number) => {
-                const eid = mode === "operational" ? r.primary_encounter_id : r.encounter_id;
-                const risk = mode === "operational" ? r.calibrated_risk_score : r.risk_score;
-                return (
-                  <tr
-                    key={eid + idx}
-                    className={selectedEncounter === eid ? "selected-row" : ""}
-                    onClick={() => setSelectedEncounter(eid)}
-                    style={{ cursor: "pointer" }}
-                  >
-                    <td className="mono">{r.rank || idx + 1}</td>
-                    <td className="mono" style={{ fontWeight: 600, color: "var(--teal-700)" }}>{eid}</td>
-                    <td className="mono" style={{ fontSize: 11.5 }}>
-                      {mode === "operational" ? `${r.patient_ids?.[0] || ""} (${r.entity_patient_id})` : "Encounter mode"}
-                    </td>
-                    <td className="mono" style={{ fontWeight: 700 }}>{(Number(risk) * 100).toFixed(1)}%</td>
-                    {mode === "operational" && (
-                      <>
-                        <td>
-                          {r.requires_clinician_escalation && (
-                            <span className="badge badge-danger"><AlertTriangle size={11} /> Esc</span>
-                          )}{" "}
-                          {r.duplicate_confidence !== "NONE" && (
-                            <span className={`badge ${r.duplicate_confidence === "HIGH" ? "badge-teal" : "badge-warn"}`}>
-                              {r.duplicate_confidence} DUP
+              {rows.map((r: any) => (
+                <tr key={r.encounter_id} onClick={() => setSelectedEncounter(r.encounter_id)} style={{ cursor: "pointer" }}>
+                  <td className="mono">#{r.weekly_rank}</td>
+                  <td className="mono">{r.encounter_id}</td>
+                  <td className="mono"><strong>{(r.risk_score * 100).toFixed(1)}%</strong></td>
+                  <td>
+                    <button type="button" className="btn btn-sm" onClick={(e) => { e.stopPropagation(); setSelectedEncounter(r.encounter_id); }}>
+                      Inspect Patient
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="table-wrap">
+          <table className="clinical">
+            <thead>
+              <tr>
+                <th>Priority</th>
+                <th>Patient &amp; Stay</th>
+                <th>30-Day Risk</th>
+                <th>Why Prioritized</th>
+                <th>Recommended Action</th>
+                <th>Assigned To</th>
+                <th>Review &amp; Safety</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.length === 0 ? (
+                <tr>
+                  <td colSpan={7} style={{ textAlign: "center", padding: 24, color: "var(--text-muted)" }}>
+                    No patients match your search filter.
+                  </td>
+                </tr>
+              ) : (
+                rows.map((r: any) => {
+                  const rb = riskBadge(r.calibrated_risk_score);
+                  const deferred = String(r.assigned_staff_slot || "").includes("DEFERRED");
+                  return (
+                    <tr
+                      key={r.primary_encounter_id}
+                      onClick={() => setSelectedEncounter(r.primary_encounter_id)}
+                      className={selectedEncounter === r.primary_encounter_id ? "selected-row" : ""}
+                      style={{ cursor: "pointer" }}
+                    >
+                      <td className="mono" style={{ fontWeight: 700 }}>#{r.rank}</td>
+                      <td>
+                        <div className="mono" style={{ fontWeight: 600, color: "var(--teal-700)" }}>{r.primary_encounter_id}</div>
+                        <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
+                          Patient {r.entity_patient_id}
+                          {r.source_encounter_ids?.length > 1 && (
+                            <span className="badge badge-warn" style={{ marginLeft: 6 }}>
+                              {r.source_encounter_ids.length} stays grouped
                             </span>
                           )}
-                        </td>
-                        <td>{r.primary_intervention}</td>
-                        <td>
-                          <span className={`badge ${String(r.assigned_staff_slot).startsWith("DEFERRED") ? "badge-warn" : "badge-neutral"}`}>
-                            {r.assigned_staff_slot}
+                        </div>
+                      </td>
+                      <td>
+                        <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 105 }}>
+                          <span className={`badge ${rb.cls} mono`} style={{ alignSelf: "flex-start" }}>
+                            {(r.calibrated_risk_score * 100).toFixed(1)}% · {rb.label}
                           </span>
-                        </td>
-                        <td style={{ maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={r.concise_risk_factors}>
+                          <div style={{ height: 4, width: 96, borderRadius: 99, background: "rgba(0,0,0,0.06)", overflow: "hidden" }}>
+                            <div style={{ height: "100%", width: `${Math.min(100, r.calibrated_risk_score * 140)}%`, background: r.calibrated_risk_score >= 0.2 ? "var(--danger)" : r.calibrated_risk_score >= 0.1 ? "var(--warn)" : "var(--ok)", borderRadius: 99 }} />
+                          </div>
+                        </div>
+                      </td>
+                      <td style={{ maxWidth: 270, fontSize: 12.5, color: "var(--ink-secondary)" }}>
+                        <div style={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
                           {r.concise_risk_factors}
-                        </td>
-                        <td>{r.review_status}</td>
-                      </>
-                    )}
-                  </tr>
-                );
-              })}
+                        </div>
+                      </td>
+                      <td style={{ fontWeight: 600, fontSize: 12.5 }}>
+                        {r.primary_intervention}
+                      </td>
+                      <td>
+                        <span className={`badge ${deferred ? "badge-warn" : "badge-neutral"}`}>
+                          {deferred ? "Deferred (No Pharmacist)" : r.assigned_staff_slot}
+                        </span>
+                      </td>
+                      <td>
+                        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                          {r.requires_clinician_escalation && (
+                            <span className="badge badge-danger" title="Requires clinician safety review">
+                              <AlertTriangle size={11} /> Safety Review
+                            </span>
+                          )}
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, color: "var(--ink-secondary)" }}>
+                            <span style={{ width: 7, height: 7, borderRadius: 99, background: r.review_status.toLowerCase().includes("approved") ? "var(--ok)" : "var(--warn)" }} />
+                            {r.review_status}
+                          </span>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>

@@ -6,7 +6,7 @@ import type { PatientListItem } from "../api/types";
 import { useToast } from "../context/ToastContext";
 import { PatientIntelligenceDrawer } from "../components/PatientIntelligenceDrawer";
 
-export const PatientsPage: React.FC<{ selectedWeek: string }> = ({ selectedWeek }) => {
+export const PatientsPage: React.FC<{ selectedWeek: string; embedded?: boolean }> = ({ selectedWeek, embedded = false }) => {
   const { pushToast } = useToast();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
