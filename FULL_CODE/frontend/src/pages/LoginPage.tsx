@@ -32,72 +32,81 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "var(--navy-950)", padding: 20 }}>
+    <div
+      style={{
+        minHeight: "100vh",
+        display: "grid",
+        placeItems: "center",
+        padding: 24,
+        background:
+          "radial-gradient(circle at 20% 20%, rgba(10, 126, 140, 0.08), transparent 45%), radial-gradient(circle at 80% 80%, rgba(10, 126, 140, 0.06), transparent 50%), #f5f5f7",
+      }}
+    >
       <BlurReveal>
         <SpotlightCard
           className="panel"
           style={{
-            width: "min(460px, 100%)",
-            padding: "28px 30px",
-            borderTop: "4px solid var(--teal-600)",
+            width: "min(450px, 100%)",
+            padding: "34px 34px",
+            borderRadius: 20,
           }}
         >
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
-          <div style={{ width: 34, height: 34, borderRadius: 8, background: "var(--teal-50)", color: "var(--teal-700)", display: "grid", placeItems: "center" }}>
-            <HeartPulse size={18} />
-          </div>
-          <div>
-            <div style={{ fontSize: 11, fontWeight: 700, color: "var(--teal-700)", letterSpacing: "0.05em" }}>
-              CHANDRAPURI DISTRICT HOSPITAL · HC-03
+          <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>
+            <div style={{ width: 42, height: 42, borderRadius: 12, background: "var(--accent-soft)", color: "var(--accent)", display: "grid", placeItems: "center" }}>
+              <HeartPulse size={22} />
             </div>
-            <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>Care Coordination Sign In</h1>
-          </div>
-        </div>
-
-        <p style={{ margin: "6px 0 16px", fontSize: 13, color: "var(--text-secondary)" }}>
-          Help our two nurses and one pharmacist prioritize up to 50 discharged patients each week for timely follow-up.
-        </p>
-
-        <div className="banner banner-info" style={{ fontSize: 12 }}>
-          <ShieldAlert size={16} style={{ flexShrink: 0, marginTop: 1 }} />
-          <div>
-            <strong>Offline Prototype Notice:</strong> Operates exclusively on official synthetic hospital records. Select a team role below to enter the workbench.
-          </div>
-        </div>
-
-        {error && (
-          <div className="banner banner-danger" role="alert">
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          <div>
-            <label htmlFor="login-user" style={{ display: "block", fontSize: 12.5, fontWeight: 600, marginBottom: 5 }}>
-              Team Role
-            </label>
-            <select
-              id="login-user"
-              className="select"
-              style={{ width: "100%" }}
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-            >
-              {DEMO_ROLES.map((r) => (
-                <option key={r.username} value={r.username}>
-                  {r.label}
-                </option>
-              ))}
-            </select>
-            <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 4 }}>
-              {DEMO_ROLES.find((r) => r.username === username)?.desc}
+            <div>
+              <div style={{ fontSize: 11.5, fontWeight: 600, color: "var(--accent)", letterSpacing: "0.03em" }}>
+                CHANDRAPURI DISTRICT HOSPITAL · HC-03
+              </div>
+              <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Care Coordination</h1>
             </div>
           </div>
 
-          <button type="submit" className="btn btn-primary" disabled={loading} style={{ justifyContent: "center", padding: "10px 14px" }}>
-            {loading ? "Opening..." : "Open Care Workbench"}
-          </button>
-        </form>
+          <p style={{ margin: "0 0 18px", fontSize: 13.5, color: "var(--ink-secondary)" }}>
+            Prioritize up to 50 discharged patients each week for timely nurse and pharmacist follow-up.
+          </p>
+
+          <div className="banner banner-info" style={{ fontSize: 12.5 }}>
+            <ShieldAlert size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+            <div>
+              <strong>Offline Prototype:</strong> Uses official synthetic hospital records only. Choose a team role below to continue.
+            </div>
+          </div>
+
+          {error && (
+            <div className="banner banner-danger" role="alert">
+              {error}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+            <div>
+              <label htmlFor="login-user" style={{ display: "block", fontSize: 12.5, fontWeight: 600, marginBottom: 6 }}>
+                Team Role
+              </label>
+              <select
+                id="login-user"
+                className="select"
+                style={{ width: "100%" }}
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+              >
+                {DEMO_ROLES.map((r) => (
+                  <option key={r.username} value={r.username}>
+                    {r.label}
+                  </option>
+                ))}
+              </select>
+              <div style={{ fontSize: 12, color: "var(--ink-muted)", marginTop: 5 }}>
+                {DEMO_ROLES.find((r) => r.username === username)?.desc}
+              </div>
+            </div>
+
+            <button type="submit" className="btn btn-primary" disabled={loading} style={{ justifyContent: "center", padding: "11px 16px", fontSize: 14 }}>
+              {loading ? "Opening..." : "Open Care Workbench"}
+            </button>
+          </form>
         </SpotlightCard>
       </BlurReveal>
     </div>

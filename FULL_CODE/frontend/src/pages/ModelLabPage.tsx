@@ -57,7 +57,9 @@ export const ModelLabPage: React.FC = () => {
   const d = verQ.data;
   const m = d.manifest || {};
   const hold = d.locked_holdout_evaluation || {};
-  const bench: any[] = d.phase1_benchmark_leaderboard || [];
+  const cal = hold.frozen_cb_d4_l2_10_cal || {};
+  const base = hold.baseline_logreg || {};
+  const bench: any[] = d.phase1_leaderboard || d.phase1_benchmark_leaderboard || [];
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -70,7 +72,7 @@ export const ModelLabPage: React.FC = () => {
             </div>
             <h2 style={{ margin: "3px 0 4px", fontSize: 18 }}>How the Offline Readmission Engine Works</h2>
             <p style={{ margin: 0, fontSize: 13, color: "var(--text-secondary)" }}>
-              Every prediction runs locally on the frozen <strong>{m.algorithm}</strong> model (<span className="mono">{m.model_version}</span>) trained on {m.training_rows?.toLocaleString?.() || m.training_rows} synthetic hospital stays with {m.n_features} discharge-time features.
+              Every prediction runs locally on the frozen <strong>{m.algorithm || "CatBoostClassifier"}</strong> model (<span className="mono">{m.version || m.model_version || "h3_prod_v1.0.0"}</span>) trained on {(m.training_rows || 20044).toLocaleString()} synthetic hospital stays with {m.n_features || 95} discharge-time features.
             </p>
           </div>
           <span className="badge badge-ok">
@@ -97,18 +99,18 @@ export const ModelLabPage: React.FC = () => {
       <div className="grid-kpi">
         <SpotlightCard className="kpi-card">
           <div className="kpi-label">Locked Holdout Primary</div>
-          <div className="kpi-value"><CountUp to={hold.primary_score || 0} decimals={4} /></div>
-          <div className="kpi-sub">vs {hold.official_baseline_primary?.toFixed(4)} official baseline</div>
+          <div className="kpi-value"><CountUp to={cal.primary_score || 0} decimals={4} /></div>
+          <div className="kpi-sub">vs {base.primary_score?.toFixed(4)} official baseline</div>
         </SpotlightCard>
         <SpotlightCard className="kpi-card">
           <div className="kpi-label">Weekly Recall@50</div>
-          <div className="kpi-value"><CountUp to={(hold.recall_at_50 || 0) * 100} decimals={1} suffix="%" /></div>
+          <div className="kpi-value"><CountUp to={(cal.recall_at_50 || 0) * 100} decimals={1} suffix="%" /></div>
           <div className="kpi-sub">Share of readmissions caught in top 50/wk</div>
         </SpotlightCard>
         <SpotlightCard className="kpi-card">
           <div className="kpi-label">Calibration Error (ECE)</div>
-          <div className="kpi-value"><CountUp to={hold.ece || 0} decimals={4} /></div>
-          <div className="kpi-sub">ROC-AUC: {hold.auc_roc?.toFixed(4)} · AUC-PR: {hold.auc_pr?.toFixed(4)}</div>
+          <div className="kpi-value"><CountUp to={cal.ece || 0} decimals={4} /></div>
+          <div className="kpi-sub">ROC-AUC: {cal.roc_auc?.toFixed(4)} · AUC-PR: {cal.auc_pr?.toFixed(4)}</div>
         </SpotlightCard>
         <SpotlightCard className="kpi-card">
           <div className="kpi-label">Model Artifact</div>
@@ -164,7 +166,7 @@ export const ModelLabPage: React.FC = () => {
               <div className="panel-sub">Evaluated on strict patient-separated temporal development cohort</div>
             </div>
           </div>
-          <div className="table-wrap">
+          <div className="table-wrap" tabIndex={0} aria-label="Seven-model benchmark table">
             <table className="clinical">
               <thead>
                 <tr>
@@ -177,12 +179,12 @@ export const ModelLabPage: React.FC = () => {
               </thead>
               <tbody>
                 {bench.map((b) => (
-                  <tr key={b.model} className={b.model === "catboost" ? "selected-row" : ""}>
-                    <td className="mono" style={{ fontWeight: b.model === "catboost" ? 700 : 500 }}>{b.model}</td>
-                    <td className="mono">{b.primary_score?.toFixed(4)}</td>
-                    <td className="mono">{b.auc_pr?.toFixed(4)}</td>
-                    <td className="mono">{((b.recall_at_50 || 0) * 100).toFixed(1)}%</td>
-                    <td className="mono">{b.ece?.toFixed(4)}</td>
+                  <tr key={b.model_name} className={b.model_name === "catboost" ? "selected-row" : ""}>
+                    <td className="mono" style={{ fontWeight: b.model_name === "catboost" ? 700 : 500 }}>{b.model_name}</td>
+                    <td className="mono">{b.strict_dev_primary?.toFixed(4)}</td>
+                    <td className="mono">{b.strict_dev_auc_pr?.toFixed(4)}</td>
+                    <td className="mono">{((b.strict_dev_recall50 || 0) * 100).toFixed(1)}%</td>
+                    <td className="mono">{b.strict_dev_ece?.toFixed(4)}</td>
                   </tr>
                 ))}
               </tbody>

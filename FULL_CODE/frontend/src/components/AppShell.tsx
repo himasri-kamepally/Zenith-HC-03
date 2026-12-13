@@ -108,7 +108,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         </nav>
         <div className="sidebar-footer">
           <div>Offline Synthetic Prototype</div>
-          <div className="mono" style={{ marginTop: 2, opacity: 0.85 }}>
+          <div className="mono" style={{ marginTop: 2 }}>
             {healthQ.data?.model_version || "loading..."}
           </div>
         </div>

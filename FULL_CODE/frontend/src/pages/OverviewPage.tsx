@@ -28,8 +28,7 @@ export const OverviewPage: React.FC<{ selectedWeek: string }> = ({ selectedWeek 
         <SpotlightCard
           className="panel"
           style={{
-            padding: "22px 24px",
-            borderLeft: "4px solid var(--teal-600)",
+            padding: "26px 28px",
           }}
         >
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 20, flexWrap: "wrap" }}>

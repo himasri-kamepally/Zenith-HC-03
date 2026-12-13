@@ -12,7 +12,7 @@ describe("HC-03 Frontend Unit Tests", () => {
 
   it("renders synthetic-data login screen when unauthenticated", () => {
     render(<App />);
-    expect(screen.getByText(/Care Coordination Sign In/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Care Coordination/i })).toBeInTheDocument();
     expect(screen.getByText(/official synthetic hospital records/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Open Care Workbench/i })).toBeInTheDocument();
   });
