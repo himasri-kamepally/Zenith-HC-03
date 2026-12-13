@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import socket
 import sys
 import threading
 import time
@@ -34,7 +35,17 @@ def main() -> None:
         sys.exit(1)
 
     host = os.environ.get("H3_HOST", "127.0.0.1")
-    port = int(os.environ.get("H3_PORT", "8000"))
+    if "H3_PORT" in os.environ:
+        port = int(os.environ["H3_PORT"])
+    else:
+        port = 8000
+        for candidate in [8000, 8010, 8011, 8012, 8020]:
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+                if sock.connect_ex((host, candidate)) != 0:
+                    port = candidate
+                    break
+        if port != 8000:
+            print(f"INFO: Port 8000 is occupied; using available local port {port}.")
     url = f"http://{host}:{port}"
 
     def _open_when_ready() -> None:

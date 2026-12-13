@@ -1,0 +1,18 @@
+{
+  "baseUrl": "http://127.0.0.1:8012",
+  "externalRequestsBlocked": [],
+  "externalRequestsAttempted": 0,
+  "workflows": {
+    "login": true,
+    "modelLabPrediction": true,
+    "patientExplanation": true,
+    "impactSimulator": true
+  },
+  "mobile390x844": {
+    "scrollWidth": 390,
+    "innerWidth": 390,
+    "hasOverflow": false
+  },
+  "consoleErrors": [],
+  "pageErrors": []
+}
