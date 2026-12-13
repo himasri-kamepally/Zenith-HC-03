@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { ShieldAlert, HeartPulse } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { ApiError } from "../api/client";
+import { SpotlightCard, BlurReveal } from "../components/reactbits/MotionPrimitives";
 
 const DEMO_ROLES = [
   { username: "coordinator", label: "Maya — Care Coordinator", desc: "Builds weekly outreach lists, assigns staff, and plans capacity" },
@@ -32,14 +33,15 @@ export const LoginPage: React.FC = () => {
 
   return (
     <div style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "var(--navy-950)", padding: 20 }}>
-      <div
-        className="panel"
-        style={{
-          width: "min(460px, 100%)",
-          padding: "28px 30px",
-          borderTop: "4px solid var(--teal-600)",
-        }}
-      >
+      <BlurReveal>
+        <SpotlightCard
+          className="panel"
+          style={{
+            width: "min(460px, 100%)",
+            padding: "28px 30px",
+            borderTop: "4px solid var(--teal-600)",
+          }}
+        >
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
           <div style={{ width: 34, height: 34, borderRadius: 8, background: "var(--teal-50)", color: "var(--teal-700)", display: "grid", placeItems: "center" }}>
             <HeartPulse size={18} />
@@ -96,7 +98,8 @@ export const LoginPage: React.FC = () => {
             {loading ? "Opening..." : "Open Care Workbench"}
           </button>
         </form>
-      </div>
+        </SpotlightCard>
+      </BlurReveal>
     </div>
   );
 };

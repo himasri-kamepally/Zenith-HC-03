@@ -2,6 +2,7 @@ import React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ShieldCheck, AlertTriangle, Users, ClipboardCheck } from "lucide-react";
 import { apiRequest } from "../api/client";
+import { SpotlightCard } from "../components/reactbits/MotionPrimitives";
 
 export const StaffPage: React.FC<{ selectedWeek: string }> = ({ selectedWeek }) => {
   const staffQ = useQuery({
@@ -30,7 +31,7 @@ export const StaffPage: React.FC<{ selectedWeek: string }> = ({ selectedWeek }) 
 
       {/* Team Capacity Overview */}
       <div className="grid-3">
-        <div className="panel">
+        <SpotlightCard className="panel">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <strong style={{ fontSize: 15 }}>Ward Nurses</strong>
             <span className={`badge ${nurseCfg.available ? "badge-ok" : "badge-warn"}`}>
@@ -40,9 +41,9 @@ export const StaffPage: React.FC<{ selectedWeek: string }> = ({ selectedWeek }) 
           <p style={{ margin: "6px 0 0", fontSize: 13, color: "var(--text-secondary)" }}>
             Responsible for discharge phone outreach, follow-up appointment coordination, and escalation checks.
           </p>
-        </div>
+        </SpotlightCard>
 
-        <div className="panel">
+        <SpotlightCard className="panel">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <strong style={{ fontSize: 15 }}>Hospital Pharmacist</strong>
             <span className={`badge ${pharmCfg.available ? "badge-ok" : "badge-warn"}`}>
@@ -52,9 +53,9 @@ export const StaffPage: React.FC<{ selectedWeek: string }> = ({ selectedWeek }) 
           <p style={{ margin: "6px 0 0", fontSize: 13, color: "var(--text-secondary)" }}>
             Responsible for medication reconciliation and polypharmacy safety reviews.
           </p>
-        </div>
+        </SpotlightCard>
 
-        <div className="panel">
+        <SpotlightCard className="panel">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <strong style={{ fontSize: 15 }}>Deferred Tasks ({selectedWeek})</strong>
             <span className={`badge ${d.deferred_interventions_count > 0 ? "badge-warn" : "badge-ok"}`}>
@@ -64,7 +65,7 @@ export const StaffPage: React.FC<{ selectedWeek: string }> = ({ selectedWeek }) 
           <p style={{ margin: "6px 0 0", fontSize: 13, color: "var(--text-secondary)" }}>
             Medication tasks held safely for pharmacist review when the pharmacist is unavailable.
           </p>
-        </div>
+        </SpotlightCard>
       </div>
 
       {/* Individual Staff Cards / Table */}

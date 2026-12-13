@@ -16,6 +16,7 @@ import {
 import { apiRequest } from "../api/client";
 import type { HealthResponse, WeekSummary } from "../api/types";
 import { useAuth } from "../context/AuthContext";
+import { BlurReveal } from "./reactbits/MotionPrimitives";
 
 interface AppShellProps {
   title: string;
@@ -158,10 +159,10 @@ export const AppShell: React.FC<AppShellProps> = ({
         </header>
 
         <div className="page-header">
-          <div>
+          <BlurReveal key={title}>
             <h1 className="page-title">{title}</h1>
             <p className="page-desc">{description}</p>
-          </div>
+          </BlurReveal>
           {actions && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{actions}</div>}
         </div>
 

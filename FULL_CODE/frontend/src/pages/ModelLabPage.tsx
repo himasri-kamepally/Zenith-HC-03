@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Cpu, ShieldCheck, ChevronDown } from "lucide-react";
 import { apiRequest, ApiError } from "../api/client";
 import { useToast } from "../context/ToastContext";
+import { SpotlightCard, CountUp } from "../components/reactbits/MotionPrimitives";
 
 export const ModelLabPage: React.FC = () => {
   const { pushToast } = useToast();
@@ -94,26 +95,26 @@ export const ModelLabPage: React.FC = () => {
 
       {/* Key Metrics */}
       <div className="grid-kpi">
-        <div className="kpi-card">
+        <SpotlightCard className="kpi-card">
           <div className="kpi-label">Locked Holdout Primary</div>
-          <div className="kpi-value">{hold.primary_score?.toFixed(4)}</div>
+          <div className="kpi-value"><CountUp to={hold.primary_score || 0} decimals={4} /></div>
           <div className="kpi-sub">vs {hold.official_baseline_primary?.toFixed(4)} official baseline</div>
-        </div>
-        <div className="kpi-card">
+        </SpotlightCard>
+        <SpotlightCard className="kpi-card">
           <div className="kpi-label">Weekly Recall@50</div>
-          <div className="kpi-value">{((hold.recall_at_50 || 0) * 100).toFixed(1)}%</div>
+          <div className="kpi-value"><CountUp to={(hold.recall_at_50 || 0) * 100} decimals={1} suffix="%" /></div>
           <div className="kpi-sub">Share of readmissions caught in top 50/wk</div>
-        </div>
-        <div className="kpi-card">
+        </SpotlightCard>
+        <SpotlightCard className="kpi-card">
           <div className="kpi-label">Calibration Error (ECE)</div>
-          <div className="kpi-value">{hold.ece?.toFixed(4)}</div>
+          <div className="kpi-value"><CountUp to={hold.ece || 0} decimals={4} /></div>
           <div className="kpi-sub">ROC-AUC: {hold.auc_roc?.toFixed(4)} · AUC-PR: {hold.auc_pr?.toFixed(4)}</div>
-        </div>
-        <div className="kpi-card">
+        </SpotlightCard>
+        <SpotlightCard className="kpi-card">
           <div className="kpi-label">Model Artifact</div>
           <div className="kpi-value mono" style={{ fontSize: 14, marginTop: 8 }}>{String(m.artifact_sha256 || "").slice(0, 14)}...</div>
           <div className="kpi-sub">Size: {Math.round((m.artifact_size_bytes || 0) / 1024)} KB · Offline</div>
-        </div>
+        </SpotlightCard>
       </div>
 
       <div className="grid-2">
