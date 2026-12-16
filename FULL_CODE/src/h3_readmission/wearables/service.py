@@ -533,7 +533,14 @@ class WearableCareService:
             conn.commit()
 
         agent_result = None
-        if trigger_agent and inserted > 0:
+        diagnostic_note = None
+        if provenance == "hardware_test":
+            # Hard boundary (Section 15): personal hardware-test telemetry must never feed clinical agent workflows
+            diagnostic_note = (
+                "hardware_test batch isolated in diagnostic telemetry store; "
+                "excluded from clinical agent orchestration and synthetic patient prioritization."
+            )
+        elif trigger_agent and inserted > 0:
             agent_result = self.orchestrator.run_for_event(
                 enrollment_id=enrollment_id,
                 trigger_event_id=evt_id,
@@ -551,6 +558,7 @@ class WearableCareService:
             "records_deduplicated": deduplicated,
             "records_skipped_by_sharing": skipped_by_sharing,
             "synced_at": now,
+            "diagnostic_isolation": diagnostic_note,
             "agent_result": agent_result,
         }
 
@@ -926,6 +934,89 @@ class WearableCareService:
 
             now = self._now()
             eff_staff = assigned_staff or prop.get("assigned_staff")
+            applied_worklist_id: str | None = None
+            enr_lookup = conn.execute(
+                "SELECT encounter_id FROM monitoring_enrollments WHERE enrollment_id = ?",
+                (prop["enrollment_id"],),
+            ).fetchone()
+            encounter_id = str(enr_lookup["encounter_id"]) if enr_lookup else prop["entity_patient_id"]
+            if decision == "approved" and apply_to_worklist and prop["recommended_role"] != "pharmacist_deferred":
+                wl_row = conn.execute(
+                    """
+                    SELECT * FROM worklists
+                    WHERE discharge_week_start = ? AND mode = 'operational'
+                    ORDER BY created_at DESC LIMIT 1
+                    """,
+                    (prop["discharge_week_start"],),
+                ).fetchone()
+                if wl_row:
+                    wl_payload = json.loads(wl_row["payload_json"])
+                    selected = list(wl_payload.get("selected", []))
+                    waitlist = list(wl_payload.get("waitlist", []))
+                    ent_id = prop["entity_patient_id"]
+                    existing_item = next((s for s in selected if s.get("entity_patient_id") == ent_id), None)
+                    if existing_item is not None:
+                        existing_item["wearable_escalation_status"] = "approved"
+                        existing_item["wearable_proposal_id"] = proposal_id
+                        existing_item["wearable_priority_indicator"] = prop["priority_indicator"]
+                        applied_worklist_id = str(wl_row["worklist_id"])
+                    elif len(selected) < int(wl_row["capacity"]):
+                        ctx = self.app.get_patient_detail(encounter_id)
+                        selected.append(
+                            {
+                                "entity_patient_id": ent_id,
+                                "encounter_id": encounter_id,
+                                "calibrated_risk_score": ctx["model_predictions"]["calibrated_risk_score"],
+                                "primary_intervention": prop["recommended_action"],
+                                "assigned_role": prop["recommended_role"],
+                                "wearable_escalation_status": "approved",
+                                "wearable_proposal_id": proposal_id,
+                                "wearable_priority_indicator": prop["priority_indicator"],
+                                "added_via_wearable_proposal": True,
+                            }
+                        )
+                        waitlist = [w for w in waitlist if w.get("entity_patient_id") != ent_id]
+                        wl_payload["selected"] = selected
+                        wl_payload["waitlist"] = waitlist
+                        wl_payload["n_selected"] = len(selected)
+                        applied_worklist_id = str(wl_row["worklist_id"])
+                    if applied_worklist_id:
+                        wl_payload["selected"] = selected
+                        conn.execute(
+                            "UPDATE worklists SET payload_json = ? WHERE worklist_id = ?",
+                            (json.dumps(wl_payload), applied_worklist_id),
+                        )
+
+                # Upsert secondary operational intervention row (is_primary=0 avoids double-counting unique contacts)
+                rec_id = f"{encounter_id}:RULE-WRB-{proposal_id[-6:]}"
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO interventions(
+                        recommendation_id, encounter_id, entity_patient_id, discharge_week_start,
+                        rule_id, rule_version, category, is_primary, responsible_role, assigned_staff,
+                        status, reason, triggering_facts_json, missing_info_json, evidence_source,
+                        limitations, deferred_reason, notes, version, is_simulated, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 'approved', ?, ?, ?, 'wearable_agent_proposal', ?, NULL, ?, 1, 1, ?)
+                    """,
+                    (
+                        rec_id,
+                        encounter_id,
+                        prop["entity_patient_id"],
+                        prop["discharge_week_start"],
+                        f"RULE-WRB-{prop['proposal_type']}",
+                        "1.0.0",
+                        f"Wearable recovery follow-up ({prop['proposal_type']})",
+                        prop["recommended_role"],
+                        eff_staff,
+                        prop["recommended_action"],
+                        json.dumps(prop["evidence"]),
+                        json.dumps(prop["missing_info"]),
+                        POLICY_DISCLAIMER,
+                        note or "Approved from recovery monitoring workspace",
+                        now,
+                    ),
+                )
+
             conn.execute(
                 """
                 UPDATE proposed_care_changes
@@ -961,7 +1052,9 @@ class WearableCareService:
             )
             conn.commit()
             updated = conn.execute("SELECT * FROM proposed_care_changes WHERE proposal_id = ?", (proposal_id,)).fetchone()
-        return self._decode_proposal(dict(updated))
+        out = self._decode_proposal(dict(updated))
+        out["applied_to_worklist_id"] = applied_worklist_id
+        return out
 
     def get_recovery_operational_queue(self, discharge_week_start: str) -> dict[str, Any]:
         """Separate recovery-aware operational review queue preserving official ranking & standard care."""
@@ -982,6 +1075,26 @@ class WearableCareService:
                 "SELECT * FROM monitoring_enrollments WHERE discharge_week_start = ?",
                 (discharge_week_start,),
             ).fetchall()
+            synth_enr_ids = {
+                str(r[0])
+                for r in conn.execute(
+                    """
+                    SELECT DISTINCT enrollment_id FROM telemetry_measurements WHERE provenance = 'synthetic'
+                    UNION
+                    SELECT DISTINCT enrollment_id FROM registered_devices WHERE provenance = 'synthetic'
+                    """
+                ).fetchall()
+            }
+            hw_isolated_ids = {
+                str(r[0])
+                for r in conn.execute(
+                    """
+                    SELECT DISTINCT enrollment_id FROM telemetry_measurements WHERE provenance = 'hardware_test'
+                    UNION
+                    SELECT DISTINCT enrollment_id FROM registered_devices WHERE provenance = 'hardware_test'
+                    """
+                ).fetchall()
+            } - synth_enr_ids
             props_raw = conn.execute(
                 "SELECT * FROM proposed_care_changes WHERE discharge_week_start = ? ORDER BY created_at DESC",
                 (discharge_week_start,),
@@ -1004,13 +1117,14 @@ class WearableCareService:
             ent = str(er["entity_patient_id"])
             frozen_risk = float(er["frozen_risk"])
             enr = enr_by_entity.get(ent)
-            has_wearable = bool(enr and enr["status"] == "active")
-            if has_wearable:
+            # Hardware-test enrollments stay isolated from clinical operational prioritization
+            is_synthetic_wearable = bool(enr and enr["status"] == "active" and enr["enrollment_id"] in synth_enr_ids)
+            if is_synthetic_wearable:
                 wearable_enrolled_total += 1
             else:
                 non_wearable_total += 1
 
-            prop = prop_by_entity.get(ent)
+            prop = prop_by_entity.get(ent) if is_synthetic_wearable else None
             indicator = float(prop["priority_indicator"]) if prop else round(frozen_risk * 100.0, 2)
             queue_items.append(
                 {
@@ -1018,8 +1132,9 @@ class WearableCareService:
                     "encounter_id": er["encounter_id"],
                     "frozen_discharge_risk": frozen_risk,
                     "official_rank_in_week": idx + 1,
-                    "wearable_enrolled": has_wearable,
-                    "enrollment_id": enr["enrollment_id"] if enr else None,
+                    "wearable_enrolled": is_synthetic_wearable,
+                    "hardware_test_isolated": bool(enr and enr["enrollment_id"] in hw_isolated_ids),
+                    "enrollment_id": enr["enrollment_id"] if is_synthetic_wearable else None,
                     "operational_priority_indicator": indicator,
                     "priority_label": PRIORITY_INDICATOR_LABEL,
                     "latest_proposal": prop,
@@ -1040,6 +1155,7 @@ class WearableCareService:
             "weekly_capacity": cap,
             "total_unique_entities": len(queue_items),
             "wearable_enrolled_total": wearable_enrolled_total,
+            "hardware_test_isolated_count": len(hw_isolated_ids),
             "non_wearable_total": non_wearable_total,
             "wearable_in_top_capacity": wearable_top50,
             "non_wearable_in_top_capacity": non_wearable_top50,
@@ -1055,6 +1171,28 @@ class WearableCareService:
             "fairness_allocation_audit": fairness_audit,
             "items": queue_items[: min(100, len(queue_items))],
         }
+
+    def purge_hardware_diagnostics(self, actor: str, actor_role: str) -> dict[str, Any]:
+        """Remove personal hardware_test devices, measurements, and sync logs before distributable exports."""
+        with self.app.db._connect() as conn:
+            del_meas = conn.execute("DELETE FROM telemetry_measurements WHERE provenance = 'hardware_test'").rowcount
+            del_sync = conn.execute("DELETE FROM sync_history WHERE provenance = 'hardware_test'").rowcount
+            del_devs = conn.execute("DELETE FROM registered_devices WHERE provenance = 'hardware_test'").rowcount
+            self.app.db.append_audit(
+                actor=actor,
+                actor_role=actor_role,
+                action="HARDWARE_DIAGNOSTICS_PURGED",
+                target_type="wearable_diagnostics",
+                target_id="hardware_test",
+                previous_state=None,
+                updated_state="purged",
+                reason=f"Purged {del_meas} measurements, {del_sync} sync logs, {del_devs} hardware_test devices",
+                config_version=str(self.app.cfg.get("version", "1.0.0")),
+                model_version=self.app.engine.version,
+                conn=conn,
+            )
+            conn.commit()
+        return {"purged_measurements": del_meas, "purged_sync_logs": del_sync, "purged_devices": del_devs}
 
 
 def HTTPException_forbidden() -> Exception:

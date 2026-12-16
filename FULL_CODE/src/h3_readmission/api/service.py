@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import time
 import uuid
 from datetime import datetime, timezone
@@ -821,5 +822,5 @@ class H3ApplicationService:
                     actor_role=actor_role,
                 )
             except Exception as exc:  # Preserve core config flow if agent subsystem is unavailable
-                logger.warning("Agent replanning skipped during config update: %s", exc)
+                logging.getLogger(__name__).warning("Agent replanning skipped during config update: %s", exc)
         return {"preview_only": False, "config": self.cfg, "agent_replanned": replanned}

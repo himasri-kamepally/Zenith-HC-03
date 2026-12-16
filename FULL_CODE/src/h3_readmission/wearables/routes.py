@@ -231,4 +231,11 @@ def build_wearable_router(get_svc) -> APIRouter:
             actor_role=user["role"],
         )
 
+    @router.post("/api/v1/wearables/diagnostics/purge", tags=["Wearables & Recovery"])
+    def hospital_purge_hardware_diagnostics(
+        user: dict = Depends(require_permission("config:write")),
+        ws: WearableCareService = Depends(get_ws),
+    ) -> dict[str, Any]:
+        return ws.purge_hardware_diagnostics(actor=user["sub"], actor_role=user["role"])
+
     return router

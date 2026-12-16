@@ -24,8 +24,10 @@
    - **Patient Explanations:** Raw log-odds TreeSHAP contributions paired with observed clinical facts and missing-information warnings (never causal claims).
    - **Clinician-Reviewed Interventions & Safety:** Literature-informed rules; pharmacist unavailability safely defers medication reconciliation (`DEFERRED-PHARMACIST`) rather than reassigning to nurses.
    - **Fairness & Scenario Impact:** Subgroup calibration/recall audited across age bands, sex, and payer; transparent scenario-based averted readmissions (`sum(risk) × P(contact) × assumed_RRR`).
-4. **Local Application (`api/` & `frontend/`):**
-   - FastAPI backend + SQLite persistence (`CareAppDB`) with SHA-256 hash-chained audit logs + React/TypeScript/Vite workbench (12 screens, 1-page PDF & CSV call-list exports).
+4. **Local Application (`api/` & `frontend/`) & Wearable Ecosystem (`wearables/`, `patient_app/`):**
+   - FastAPI backend + SQLite persistence (`CareAppDB`) with SHA-256 hash-chained audit logs + React/TypeScript/Vite hospital workbench (Monday morning 1-page PDF/CSV exports, interactive Model Laboratory, Recovery Monitoring, Agent Activity).
+   - **Wearable & Agentic Extension (Modular & Toggleable):** Native Kotlin Android patient app (`FULL_CODE/patient_app/`, verified with Fire-Boltt `FB BSW052` BLE + Health Connect permissions), longitudinal recovery analytics (`Policy v1.0.0`), and offline deterministic 13-tool orchestrator supporting staff-aware replanning (`DEFERRED-PHARMACIST`) and capacity-checked worklist approval (`<= 50/week`).
+   - **Core Resilience Flag:** Set `$env:H3_ENABLE_WEARABLES="0"` to run the core HC-03 platform independently without wearable routes.
    - **100% Offline Operation:** Zero external AI APIs or internet calls required after installation.
 
 ---
@@ -70,14 +72,20 @@ $env:PYTHONPATH = "FULL_CODE\src"
 
 ---
 
-## 3. Automated Testing & Submission Preflight
+## 3. Automated Testing, Deterministic Smoke Test & Submission Preflight
 
 ```powershell
-# Backend & ML suite (35 tests)
+# Backend & ML regression suite (40 tests: 35 core HC-03 + 5 wearable/agent/scope tests)
 .\.venv\Scripts\python.exe -m pytest FULL_CODE\tests -v
 
-# Frontend unit tests (3 tests)
-cd FULL_CODE\frontend ; npm run test ; cd ..\..
+# Fast core + wearable deterministic smoke test (~35s)
+.\.venv\Scripts\python.exe -m pytest FULL_CODE\tests\test_wearables_and_agent.py -v
+
+# Frontend unit tests (4 tests) & production bundle build
+cd FULL_CODE\frontend ; npm run test ; npm run build ; cd ..\..
+
+# Android unit tests (4 tests) & debug APK assembly
+cd FULL_CODE\patient_app ; .\gradlew.bat testDebugUnitTest assembleDebug ; cd ..\..
 
 # Submission preflight & clean-room check
 $env:PYTHONPATH = "FULL_CODE\src"
@@ -86,11 +94,11 @@ $env:PYTHONPATH = "FULL_CODE\src"
 
 ---
 
-## 4. Repository & Submission Structure
+## 4. Repository, Docs & Submission Structure
 - `README.md` — Project overview and reproducible instructions
-- `.gitignore` — Excludes `H3_30Day_Readmission_Risk/`, `data/`, `models/`, `.env`, `.venv/`, `node_modules/`, `FULL_CODE/frontend/dist/`, `*.db`, and temp artifacts while preserving `submission/H3_predictions.csv`
+- `.gitignore` — Excludes `H3_30Day_Readmission_Risk/`, `data/`, `models/`, `.env`, `.venv/`, `node_modules/`, `FULL_CODE/frontend/dist/`, `.gradle/`, `.kotlin/`, `*.db`, and temp artifacts while preserving `submission/H3_predictions.csv`
 - `submission/H3_predictions.csv` — Final `5,486`-row test predictions (`encounter_id`, `risk_score`)
-- `FULL_CODE/` — Source code (`src/h3_readmission/`), configs, frontend (`frontend/`), scripts, tests, and documentation (`docs/`)
+- `FULL_CODE/` — Source code (`src/h3_readmission/`, `src/h3_readmission/wearables/`), configs, frontend (`frontend/`), Android app (`patient_app/`), scripts, tests, and documentation (`docs/`, `docs/competition_pack/`)
 
 ---
 

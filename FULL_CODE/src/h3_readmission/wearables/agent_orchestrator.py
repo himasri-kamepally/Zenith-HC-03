@@ -312,10 +312,10 @@ class AgentOrchestrator:
         med_count = int(ctx.get("n_discharge_medications") or 0)
         has_med_rec = any(iv.get("category") == "Pharmacist medication reconciliation" for iv in interventions)
 
-        # Operational ranking indicator (explicitly NOT a probability!)
+        # Non-saturating operational priority indicator points (explicitly NOT a clinical probability!)
         base_ind = round(float(pred["calibrated_risk_score"]) * 100.0, 2)
-        signal_boost = len(high_signals) * 25.0 + len(mod_signals) * 10.0 + (15.0 if analytics.get("callback_requested") else 0.0)
-        priority_indicator = round(min(100.0, base_ind + signal_boost), 2)
+        signal_boost = len(high_signals) * 15.0 + len(mod_signals) * 7.0 + (10.0 if analytics.get("callback_requested") else 0.0)
+        priority_indicator = round(base_ind + signal_boost, 2)
 
         evidence = [
             f"Frozen discharge CatBoost risk: {pred['calibrated_risk_score']:.4f} ({pred['model_version']})",

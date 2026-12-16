@@ -13,14 +13,12 @@
 ## 2. Live Verification Evidence (Observed & Captured)
 
 ### 2.1 Physical Hardware & Android App Verification (`SM_S721B` Android 16 + Fire-Boltt `FB BSW052`)
-- **Phone & Tunnel:** Samsung Galaxy S24 FE (`RZCY329AH3J`, `SM_S721B`, Android 16) via `adb reverse tcp:8011 tcp:8011`.
-- **Enrollment & Auth:** Redeemed time-limited enrollment code `HC3-DMB4-Q9MS` for synthetic encounter `IPD-4PGAMFOI` (`POST /api/v1/patient/enroll`) with patient-scoped token & explicit sharing consent.
-- **Live BLE Connection & Sync:** `MoyoungBleAdapter` discovered `FB BSW052` (`D8:4C:CA:BF:77:7C`), connected via `TRANSPORT_LE`, read GATT firmware `MOY-OYX3-2.0.4`, battery **47%**, verified capabilities `["battery", "live_steps", "step_history", "hr_history_5min", "hr_spot_history", "spo2_history"]`, synced **32 valid `hardware_test` records** (steps avg `9`, SpO2 `98.0%`, mixed ambulatory HR `94.0 bpm`, deduplicated incremental follow-up `2 new, 0 already recorded`), and disconnected cleanly.
-- **Health Connect Permission Status:** Android system Health Connect (`com.google.android.healthconnect.controller`) detected with `5` granted read permissions on device (`mobile_03_scan_result.png`).
-- **Mobile Screenshots:**
+- **Phone & Tunnel:** Android phone via local USB tunnel `adb reverse tcp:8011 tcp:8011`.
+- **Diagnostic Isolation:** Verified in `hardware_test` diagnostic mode (`MoyoungBleAdapter` dynamically discovered `FB BSW052`, read firmware `MOY-OYX3-2.0.4`, synchronized 32 historical records with incremental deduplication, and disconnected cleanly). Personal Bluetooth MAC identifiers, enrollment tokens, and personal watch readings are excluded from synthetic clinical prioritization, clinical agent inputs, official submission files, and distributable screenshots/reports.
+- **Health Connect Permission Status:** Android system Health Connect (`com.google.android.healthconnect.controller`) detected with `5` read permissions granted on device (`mobile_03_scan_result.png`).
+- **Sanitized Mobile Screenshots:**
   - `FULL_CODE/reports/wearable_screenshots/mobile_scan_debug.png` (Adapter selection & BLE scan UI)
   - `FULL_CODE/reports/wearable_screenshots/mobile_03_scan_result.png` (`Found 1 compatible device(s).`)
-  - `FULL_CODE/reports/wearable_screenshots/mobile_04_connect.png` (`Your Recovery Home` synced `FB BSW052`, `HARDWARE MODE`, Battery `47%`, `Status: disconnected`, SpO2 `98.0%`, HR `94.0 bpm`, Care Plan Reminders `Clinician escalation (pending_review)`)
 
 ### 2.2 Hospital Workflow, Dual-Stream Contrast, Replanning & Approval Verification (`http://127.0.0.1:8011`)
 - **Contrasting Synthetic Recovery Streams on Identical Discharge Risk:**

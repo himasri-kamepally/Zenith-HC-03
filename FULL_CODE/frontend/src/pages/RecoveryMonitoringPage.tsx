@@ -77,16 +77,31 @@ export const RecoveryMonitoringPage: React.FC<Props> = ({ selectedWeek }) => {
   });
 
   const reviewMut = useMutation({
-    mutationFn: ({ proposal_id, decision }: { proposal_id: string; decision: "approved" | "rejected" | "deferred" }) =>
+    mutationFn: ({
+      proposal_id,
+      decision,
+      apply_to_worklist = false,
+    }: {
+      proposal_id: string;
+      decision: "approved" | "rejected" | "deferred";
+      apply_to_worklist?: boolean;
+    }) =>
       apiRequest<any>(`/api/v1/wearables/proposals/${encodeURIComponent(proposal_id)}/review`, {
         method: "POST",
-        body: JSON.stringify({ decision, note: reviewNote, apply_to_worklist: false }),
+        body: JSON.stringify({ decision, note: reviewNote, apply_to_worklist }),
       }),
     onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: ["wearables-overview"] });
       qc.invalidateQueries({ queryKey: ["wearables-queue"] });
       qc.invalidateQueries({ queryKey: ["agent-activity"] });
-      pushToast(`Proposal ${res.proposal_id} marked ${res.status}`, "ok");
+      qc.invalidateQueries({ queryKey: ["worklists"] });
+      qc.invalidateQueries({ queryKey: ["interventions"] });
+      pushToast(
+        res.applied_to_worklist_id
+          ? `Proposal ${res.proposal_id} approved & synced to ${res.applied_to_worklist_id}`
+          : `Proposal ${res.proposal_id} marked ${res.status}`,
+        "ok"
+      );
     },
     onError: (e: Error) => pushToast(e.message, "error"),
   });
@@ -415,7 +430,7 @@ export const RecoveryMonitoringPage: React.FC<Props> = ({ selectedWeek }) => {
                         </div>
                         <div style={{ fontSize: 13, marginTop: 6 }}>{p.recommended_action}</div>
                         <div style={{ fontSize: 12, color: "var(--ink-secondary)", marginTop: 4 }}>
-                          Responsible role: <strong>{p.recommended_role}</strong> · Indicator: <strong>{p.priority_indicator}</strong>{" "}
+                          Responsible role: <strong>{p.recommended_role}</strong> · Indicator: <strong>{p.priority_indicator} pts</strong>{" "}
                           <span style={{ color: "var(--ink-muted)" }}>({p.priority_label})</span>
                         </div>
                         {p.status === "pending_review" && hasPermission("intervention:approve") && (
@@ -426,13 +441,24 @@ export const RecoveryMonitoringPage: React.FC<Props> = ({ selectedWeek }) => {
                               onChange={(e) => setReviewNote(e.target.value)}
                               placeholder="Review note..."
                             />
-                            <div style={{ display: "flex", gap: 6 }}>
+                            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                               <button
                                 type="button"
                                 className="btn btn-sm btn-primary"
-                                onClick={() => reviewMut.mutate({ proposal_id: p.proposal_id, decision: "approved" })}
+                                onClick={() =>
+                                  reviewMut.mutate({ proposal_id: p.proposal_id, decision: "approved", apply_to_worklist: true })
+                                }
                               >
-                                <CheckCircle2 size={13} /> Approve
+                                <CheckCircle2 size={13} /> Approve & Sync Call List
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                onClick={() =>
+                                  reviewMut.mutate({ proposal_id: p.proposal_id, decision: "approved", apply_to_worklist: false })
+                                }
+                              >
+                                Approve Only
                               </button>
                               <button
                                 type="button"
@@ -512,7 +538,7 @@ export const RecoveryMonitoringPage: React.FC<Props> = ({ selectedWeek }) => {
                     <td className="mono" style={{ padding: "6px 8px" }}>#{it.official_rank_in_week}</td>
                     <td className="mono" style={{ padding: "6px 8px" }}>{(it.frozen_discharge_risk * 100).toFixed(2)}%</td>
                     <td style={{ padding: "6px 8px" }}>{it.wearable_enrolled ? "Enrolled" : "Standard care"}</td>
-                    <td className="mono" style={{ padding: "6px 8px", fontWeight: 600 }}>{it.operational_priority_indicator}</td>
+                    <td className="mono" style={{ padding: "6px 8px", fontWeight: 600 }}>{it.operational_priority_indicator} pts</td>
                     <td style={{ padding: "6px 8px", fontSize: 12 }}>
                       {it.latest_proposal ? `${it.latest_proposal.proposal_type} (${it.latest_proposal.status})` : "Baseline discharge plan"}
                     </td>

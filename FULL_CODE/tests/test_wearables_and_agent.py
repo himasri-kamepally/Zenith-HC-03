@@ -173,6 +173,12 @@ def test_enrollment_auth_isolation_dedup_and_provenance(tmp_path):
         }
         r1 = client.post("/api/v1/patient/telemetry/batch", headers=hdr_pat, json=batch_body)
         assert r1.status_code == 200 and r1.json()["records_inserted"] == 1
+        # Hard isolation (Section 15): hardware_test telemetry never triggers clinical agent proposals
+        assert r1.json()["agent_result"] is None
+        assert r1.json()["diagnostic_isolation"] is not None
+        q_hw = client.get("/api/v1/wearables/priority-queue?week=2025-11-24", headers=hdr_coord).json()
+        assert q_hw["fairness_allocation_audit"]["wearable_enrolled_total"] == 0
+        assert q_hw["fairness_allocation_audit"]["hardware_test_isolated_count"] >= 1
         r2 = client.post("/api/v1/patient/telemetry/batch", headers=hdr_pat, json=batch_body)
         assert r2.status_code == 200 and r2.json()["records_inserted"] == 0 and r2.json()["records_deduplicated"] == 1
 
@@ -181,6 +187,11 @@ def test_enrollment_auth_isolation_dedup_and_provenance(tmp_path):
         assert rev.status_code == 200 and rev.json()["status"] == "revoked"
         r3 = client.post("/api/v1/patient/telemetry/batch", headers=hdr_pat, json=batch_body)
         assert r3.status_code == 409
+
+        # Admin purge removes hardware_test devices & records before distributable export
+        hdr_admin = _login(client, "admin", "admin-demo-26")
+        prg = client.post("/api/v1/wearables/diagnostics/purge", headers=hdr_admin)
+        assert prg.status_code == 200 and prg.json()["purged_measurements"] == 1 and prg.json()["purged_devices"] == 1
 
 
 def test_two_synthetic_scenarios_agent_replanning_and_frozen_model(tmp_path):
@@ -261,13 +272,29 @@ def test_two_synthetic_scenarios_agent_replanning_and_frozen_model(tmp_path):
             json={"decision": "approved", "note": "Unauthorized"},
         ).status_code == 403
 
-        # Clinical reviewer approves
+        # Non-saturating indicator preserves monotonic risk differentiation (not clamped at 100)
+        assert prop_b["priority_indicator"] > round(frozen_risk_before * 100.0, 2)
+
+        # Generate an active capacity-constrained (45/50) operational worklist to test genuine apply_to_worklist sync
+        wl_res = client.post(
+            "/api/v1/worklists/generate",
+            headers=hdr_coord,
+            json={"discharge_week_start": "2025-11-24", "capacity": 50, "waitlist_size": 10, "mode": "operational"},
+        )
+        assert wl_res.status_code == 200
+        wl_id = wl_res.json()["worklist_id"]
+
+        # Clinical reviewer approves & syncs proposal into operational worklist + secondary interventions
         rev_res = client.post(
             f"/api/v1/wearables/proposals/{latest_prop_id}/review",
             headers=hdr_rev,
-            json={"decision": "approved", "note": "Approved nurse recovery escalation"},
+            json={"decision": "approved", "note": "Approved nurse recovery escalation", "apply_to_worklist": True},
         )
         assert rev_res.status_code == 200 and rev_res.json()["status"] == "approved"
+        if rev_res.json()["recommended_role"] != "pharmacist_deferred":
+            assert rev_res.json()["applied_to_worklist_id"] == wl_id
+            wl_after = client.get(f"/api/v1/worklists/{wl_id}", headers=hdr_coord).json()
+            assert len(wl_after["selected"]) <= 50
 
         # Check recovery operational queue & fairness audit & official submission integrity
         q = client.get("/api/v1/wearables/priority-queue?week=2025-11-24", headers=hdr_coord).json()
