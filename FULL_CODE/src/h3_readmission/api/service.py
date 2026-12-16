@@ -812,4 +812,14 @@ class H3ApplicationService:
                 prev_ver, new_ver, reason, new_ver, self.engine.version, conn=conn,
             )
             conn.commit()
-        return {"preview_only": False, "config": self.cfg}
+        replanned = []
+        if hasattr(self, "wearable_service") and self.wearable_service is not None:
+            try:
+                replanned = self.wearable_service.orchestrator.replan_for_environment_change(
+                    reason=f"Config updated ({reason}; pharmacist_available={proposed['staff']['roles']['pharmacist']['available']})",
+                    actor=actor,
+                    actor_role=actor_role,
+                )
+            except Exception as exc:  # Preserve core config flow if agent subsystem is unavailable
+                logger.warning("Agent replanning skipped during config update: %s", exc)
+        return {"preview_only": False, "config": self.cfg, "agent_replanned": replanned}

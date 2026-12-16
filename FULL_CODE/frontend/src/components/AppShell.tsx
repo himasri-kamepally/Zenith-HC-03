@@ -12,6 +12,8 @@ import {
   ShieldCheck,
   LogOut,
   Menu,
+  Watch,
+  Bot,
 } from "lucide-react";
 import { apiRequest } from "../api/client";
 import type { HealthResponse, WeekSummary } from "../api/types";
@@ -52,12 +54,14 @@ export const AppShell: React.FC<AppShellProps> = ({
   const primaryNav = [
     { to: "/", label: "Home", icon: Home, perm: "read" },
     { to: "/priority-patients", label: "Priority patients", icon: Users, perm: "read" },
+    { to: "/recovery-monitoring", label: "Recovery monitoring", icon: Watch, perm: "read" },
     { to: "/care-journey", label: "Care journey", icon: HeartHandshake, perm: "read" },
     { to: "/team-workload", label: "Team workload", icon: UserCheck, perm: "read" },
     { to: "/insights", label: "Insights", icon: BarChart3, perm: "read" },
   ].filter((item) => hasPermission(item.perm));
 
   const secondaryNav = [
+    { to: "/agent-activity", label: "Agent activity", icon: Bot, perm: "read" },
     { to: "/model-intelligence", label: "Model intelligence", icon: Cpu, perm: "read" },
     { to: "/config", label: "Configuration", icon: Settings, perm: "read" },
     { to: "/audit", label: "Audit history", icon: ShieldCheck, perm: "audit:read" },

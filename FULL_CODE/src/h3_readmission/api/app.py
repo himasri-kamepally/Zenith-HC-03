@@ -390,6 +390,17 @@ def create_app(db_path: Path | None = None) -> FastAPI:
         svc.db.reset_demo_state(user["sub"], user["role"], str(svc.cfg.get("version", "1.0.0")), svc.engine.version)
         return {"status": "reset_complete"}
 
+    import logging
+    import os
+
+    if os.environ.get("H3_ENABLE_WEARABLES", "1").strip().lower() not in ("0", "false", "no"):
+        try:
+            from h3_readmission.wearables.routes import build_wearable_router
+
+            app.include_router(build_wearable_router(get_svc))
+        except Exception as exc:
+            logging.getLogger(__name__).warning("Wearable extension unavailable; core HC-03 remains active: %s", exc)
+
     # Same-origin static serving of production React build when present
     dist_dir = Path(__file__).resolve().parents[3] / "frontend" / "dist"
     if dist_dir.exists() and (dist_dir / "index.html").exists():

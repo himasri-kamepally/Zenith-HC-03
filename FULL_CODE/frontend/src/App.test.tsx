@@ -3,6 +3,11 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import App from "./App";
 import { SimpleBars } from "./components/SimpleBars";
+import { RecoveryMonitoringPage } from "./pages/RecoveryMonitoringPage";
+import { AgentActivityPage } from "./pages/AgentActivityPage";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { AuthProvider } from "./context/AuthContext";
+import { ToastProvider } from "./context/ToastContext";
 
 describe("HC-03 Frontend Unit Tests", () => {
   beforeEach(() => {
@@ -31,5 +36,21 @@ describe("HC-03 Frontend Unit Tests", () => {
     const select = screen.getByLabelText(/Enter Workbench as Role/i) as HTMLSelectElement;
     fireEvent.change(select, { target: { value: "admin" } });
     expect(select.value).toBe("admin");
+  });
+
+  it("renders RecoveryMonitoringPage and AgentActivityPage cleanly", () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <AuthProvider>
+          <ToastProvider>
+            <RecoveryMonitoringPage selectedWeek="2025-11-24" />
+            <AgentActivityPage />
+          </ToastProvider>
+        </AuthProvider>
+      </QueryClientProvider>
+    );
+    expect(screen.getAllByText(/Enrolled patients/i).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Care Coordination Agent Execution Log/i)).toBeInTheDocument();
   });
 });

@@ -179,6 +179,9 @@ class CareAppDB:
                     created_at TEXT NOT NULL
                 );
             """)
+            from h3_readmission.wearables.storage_ext import init_wearable_schema
+
+            init_wearable_schema(conn)
             conn.execute("INSERT OR IGNORE INTO schema_meta(key, value) VALUES ('schema_version', ?)", (SCHEMA_VERSION,))
 
     def get_meta(self, key: str) -> str | None:

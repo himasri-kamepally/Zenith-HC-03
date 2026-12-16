@@ -31,8 +31,18 @@
     "model_sha256": "0684f7f5f38fd3198e32f718fb006c382f9a0fbd4adaffce90659c4bf219ea7d",
     "evaluate_sha256": "85aa5ffbd6c48e58c98b146f2dd62085fc8eca5f35473b1ae707a49c84ffbe63"
   },
-  "git_initialized": false,
-  "git_note": "fatal: not a git repository (or any of the parent directories): .git",
+  "git_initialized": true,
+  "git_note": "Git repository active",
+  "root_structure_compliant": {
+    "tracked_roots": [
+      ".gitignore",
+      "FULL_CODE",
+      "README.md",
+      "submission"
+    ],
+    "unexpected_roots": [],
+    "passed": true
+  },
   "clean_room_reproducibility": {
     "passed": true,
     "max_abs_diff": 0.0,

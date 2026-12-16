@@ -14,6 +14,8 @@ import { StaffPage } from "./pages/StaffPage";
 import { InsightsPage } from "./pages/InsightsPage";
 import { ModelLabPage } from "./pages/ModelLabPage";
 import { AuditPage, ConfigPage } from "./pages/ConfigAndAuditPages";
+import { RecoveryMonitoringPage } from "./pages/RecoveryMonitoringPage";
+import { AgentActivityPage } from "./pages/AgentActivityPage";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -87,6 +89,22 @@ const AuthenticatedApp: React.FC = () => {
       />
 
       {/* 3 Secondary Governance & ML Destinations */}
+      <Route
+        path="/recovery-monitoring"
+        element={
+          <AppShell title="Recovery monitoring" description="Enroll discharged patients, inspect wearable timelines, and review agent-proposed outreach adjustments" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
+            <RecoveryMonitoringPage selectedWeek={selectedWeek} />
+          </AppShell>
+        }
+      />
+      <Route
+        path="/agent-activity"
+        element={
+          <AppShell title="Agent activity" description="Inspect persisted orchestration tasks, typed tool executions, approval gates, and replanning events" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
+            <AgentActivityPage />
+          </AppShell>
+        }
+      />
       <Route
         path="/model-intelligence"
         element={
