@@ -841,10 +841,13 @@ class WearableCareService:
                         (enr_id,),
                     ).fetchall()
                 ]
-                last_sync = conn.execute(
-                    "SELECT * FROM sync_history WHERE enrollment_id = ? ORDER BY completed_at DESC LIMIT 1",
-                    (enr_id,),
-                ).fetchone()
+                sync_rows = [
+                    dict(s)
+                    for s in conn.execute(
+                        "SELECT * FROM sync_history WHERE enrollment_id = ? ORDER BY completed_at DESC LIMIT 10",
+                        (enr_id,),
+                    ).fetchall()
+                ]
                 reports = [
                     json.loads(r["summary_json"])
                     for r in conn.execute(
@@ -852,6 +855,9 @@ class WearableCareService:
                         (enr_id,),
                     ).fetchall()
                 ]
+            last_sync = sync_rows[0] if sync_rows else None
+            freshness = self._compute_freshness(last_sync["completed_at"] if last_sync else None)
+            annotated_meas = self._annotate_measurements(measurements[:40], last_sync["completed_at"] if last_sync else None)
             enrolled_patients.append(
                 {
                     "enrollment": enr,
@@ -860,7 +866,10 @@ class WearableCareService:
                     "department": rec["source_observations"].get("department"),
                     "primary_dx_norm": rec["cleaned_values"].get("primary_dx_norm"),
                     "devices": devices,
-                    "last_sync": dict(last_sync) if last_sync else None,
+                    "last_sync": last_sync,
+                    "sync_logs": sync_rows,
+                    "data_freshness": freshness,
+                    "recent_measurements": annotated_meas,
                     "analytics": analytics,
                     "recent_checkins": checkins,
                     "proposals": props,
@@ -872,6 +881,97 @@ class WearableCareService:
             "policy_disclaimer": POLICY_DISCLAIMER,
             "enrolled_count": len(enrolled_patients),
             "enrolled_patients": enrolled_patients,
+        }
+
+    def _compute_freshness(self, ts_iso: str | None) -> dict[str, Any]:
+        if not ts_iso:
+            return {"status": "missing", "hours_since_last_sync": None, "label": "No telemetry synced yet"}
+        try:
+            dt = datetime.fromisoformat(str(ts_iso).replace("Z", "+00:00"))
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            hrs = round(max(0.0, (datetime.now(timezone.utc) - dt).total_seconds() / 3600.0), 2)
+        except Exception:  # noqa: BLE001
+            return {"status": "unknown", "hours_since_last_sync": None, "label": "Timestamp unparseable"}
+        if hrs <= 1.0:
+            return {"status": "fresh", "hours_since_last_sync": hrs, "label": f"Fresh ({round(hrs * 60)} min ago)"}
+        if hrs <= 24.0:
+            return {"status": "recent", "hours_since_last_sync": hrs, "label": f"Recent ({hrs:.1f}h ago)"}
+        return {"status": "stale", "hours_since_last_sync": hrs, "label": f"Stale ({hrs:.1f}h ago — verify device sync)"}
+
+    def _annotate_measurements(self, measurements: list[dict[str, Any]], latest_sync_at: str | None) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for m in measurements:
+            item = dict(m)
+            item["is_new_in_latest_sync"] = bool(latest_sync_at and str(item.get("synced_at", "")) >= str(latest_sync_at))
+            out.append(item)
+        return out
+
+    def get_hardware_diagnostics_overview(self) -> dict[str, Any]:
+        """Return isolated hardware_test smartwatch telemetry, freshness, capabilities & sync logs."""
+        with self.app.db._connect() as conn:
+            dev_rows = [
+                dict(r)
+                for r in conn.execute(
+                    "SELECT * FROM registered_devices WHERE provenance = 'hardware_test' ORDER BY updated_at DESC"
+                ).fetchall()
+            ]
+            devices_out: list[dict[str, Any]] = []
+            for dev in dev_rows:
+                dev["capabilities"] = json.loads(dev.pop("capabilities_json") or "[]")
+                dev["unverified_capabilities"] = (
+                    ["live_continuous_hr_streaming", "clinical_sleep_staging"]
+                    if dev["adapter_type"] == "moyoung_ble"
+                    else []
+                )
+                did = dev["device_id"]
+                sync_rows = [
+                    dict(s)
+                    for s in conn.execute(
+                        "SELECT * FROM sync_history WHERE device_id = ? AND provenance = 'hardware_test' ORDER BY completed_at DESC LIMIT 15",
+                        (did,),
+                    ).fetchall()
+                ]
+                meas_rows = [
+                    dict(m)
+                    for m in conn.execute(
+                        """
+                        SELECT * FROM telemetry_measurements
+                        WHERE device_id = ? AND provenance = 'hardware_test'
+                        ORDER BY measured_at DESC LIMIT 80
+                        """,
+                        (did,),
+                    ).fetchall()
+                ]
+                last_sync = sync_rows[0] if sync_rows else None
+                latest_sync_at = last_sync["completed_at"] if last_sync else dev.get("last_sync_at")
+                freshness = self._compute_freshness(latest_sync_at)
+                annotated = self._annotate_measurements(meas_rows, latest_sync_at)
+                hr_hist = [m for m in annotated if m["measurement_type"] in ("heart_rate", "resting_heart_rate")][:20]
+                spo2_hist = [m for m in annotated if m["measurement_type"] == "spo2"][:15]
+                steps_hist = [m for m in annotated if m["measurement_type"] == "steps"][:15]
+                devices_out.append(
+                    {
+                        "device": dev,
+                        "freshness": freshness,
+                        "last_sync": last_sync,
+                        "sync_logs": sync_rows,
+                        "new_records_count": sum(1 for m in annotated if m["is_new_in_latest_sync"]),
+                        "historical_records_count": sum(1 for m in annotated if not m["is_new_in_latest_sync"]),
+                        "latest_heart_rate": hr_hist,
+                        "latest_spo2": spo2_hist,
+                        "latest_steps": steps_hist,
+                    }
+                )
+        return {
+            "isolated_hardware_mode": True,
+            "excluded_from_clinical_queue": True,
+            "isolation_notice": (
+                "HARDWARE DIAGNOSTIC MODE: Physical smartwatch streams (`provenance=hardware_test`) remain strictly "
+                "isolated from synthetic patient records, official CatBoost probabilities, and clinical agent decisions."
+            ),
+            "device_count": len(devices_out),
+            "devices": devices_out,
         }
 
     def _decode_proposal(self, row: dict[str, Any]) -> dict[str, Any]:

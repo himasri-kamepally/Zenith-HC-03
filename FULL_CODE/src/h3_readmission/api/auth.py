@@ -50,11 +50,11 @@ DEMO_USERS: dict[str, DemoUser] = {
 }
 
 ROLE_PERMISSIONS: dict[str, set[str]] = {
-    "care_coordinator": {"read", "worklist:write", "workflow:write", "staff:assign", "impact:run"},
+    "care_coordinator": {"read", "worklist:write", "workflow:write", "staff:assign", "impact:run", "onboarding:write"},
     "nurse": {"read", "workflow:write", "intervention:complete"},
     "pharmacist": {"read", "workflow:write", "intervention:approve", "intervention:complete"},
-    "clinical_reviewer": {"read", "workflow:write", "intervention:approve", "worklist:approve", "audit:read"},
-    "admin": {"read", "worklist:write", "worklist:approve", "workflow:write", "staff:assign", "intervention:approve", "intervention:complete", "config:write", "audit:read", "demo:reset", "impact:run"},
+    "clinical_reviewer": {"read", "workflow:write", "intervention:approve", "worklist:approve", "audit:read", "onboarding:write"},
+    "admin": {"read", "worklist:write", "worklist:approve", "workflow:write", "staff:assign", "intervention:approve", "intervention:complete", "config:write", "audit:read", "demo:reset", "impact:run", "onboarding:write"},
 }
 
 

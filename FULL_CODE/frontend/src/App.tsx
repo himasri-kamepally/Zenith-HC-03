@@ -16,6 +16,7 @@ import { ModelLabPage } from "./pages/ModelLabPage";
 import { AuditPage, ConfigPage } from "./pages/ConfigAndAuditPages";
 import { RecoveryMonitoringPage } from "./pages/RecoveryMonitoringPage";
 import { AgentActivityPage } from "./pages/AgentActivityPage";
+import { AddPatientsPage } from "./pages/AddPatientsPage";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -52,6 +53,14 @@ const AuthenticatedApp: React.FC = () => {
         element={
           <AppShell title="Weekly care plan" description="Hospital discharge volume, 50-patient outreach readiness, and priority actions" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
             <OverviewPage selectedWeek={selectedWeek} />
+          </AppShell>
+        }
+      />
+      <Route
+        path="/add-patients"
+        element={
+          <AppShell title="Add & import patients" description="Register individual discharges, map and validate CSV/Excel files, or submit via authenticated HIS API" selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
+            <AddPatientsPage onWeekSelect={setSelectedWeek} />
           </AppShell>
         }
       />

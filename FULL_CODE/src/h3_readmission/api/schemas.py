@@ -120,3 +120,51 @@ class ConfigUpdateRequest(BaseModel):
 class DemoResetRequest(BaseModel):
     confirm: bool
     confirmation_phrase: str
+
+
+class SinglePatientRegisterRequest(BaseModel):
+    encounter_id: str | None = None
+    patient_id: str | None = None
+    admit_date: str
+    discharge_date: str
+    age: int = Field(..., ge=18, le=120)
+    sex: str
+    payer_type: str = "Self-pay"
+    admission_type: str = "Emergency"
+    department: str
+    primary_dx_code: str
+    primary_dx_desc: str | None = None
+    secondary_dx_codes: str | None = None
+    n_secondary_dx: int | None = Field(None, ge=0)
+    procedures: str | None = None
+    length_of_stay_days: int | None = Field(None, ge=1)
+    prior_admissions_6m: int = Field(0, ge=0)
+    prior_admissions_12m: int | None = Field(None, ge=0)
+    prior_ed_visits_12m: int = Field(0, ge=0)
+    days_since_last_discharge: float | None = Field(None, ge=0)
+    discharge_disposition: str
+    n_discharge_medications: int = Field(0, ge=0)
+    followup_scheduled: str | None = None
+    hb_g_dl: float | None = None
+    creatinine_mg_dl: float | None = None
+    sodium_mmol_l: float | None = None
+    potassium_mmol_l: float | None = None
+    albumin_g_dl: float | None = None
+    hba1c_pct: float | None = None
+    wbc_10e9_l: float | None = None
+    enroll_for_recovery: bool = False
+
+    @field_validator("admit_date", "discharge_date")
+    @classmethod
+    def _validate_iso_date(cls, v: str) -> str:
+        try:
+            date.fromisoformat(str(v).strip())
+        except ValueError as exc:
+            raise ValueError(f"Invalid ISO date '{v}'; expected YYYY-MM-DD.") from exc
+        return str(v).strip()
+
+
+class HospitalApiDischargesRequest(BaseModel):
+    source_system: str = "external_his"
+    column_mapping: dict[str, str | None] | None = None
+    records: list[dict[str, object]] = Field(..., min_length=1, max_length=2000)

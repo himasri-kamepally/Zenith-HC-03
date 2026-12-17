@@ -15,7 +15,7 @@ export const RecoveryMonitoringPage: React.FC<Props> = ({ selectedWeek }) => {
   const { pushToast } = useToast();
   const qc = useQueryClient();
 
-  const [subTab, setSubTab] = useState<"enrolled" | "queue" | "enroll">("enrolled");
+  const [subTab, setSubTab] = useState<"enrolled" | "queue" | "enroll" | "hardware">("enrolled");
   const [selectedEnrId, setSelectedEnrId] = useState<string | null>(null);
   const [selectedEncForCode, setSelectedEncForCode] = useState<string>("");
   const [generatedCode, setGeneratedCode] = useState<any | null>(null);
@@ -39,6 +39,12 @@ export const RecoveryMonitoringPage: React.FC<Props> = ({ selectedWeek }) => {
         `/api/v1/patients?week=${encodeURIComponent(selectedWeek)}&page=1&page_size=25`
       ),
     enabled: Boolean(selectedWeek),
+  });
+
+  const diagQ = useQuery({
+    queryKey: ["wearables-hardware-diagnostics"],
+    queryFn: () => apiRequest<any>("/api/v1/wearables/diagnostics"),
+    refetchInterval: subTab === "hardware" ? 10_000 : false,
   });
 
   const enrolledList: any[] = overviewQ.data?.enrolled_patients ?? [];
@@ -149,9 +155,12 @@ export const RecoveryMonitoringPage: React.FC<Props> = ({ selectedWeek }) => {
           <button type="button" className={`segmented-btn ${subTab === "enroll" ? "active" : ""}`} onClick={() => setSubTab("enroll")}>
             <QrCode size={14} /> Generate enrollment code
           </button>
+          <button type="button" className={`segmented-btn ${subTab === "hardware" ? "active" : ""}`} onClick={() => setSubTab("hardware")}>
+            <Watch size={14} /> Live Hardware Monitor ({diagQ.data?.device_count ?? 0})
+          </button>
         </div>
-        <button type="button" className="btn btn-sm" onClick={() => { overviewQ.refetch(); queueQ.refetch(); }}>
-          <RefreshCw size={13} /> Refresh
+        <button type="button" className="btn btn-sm" onClick={() => { overviewQ.refetch(); queueQ.refetch(); diagQ.refetch(); }}>
+          <RefreshCw size={13} /> Refresh &amp; Check Sync
         </button>
       </div>
 
@@ -405,8 +414,15 @@ export const RecoveryMonitoringPage: React.FC<Props> = ({ selectedWeek }) => {
                   ) : (
                     activePatient.devices.map((d: any) => (
                       <div key={d.device_id} style={{ marginTop: 10, padding: 10, borderRadius: 8, background: "var(--paper-subtle)", fontSize: 12.5 }}>
-                        <div style={{ fontWeight: 600 }}>{d.device_name}</div>
-                        <div className="mono" style={{ color: "var(--ink-secondary)" }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                          <span style={{ fontWeight: 600 }}>{d.device_name}</span>
+                          {activePatient.data_freshness && (
+                            <span className={`badge ${activePatient.data_freshness.status === "fresh" || activePatient.data_freshness.status === "recent" ? "badge-ok" : "badge-warn"}`}>
+                              {activePatient.data_freshness.label}
+                            </span>
+                          )}
+                        </div>
+                        <div className="mono" style={{ color: "var(--ink-secondary)", marginTop: 3 }}>
                           {d.adapter_type} · provenance={d.provenance} · state={d.connection_state}
                         </div>
                         <div style={{ color: "var(--ink-muted)", marginTop: 2 }}>
@@ -414,6 +430,16 @@ export const RecoveryMonitoringPage: React.FC<Props> = ({ selectedWeek }) => {
                         </div>
                       </div>
                     ))
+                  )}
+                  {(activePatient.sync_logs ?? []).length > 0 && (
+                    <div style={{ marginTop: 10, fontSize: 11.5, color: "var(--ink-secondary)" }}>
+                      <strong>Latest Syncs:</strong>{" "}
+                      {activePatient.sync_logs.slice(0, 3).map((s: any) => (
+                        <div key={s.sync_id} className="mono" style={{ marginTop: 2 }}>
+                          {String(s.completed_at).slice(0, 19)} · +{s.records_inserted} new / {s.records_deduplicated} dedup ({s.source_adapter})
+                        </div>
+                      ))}
+                    </div>
                   )}
                 </div>
 
@@ -547,6 +573,154 @@ export const RecoveryMonitoringPage: React.FC<Props> = ({ selectedWeek }) => {
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+      {subTab === "hardware" && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          <div className="panel" style={{ background: "var(--teal-50)", borderColor: "var(--teal-100)", padding: "12px 16px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+              <div style={{ fontSize: 12.5 }}>
+                <strong>Local Hardware Demonstration Mode (Isolated):</strong>{" "}
+                {diagQ.data?.isolation_notice ||
+                  "Physical smartwatch telemetry (`provenance=hardware_test`) is verified live and never mixed with synthetic patient scores."}
+              </div>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => diagQ.refetch()} disabled={diagQ.isFetching}>
+                <RefreshCw size={13} /> {diagQ.isFetching ? "Checking Sync..." : "Manual Sync Refresh"}
+              </button>
+            </div>
+          </div>
+
+          {(diagQ.data?.devices ?? []).length === 0 ? (
+            <div className="panel">
+              <h3 className="panel-title">No physical smartwatch records synced yet</h3>
+              <p className="panel-sub" style={{ marginTop: 6 }}>
+                Connect the Fire-Boltt FB BSW052 in the Android Patient App (Diagnostic / Hardware Test mode) and tap <strong>Sync Now</strong> to observe genuine BLE measurements, timestamps, battery status, and sync logs here.
+              </p>
+            </div>
+          ) : (
+            (diagQ.data?.devices ?? []).map((item: any) => {
+              const dev = item.device;
+              return (
+                <div key={dev.device_id} className="panel" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                  <div className="panel-header" style={{ marginBottom: 0 }}>
+                    <div>
+                      <h3 className="panel-title">{dev.device_name}</h3>
+                      <div className="mono" style={{ fontSize: 12, color: "var(--ink-secondary)" }}>
+                        {dev.adapter_type} · Firmware: {dev.firmware_version || "Unknown"} · Provenance: {dev.provenance}
+                      </div>
+                    </div>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                      <span className={`badge ${dev.connection_state === "connected" ? "badge-ok" : "badge-neutral"}`}>
+                        {dev.connection_state}
+                      </span>
+                      <span className="badge badge-neutral mono">Battery: {dev.last_battery_pct ?? "—"}%</span>
+                      <span className={`badge ${item.freshness?.status === "fresh" ? "badge-ok" : "badge-warn"}`}>
+                        {item.freshness?.label}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Verified vs Unverified Capabilities */}
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap", fontSize: 12 }}>
+                    <span style={{ color: "var(--ink-secondary)", fontWeight: 600 }}>Verified Capabilities:</span>
+                    {(dev.capabilities ?? []).map((c: string) => (
+                      <span key={c} className="badge badge-ok">{c}</span>
+                    ))}
+                    {(dev.unverified_capabilities ?? []).length > 0 && (
+                      <>
+                        <span style={{ color: "var(--ink-muted)", fontWeight: 600, marginLeft: 8 }}>Unverified (Not Claimed):</span>
+                        {dev.unverified_capabilities.map((u: string) => (
+                          <span key={u} className="badge badge-neutral">{u}</span>
+                        ))}
+                      </>
+                    )}
+                  </div>
+
+                  <div style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: 12.5, color: "var(--ink-secondary)" }}>
+                    <span>Last sync: <strong className="mono">{dev.last_sync_at || "Never"}</strong></span>
+                    <span>New in latest sync: <strong className="num">{item.new_records_count}</strong></span>
+                    <span>Earlier historical records: <strong className="num">{item.historical_records_count}</strong></span>
+                  </div>
+
+                  {/* Sensor Tables */}
+                  <div className="grid-2">
+                    <div style={{ overflowX: "auto" }}>
+                      <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>Latest Heart-Rate Measurements</div>
+                      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+                        <thead>
+                          <tr style={{ textAlign: "left", color: "var(--ink-muted)", borderBottom: "1px solid var(--hairline)" }}>
+                            <th style={{ padding: "4px 6px" }}>Measured At</th>
+                            <th style={{ padding: "4px 6px" }}>Value</th>
+                            <th style={{ padding: "4px 6px" }}>Sync Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(item.latest_heart_rate ?? []).slice(0, 10).map((m: any) => (
+                            <tr key={m.measurement_id} style={{ borderBottom: "1px solid var(--hairline)" }}>
+                              <td className="mono" style={{ padding: "4px 6px" }}>{String(m.measured_at).slice(0, 19)}</td>
+                              <td className="mono" style={{ padding: "4px 6px" }}>{m.value_num} {m.unit}</td>
+                              <td style={{ padding: "4px 6px" }}>
+                                <span className={`badge ${m.is_new_in_latest_sync ? "badge-teal" : "badge-neutral"}`}>
+                                  {m.is_new_in_latest_sync ? "New in Sync" : "Historical"}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                          {(item.latest_heart_rate ?? []).length === 0 && (
+                            <tr><td colSpan={3} style={{ padding: 6, color: "var(--ink-muted)" }}>No HR history synced yet.</td></tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div style={{ overflowX: "auto" }}>
+                      <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>Latest SpO2 &amp; Steps</div>
+                      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+                        <thead>
+                          <tr style={{ textAlign: "left", color: "var(--ink-muted)", borderBottom: "1px solid var(--hairline)" }}>
+                            <th style={{ padding: "4px 6px" }}>Type &amp; Time</th>
+                            <th style={{ padding: "4px 6px" }}>Reading</th>
+                            <th style={{ padding: "4px 6px" }}>Sync Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {[...(item.latest_spo2 ?? []).slice(0, 5), ...(item.latest_steps ?? []).slice(0, 5)].map((m: any) => (
+                            <tr key={m.measurement_id} style={{ borderBottom: "1px solid var(--hairline)" }}>
+                              <td className="mono" style={{ padding: "4px 6px" }}>{m.measurement_type} · {String(m.measured_at).slice(0, 19)}</td>
+                              <td className="mono" style={{ padding: "4px 6px" }}>{m.value_num} {m.unit}</td>
+                              <td style={{ padding: "4px 6px" }}>
+                                <span className={`badge ${m.is_new_in_latest_sync ? "badge-teal" : "badge-neutral"}`}>
+                                  {m.is_new_in_latest_sync ? "New in Sync" : "Historical"}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                          {(item.latest_spo2 ?? []).length === 0 && (item.latest_steps ?? []).length === 0 && (
+                            <tr><td colSpan={3} style={{ padding: 6, color: "var(--ink-muted)" }}>No SpO2 or steps synced yet.</td></tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* Sync Activity Log */}
+                  {(item.sync_logs ?? []).length > 0 && (
+                    <div style={{ borderTop: "1px solid var(--hairline)", paddingTop: 10 }}>
+                      <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>Synchronization Activity Log</div>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
+                        {item.sync_logs.slice(0, 6).map((s: any) => (
+                          <div key={s.sync_id} className="glass-subtle rounded-[8px] px-3 py-1.5" style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap" }}>
+                            <span className="mono">{String(s.completed_at).slice(0, 19)} · {s.source_adapter} · {s.status}</span>
+                            <span>Received: <strong>{s.records_received}</strong> · Newly inserted: <strong>{s.records_inserted}</strong> · Deduplicated: <strong>{s.records_deduplicated}</strong></span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
         </div>
       )}
     </div>

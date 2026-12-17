@@ -108,6 +108,10 @@ export const PatientIntelligenceDrawer: React.FC<DrawerProps> = ({ encounterId, 
                 <div style={{ fontSize: 12, color: "#526575", marginTop: 4 }}>
                   30-day unplanned risk · Raw model score {(rawRisk * 100).toFixed(1)}%
                 </div>
+                <div style={{ fontSize: 11, color: "#526575", marginTop: 2 }}>
+                  Pathway: <span className="mono">{d.source_pathway || "official_test_dataset"}</span>
+                  {d.prediction_timestamp ? ` · Scored ${String(d.prediction_timestamp).slice(0, 16)}` : ""}
+                </div>
               </div>
               <div className="glass-subtle rounded-[12px] px-3.5 py-2.5 text-[12px]">
                 <div><strong>Dx:</strong> <span className="mono">{cleaned.primary_dx_norm || obs.primary_dx_code_raw || "—"}</span></div>
@@ -115,6 +119,32 @@ export const PatientIntelligenceDrawer: React.FC<DrawerProps> = ({ encounterId, 
                 <div><strong>Meds:</strong> <span className="num">{cleaned.n_discharge_medications ?? "—"}</span> · <strong>Stay:</strong> <span className="num">{stayDays ?? "—"}d</span></div>
               </div>
             </section>
+
+            {/* 8-Step Patient Care Journey Stepper */}
+            {Array.isArray(d.care_journey_steps) && d.care_journey_steps.length > 0 && (
+              <section className="panel" style={{ padding: "12px 14px" }}>
+                <div style={{ fontSize: 12.5, fontWeight: 600, marginBottom: 8 }}>Complete Patient Care Journey</div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(125px, 1fr))", gap: 6 }}>
+                  {d.care_journey_steps.map((st: any, idx: number) => (
+                    <div
+                      key={st.key}
+                      className="glass-subtle"
+                      style={{
+                        padding: "6px 8px",
+                        borderRadius: 8,
+                        borderLeft: `3px solid ${st.completed ? "#287C78" : "#CBD5E1"}`,
+                        fontSize: 11.5,
+                      }}
+                    >
+                      <div style={{ fontWeight: 600, color: st.completed ? "#18324A" : "#64748B" }}>
+                        {idx + 1}. {st.label}
+                      </div>
+                      <div style={{ fontSize: 10.5, color: "#526575", marginTop: 2 }}>{st.detail}</div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
 
             {/* Clinical Safety Banner */}
             {safetyWarnings.length > 0 && (
@@ -249,6 +279,42 @@ export const PatientIntelligenceDrawer: React.FC<DrawerProps> = ({ encounterId, 
                 onChange={(e) => setActionNote(e.target.value)}
               />
             </section>
+
+            {/* Wearable & Check-In Snapshot (when enrolled) */}
+            {d.wearable_summary && (
+              <section className="panel" style={{ padding: "14px 16px" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                  <h3 className="panel-title">5. Post-Discharge Recovery &amp; Wearable Check-Ins</h3>
+                  <span className="badge badge-teal">{d.wearable_summary.enrollment?.status || "active"}</span>
+                </div>
+                <div style={{ fontSize: 12.5, color: "var(--ink-secondary)" }}>
+                  Connected devices: <strong>{d.wearable_summary.devices?.length ?? 0}</strong> ·{" "}
+                  Last sync: <span className="mono">{d.wearable_summary.last_sync?.completed_at || "None"}</span> ·{" "}
+                  Coverage: <strong>{d.wearable_summary.analytics_summary?.coverage?.coverage_pct ?? 0}%</strong>
+                </div>
+                {d.wearable_summary.recent_checkins?.length > 0 && (
+                  <div className="glass-subtle rounded-[10px] p-2.5" style={{ marginTop: 8, fontSize: 12.5 }}>
+                    Latest patient check-in: Feeling <strong>{d.wearable_summary.recent_checkins[0].feeling_score}/5</strong> ·{" "}
+                    Callback requested: <strong>{d.wearable_summary.recent_checkins[0].callback_requested ? "YES" : "No"}</strong>
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* Activity & Audit History */}
+            {Array.isArray(d.activity_history) && d.activity_history.length > 0 && (
+              <section className="panel" style={{ padding: "12px 16px" }}>
+                <h3 className="panel-title" style={{ marginBottom: 6 }}>Activity &amp; Intervention Audit Trail</h3>
+                <div style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 12 }}>
+                  {d.activity_history.slice(0, 6).map((a: any) => (
+                    <div key={a.seq} className="glass-subtle rounded-[8px] px-3 py-1.5" style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                      <span><strong>{a.action}</strong> by {a.actor} ({a.actor_role}) — {a.reason}</span>
+                      <span className="mono" style={{ color: "var(--ink-muted)" }}>{String(a.timestamp_utc).slice(0, 19)}</span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
 
             {/* Expandable Technical Details */}
             <details className="panel" style={{ padding: "12px 16px" }}>
