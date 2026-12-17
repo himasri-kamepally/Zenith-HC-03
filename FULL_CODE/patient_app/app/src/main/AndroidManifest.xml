@@ -41,10 +41,10 @@
 
     <application
         android:allowBackup="false"
-        android:label="HC-03 Recovery"
+        android:label="Lumera"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
-        android:usesCleartextTraffic="true">
+        android:usesCleartextTraffic="${allowCleartext}">
 
         <activity
             android:name=".MainActivity"

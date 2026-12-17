@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity, CheckCircle2, Play, QrCode, RefreshCw, ShieldAlert, Watch } from "lucide-react";
 import { apiRequest } from "../api/client";
 import type { PatientListItem } from "../api/types";
+import { PatientCarePanel } from "../components/PatientCarePanel";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 
@@ -357,6 +358,7 @@ export const RecoveryMonitoringPage: React.FC<Props> = ({ selectedWeek }) => {
                       )}
                     </div>
 
+                    <PatientCarePanel key={activePatient.enrollment.enrollment_id} enrollmentId={activePatient.enrollment.enrollment_id} />
                     {/* 3. Missing / Requires verification */}
                     <div style={{ borderTop: "1px solid var(--hairline)", paddingTop: 12 }}>
                       <div style={{ fontWeight: 600, fontSize: 13.5, marginBottom: 4 }}>Information requiring verification</div>

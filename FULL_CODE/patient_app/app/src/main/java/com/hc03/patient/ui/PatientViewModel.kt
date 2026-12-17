@@ -3,11 +3,20 @@ package com.hc03.patient.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.work.WorkManager
+import com.hc03.patient.data.CheckinOutbox
+import com.hc03.patient.network.validatedPatientEndpoint
+import java.time.LocalDate
+import java.util.UUID
+import org.json.JSONArray
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.hc03.patient.data.EnrollmentSession
 import com.hc03.patient.data.LocalTelemetryStore
 import com.hc03.patient.data.RegisteredLocalDevice
 import com.hc03.patient.network.Hc03ApiClient
 import com.hc03.patient.sync.BackgroundSyncWorker
+import com.hc03.patient.sync.PatientReminderWorker
 import com.hc03.patient.wearable.AdapterType
 import com.hc03.patient.wearable.DiscoveredWearable
 import com.hc03.patient.wearable.HealthConnectAdapter
@@ -43,12 +52,19 @@ data class PatientUiState(
     val healthConnectStatusText: String = "",
     val healthConnectGrantedCount: Int = 0,
     val healthKitNote: String = "",
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val loadingSession: Boolean = true,
+    val busy: Boolean = false,
+    val cached: Boolean = false,
+    val checkinNotice: String? = null,
+    val contactNotice: String? = null,
+    val pendingCheckins: List<JSONObject> = emptyList()
 )
 
 class PatientViewModel(app: Application) : AndroidViewModel(app) {
     private val store = LocalTelemetryStore(app)
     private val api = Hc03ApiClient()
+    private val outbox = CheckinOutbox(app)
 
     val moyoungAdapter = MoyoungBleAdapter(app)
     val standardSigAdapter = StandardBleSigAdapter(app)
@@ -61,18 +77,40 @@ class PatientViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         refreshLocalState()
+        viewModelScope.launch {
+            WorkManager.getInstance(app).getWorkInfosByTagFlow(CheckinOutbox.WorkTag).collect { jobs ->
+                val session = _ui.value.session ?: return@collect
+                val previous = _ui.value.pendingCheckins.size
+                val pending = outbox.list(session.enrollmentId).values.toList()
+                val notice = jobs.asReversed().firstNotNullOfOrNull { it.outputData.getString("notice") }
+                _ui.value = _ui.value.copy(
+                    pendingCheckins = pending,
+                    checkinNotice = if (previous > pending.size) "Check-in sent to your care team."
+                        else if (pending.isNotEmpty() && jobs.none { !it.state.isFinished }) notice
+                        else _ui.value.checkinNotice
+                )
+                if (previous > pending.size) refreshDashboard()
+            }
+        }
     }
 
     fun refreshLocalState() {
         viewModelScope.launch {
-            val (hcOk, hcMsg) = healthConnectAdapter.checkAvailability()
-            val hcGranted = healthConnectAdapter.getGrantedPermissions()
-            val (_, hkMsg) = healthKitStub.checkAvailability()
             val sess = store.getSession()
             _ui.value = _ui.value.copy(
                 serverUrl = store.getServerUrl(),
                 session = sess,
+                loadingSession = false,
+                dashboardJson = _ui.value.dashboardJson ?: sess?.let { store.getCachedDashboard() },
+                cached = _ui.value.dashboardJson == null && sess != null
+            )
+            val (hcOk, hcMsg) = healthConnectAdapter.checkAvailability()
+            val hcGranted = healthConnectAdapter.getGrantedPermissions()
+            val (_, hkMsg) = healthKitStub.checkAvailability()
+            if (_ui.value.session?.patientToken != sess?.patientToken) return@launch
+            _ui.value = _ui.value.copy(
                 activeDevice = store.getActiveDevice(),
+                pendingCheckins = sess?.let { outbox.list(it.enrollmentId).values.toList() }.orEmpty(),
                 lastSyncSummary = store.getLastSyncSummary(),
                 pendingBufferCount = store.pendingCount(),
                 healthConnectAvailable = hcOk,
@@ -87,17 +125,23 @@ class PatientViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setServerUrl(url: String) {
-        store.setServerUrl(url)
-        _ui.value = _ui.value.copy(serverUrl = store.getServerUrl(), errorMessage = null)
+        if (_ui.value.session != null || _ui.value.busy) return
+        runCatching { validatedPatientEndpoint(url) }.onSuccess {
+            store.setServerUrl(it)
+            _ui.value = _ui.value.copy(serverUrl = it, errorMessage = null)
+        }.onFailure {
+            _ui.value = _ui.value.copy(errorMessage = it.message ?: "Check the hospital server address.")
+        }
     }
 
     fun selectAdapter(type: AdapterType) {
         _ui.value = _ui.value.copy(selectedAdapter = type, discoveredDevices = emptyList(), errorMessage = null)
     }
 
-    fun enroll(codeOrQrJson: String, consentAccepted: Boolean) {
+    fun enroll(codeOrQrJson: String, consentAccepted: Boolean, shareWearable: Boolean) {
+        if (_ui.value.busy || _ui.value.session != null) return
         viewModelScope.launch {
-            _ui.value = _ui.value.copy(errorMessage = null, statusMessage = "Enrolling with care team...")
+            _ui.value = _ui.value.copy(busy = true, errorMessage = null, statusMessage = "Connecting to your hospital…")
             try {
                 val parsedCode = if (codeOrQrJson.trim().startsWith("{")) {
                     JSONObject(codeOrQrJson.trim()).getString("code")
@@ -105,22 +149,25 @@ class PatientViewModel(app: Application) : AndroidViewModel(app) {
                     codeOrQrJson.trim()
                 }
                 val prefs = mapOf(
-                    "heart_rate" to true,
-                    "spo2" to true,
-                    "steps" to true,
-                    "sleep" to true,
+                    "heart_rate" to shareWearable,
+                    "spo2" to shareWearable,
+                    "steps" to shareWearable,
+                    "sleep" to shareWearable,
                     "checkins" to true
                 )
                 val sess = api.enrollWithCode(_ui.value.serverUrl, parsedCode, consentAccepted, prefs)
                 store.saveSession(sess)
                 BackgroundSyncWorker.schedulePeriodicSync(getApplication())
+                PatientReminderWorker.schedule(getApplication())
                 _ui.value = _ui.value.copy(
                     session = sess,
-                    statusMessage = "Enrolled successfully! Now connect your watch or choose a sync source."
+                    statusMessage = "Your hospital enrollment is active."
                 )
                 refreshDashboard()
             } catch (e: Exception) {
-                _ui.value = _ui.value.copy(errorMessage = e.message ?: "Enrollment failed")
+                _ui.value = _ui.value.copy(errorMessage = e.message ?: "Could not connect to your hospital.")
+            } finally {
+                _ui.value = _ui.value.copy(busy = false)
             }
         }
     }
@@ -179,7 +226,12 @@ class PatientViewModel(app: Application) : AndroidViewModel(app) {
                 }
 
                 // Register device on backend (or reuse existing registration)
-                val reg = api.registerDevice(
+                if (_ui.value.session?.patientToken != sess.patientToken) return@launch
+                val existing = store.getActiveDevice()?.takeIf {
+                    it.adapterType == snapshot.adapterType && it.deviceIdentifier == snapshot.deviceIdentifier
+                }
+                val reg = existing?.copy(batteryPct = snapshot.batteryPct, capabilities = snapshot.capabilities.map { it.wireValue })
+                    ?: api.registerDevice(
                     session = sess,
                     adapterType = snapshot.adapterType,
                     deviceName = snapshot.deviceName,
@@ -189,12 +241,13 @@ class PatientViewModel(app: Application) : AndroidViewModel(app) {
                     provenance = snapshot.provenance,
                     batteryPct = snapshot.batteryPct
                 )
+                if (_ui.value.session?.patientToken != sess.patientToken) return@launch
                 store.saveActiveDevice(reg)
                 store.enqueueMeasurements(reg.backendDeviceId, snapshot.measurements)
 
                 // Flush buffered batch to backend
                 val pending = store.getPendingBatch(reg.backendDeviceId)
-                var summaryText = "Collected ${snapshot.measurements.size} readings locally (buffered for upload)."
+                var summaryText = "No new readings were collected."
                 if (pending.isNotEmpty()) {
                     try {
                         val res = api.uploadTelemetryBatch(
@@ -213,6 +266,7 @@ class PatientViewModel(app: Application) : AndroidViewModel(app) {
                         summaryText = "Watch read OK (${snapshot.measurements.size} readings buffered offline — will auto-retry upload: ${netErr.message})"
                     }
                 }
+                if (_ui.value.session?.patientToken != sess.patientToken) return@launch
                 store.setLastSyncSummary(summaryText)
                 _ui.value = _ui.value.copy(
                     isSyncing = false,
@@ -280,31 +334,94 @@ class PatientViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun syncRegisteredDevice(triggerSpo2: Boolean = false) {
+        val device = _ui.value.activeDevice ?: return
+        connectAndSyncDevice(
+            DiscoveredWearable(device.adapterType, device.deviceName, device.deviceIdentifier),
+            triggerSpo2
+        )
+    }
+
     fun submitCheckin(
-        feelingScore: Int,
-        symptoms: List<String>,
-        medicationTaken: Boolean,
-        callbackRequested: Boolean,
-        callbackReason: String?,
-        notes: String
+        feeling: Int, energy: String, discomfort: String, sleep: String, medication: String,
+        symptom: String, notes: String
     ) {
+        val session = _ui.value.session ?: return
+        if (!session.consentGranted || !session.shareCheckins || session.status != "active") {
+            _ui.value = _ui.value.copy(errorMessage = "Check-in sharing is paused. Open Privacy to review it.")
+            return
+        }
+        if (_ui.value.busy) return
+        _ui.value = _ui.value.copy(busy = true, errorMessage = null)
+        val id = UUID.randomUUID().toString()
+        val form = JSONObject()
+            .put("client_submission_id", id)
+            .put("recorded_on", LocalDate.now().toString())
+            .put("feeling_score", feeling)
+            .put("energy", energy)
+            .put("discomfort", discomfort)
+            .put("sleep_quality", sleep)
+            .put("medication_status", medication)
+            .put("symptoms", JSONArray(if (symptom.isBlank()) emptyList<String>() else listOf(symptom.trim())))
+            .put("notes", notes.trim())
         viewModelScope.launch {
-            val sess = _ui.value.session ?: return@launch
-            _ui.value = _ui.value.copy(errorMessage = null, statusMessage = "Sending check-in...")
             try {
-                api.submitCheckin(sess, feelingScore, symptoms, medicationTaken, callbackRequested, callbackReason, notes)
+                withContext(Dispatchers.IO) { outbox.save(session.enrollmentId, id, form) }
+                val context = getApplication<Application>()
                 _ui.value = _ui.value.copy(
-                    statusMessage = if (callbackRequested) {
-                        "Callback request sent to your care team!"
-                    } else {
-                        "Daily check-in saved."
-                    }
+                    pendingCheckins = outbox.list(session.enrollmentId).values.toList(),
+                    checkinNotice = "Saved on this phone. Lumera will send your check-in when connected."
                 )
-                refreshDashboard()
-            } catch (e: Exception) {
-                _ui.value = _ui.value.copy(errorMessage = e.message)
+                outbox.send(context, session.enrollmentId, id)
+            } catch (error: Exception) {
+                _ui.value = _ui.value.copy(errorMessage = error.message ?: "Could not save your check-in.")
+            } finally {
+                _ui.value = _ui.value.copy(busy = false)
             }
         }
+    }
+
+    fun retryCheckins() {
+        val session = _ui.value.session ?: return
+        outbox.list(session.enrollmentId).keys.forEach {
+            outbox.send(getApplication(), session.enrollmentId, it, retry = true)
+        }
+        _ui.value = _ui.value.copy(checkinNotice = "Waiting to send your saved check-ins.")
+    }
+
+    fun recordCareResponse(id: String, response: String) {
+        patientAction {
+            api.recordCareResponse(it, id, JSONObject()
+                .put("response_date", LocalDate.now().toString()).put("response", response))
+        }
+    }
+
+    fun sendContact(kind: String, message: String, requestId: String) {
+        patientAction {
+            api.contactCareTeam(it, JSONObject()
+                .put("request_id", requestId).put("kind", kind).put("message", message.trim()))
+            _ui.value = _ui.value.copy(contactNotice = "Your request was received by the hospital system.")
+        }
+    }
+
+    private fun patientAction(action: suspend (EnrollmentSession) -> Unit) {
+        val session = _ui.value.session ?: return
+        if (_ui.value.busy) return
+        _ui.value = _ui.value.copy(busy = true, errorMessage = null, contactNotice = null)
+        viewModelScope.launch {
+            try {
+                action(session)
+                refreshDashboard()
+            } catch (error: Exception) {
+                _ui.value = _ui.value.copy(errorMessage = error.message ?: "Could not reach your hospital. Try again when connected.")
+            } finally {
+                _ui.value = _ui.value.copy(busy = false)
+            }
+        }
+    }
+
+    fun clearNotice() {
+        _ui.value = _ui.value.copy(errorMessage = null, checkinNotice = null, contactNotice = null)
     }
 
     fun updateSharingAndMonitoring(
@@ -354,18 +471,41 @@ class PatientViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun signOutLocal() {
-        BackgroundSyncWorker.cancelPeriodicSync(getApplication())
+        if (_ui.value.busy || _ui.value.isSyncing) return
+        val context = getApplication<Application>()
+        BackgroundSyncWorker.cancelPeriodicSync(context)
+        PatientReminderWorker.cancel(context)
+        WorkManager.getInstance(context).cancelAllWorkByTag(CheckinOutbox.WorkTag)
+        outbox.clear()
         store.clearSession()
-        _ui.value = _ui.value.copy(session = null, activeDevice = null, dashboardJson = null, statusMessage = "Signed out.")
+        _ui.value = PatientUiState(serverUrl = store.getServerUrl(), loadingSession = false)
+        refreshLocalState()
     }
 
     fun refreshDashboard() {
+        val session = _ui.value.session ?: return
         viewModelScope.launch {
-            val sess = _ui.value.session ?: return@launch
             try {
-                val dash = api.fetchPatientDashboard(sess)
-                _ui.value = _ui.value.copy(dashboardJson = dash)
+                val dash = api.fetchPatientDashboard(session)
+                if (_ui.value.session?.patientToken != session.patientToken) return@launch
+                store.cacheDashboard(dash)
+                val enrollment = dash.optJSONObject("enrollment")
+                val sharing = enrollment?.optJSONObject("sharing_preferences")
+                val updatedSession = session.copy(
+                    status = enrollment?.optString("status", session.status) ?: session.status,
+                    consentGranted = enrollment?.optInt("consent_granted", if (session.consentGranted) 1 else 0) != 0,
+                    shareHr = sharing?.optBoolean("heart_rate", session.shareHr) ?: session.shareHr,
+                    shareSpo2 = sharing?.optBoolean("spo2", session.shareSpo2) ?: session.shareSpo2,
+                    shareSteps = sharing?.optBoolean("steps", session.shareSteps) ?: session.shareSteps,
+                    shareSleep = sharing?.optBoolean("sleep", session.shareSleep) ?: session.shareSleep,
+                    shareCheckins = sharing?.optBoolean("checkins", session.shareCheckins) ?: session.shareCheckins
+                )
+                store.saveSession(updatedSession)
+                _ui.value = _ui.value.copy(dashboardJson = dash, cached = false, session = updatedSession)
             } catch (_: Exception) {
+                if (_ui.value.session?.patientToken == session.patientToken) {
+                    _ui.value = _ui.value.copy(cached = true)
+                }
             }
         }
     }

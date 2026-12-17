@@ -12,12 +12,16 @@ android {
         applicationId = "com.hc03.patient"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0-hc03"
+        versionCode = 2
+        versionName = "1.1.0-lumera"
+        manifestPlaceholders["allowCleartext"] = "false"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
+        debug {
+            manifestPlaceholders["allowCleartext"] = "true"
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
@@ -38,6 +42,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     testOptions {

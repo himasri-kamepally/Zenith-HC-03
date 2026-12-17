@@ -5,13 +5,13 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-val PaperBg = Color(0xFFF7F6F2)
+val PaperBg = Color(0xFFF7F8F5)
 val PaperCard = Color(0xFFFFFFFF)
-val PaperSubtle = Color(0xFFF2F0EA)
-val DeepTeal = Color(0xFF0F5E59)
+val PaperSubtle = Color(0xFFEEF2EA)
+val DeepTeal = Color(0xFF103E40)
 val DeepTealSoft = Color(0xFFE6F1F0)
-val InkPrimary = Color(0xFF1A1917)
-val InkSecondary = Color(0xFF57544E)
+val InkPrimary = Color(0xFF102124)
+val InkSecondary = Color(0xFF465859)
 val WarnAmber = Color(0xFF8A4408)
 val WarnAmberBg = Color(0xFFFDF7EC)
 val DangerRed = Color(0xFF9F1C1C)
