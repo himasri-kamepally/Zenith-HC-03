@@ -377,7 +377,7 @@ class H3ApplicationService:
             "items": [dict(r) for r in rows],
         }
 
-    def get_patient_detail(self, encounter_id: str) -> dict[str, Any]:
+    def get_patient_detail(self, encounter_id: str, *, include_wearables: bool = True) -> dict[str, Any]:
         with self.db._connect() as conn:
             row = conn.execute("SELECT * FROM encounters_index WHERE encounter_id = ?", (encounter_id,)).fetchone()
             if not row:
@@ -432,7 +432,7 @@ class H3ApplicationService:
         if enr_row:
             enr_dict = dict(enr_row)
             enr_active = enr_dict["status"] == "active"
-            ws = self._get_wearable_service()
+            ws = self._get_wearable_service() if include_wearables else None
             if ws is not None:
                 try:
                     wearable_summary = ws.get_patient_portal_dashboard(enr_dict["enrollment_id"])

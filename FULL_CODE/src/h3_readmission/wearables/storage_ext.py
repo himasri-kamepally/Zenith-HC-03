@@ -105,6 +105,32 @@ def init_wearable_schema(conn: sqlite3.Connection) -> None:
         );
         CREATE INDEX IF NOT EXISTS idx_chk_enr ON patient_checkins(enrollment_id, submitted_at DESC);
 
+        CREATE TABLE IF NOT EXISTS patient_checkin_details (
+            checkin_id TEXT PRIMARY KEY,
+            details_json TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS patient_care_plans (
+            enrollment_id TEXT PRIMARY KEY,
+            plan_json TEXT NOT NULL,
+            published_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS patient_care_responses (
+            enrollment_id TEXT NOT NULL,
+            item_id TEXT NOT NULL,
+            response_date TEXT NOT NULL,
+            response TEXT NOT NULL,
+            recorded_at TEXT NOT NULL,
+            PRIMARY KEY (enrollment_id, item_id, response_date)
+        );
+        CREATE TABLE IF NOT EXISTS patient_contact_requests (
+            enrollment_id TEXT NOT NULL,
+            request_id TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            message TEXT NOT NULL,
+            received_at TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'received',
+            PRIMARY KEY (enrollment_id, request_id)
+        );
         CREATE TABLE IF NOT EXISTS monitoring_events (
             event_id TEXT PRIMARY KEY,
             enrollment_id TEXT NOT NULL,

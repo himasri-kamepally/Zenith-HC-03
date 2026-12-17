@@ -20,6 +20,7 @@ from h3_readmission.wearables.recovery_engine import (
     analyze_longitudinal_recovery,
     build_synthetic_scenario_measurements,
     generate_grounded_report,
+    normalize_measurement,
 )
 
 
@@ -591,20 +592,27 @@ class WearableCareService:
         notes: str,
         provenance: str = "patient_reported",
         trigger_agent: bool = True,
+        client_submission_id: str | None = None,
+        details: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         enr = self.get_enrollment(enrollment_id)
+        prefs = enr["sharing_preferences"]
+        if provenance == "patient_reported" and (not enr["consent_granted"] or not prefs.get("checkins", True)):
+            raise ConflictError("Check-in sharing is paused. Review your privacy settings.")
         if enr["status"] != "active":
             raise ConflictError("Cannot submit check-in for non-active enrollment.")
         now = self._now()
-        chk_id = f"chk-{uuid.uuid4().hex[:10]}"
-        evt_id = f"evt-{uuid.uuid4().hex[:10]}"
+        key = uuid.uuid5(uuid.NAMESPACE_URL, f"lumera:{enrollment_id}:{client_submission_id}") if client_submission_id else uuid.uuid4()
+        chk_id = f"chk-{key.hex}"
+        evt_id = f"evt-{key.hex}"
         with self.app.db._connect() as conn:
-            conn.execute(
+            written = conn.execute(
                 """
                 INSERT INTO patient_checkins(
                     checkin_id, enrollment_id, entity_patient_id, submitted_at, feeling_score,
                     symptoms_json, medication_taken, callback_requested, callback_reason, notes, provenance
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(checkin_id) DO NOTHING
                 """,
                 (
                     chk_id,
@@ -620,6 +628,15 @@ class WearableCareService:
                     provenance,
                 ),
             )
+            if not written.rowcount:
+                timestamp = conn.execute(
+                    "SELECT submitted_at FROM patient_checkins WHERE checkin_id = ?", (chk_id,)
+                ).fetchone()["submitted_at"]
+                return {"checkin_id": chk_id, "event_id": evt_id, "submitted_at": timestamp, "agent_result": None}
+            if details:
+                conn.execute(
+                    "INSERT INTO patient_checkin_details VALUES (?, ?)", (chk_id, json.dumps(details))
+                )
             conn.execute(
                 """
                 INSERT INTO monitoring_events(
@@ -651,12 +668,15 @@ class WearableCareService:
     def list_checkins(self, enrollment_id: str, limit: int = 50) -> list[dict[str, Any]]:
         with self.app.db._connect() as conn:
             rows = conn.execute(
-                "SELECT * FROM patient_checkins WHERE enrollment_id = ? ORDER BY submitted_at DESC LIMIT ?",
+                """SELECT c.*, d.details_json FROM patient_checkins c
+                   LEFT JOIN patient_checkin_details d USING (checkin_id)
+                   WHERE c.enrollment_id = ? ORDER BY c.submitted_at DESC LIMIT ?""",
                 (enrollment_id, limit),
             ).fetchall()
         out = []
         for r in rows:
             d = dict(r)
+            d.update(json.loads(d.pop("details_json") or "{}"))
             d["symptoms"] = json.loads(d.pop("symptoms_json") or "[]")
             d["medication_taken"] = bool(d["medication_taken"])
             d["callback_requested"] = bool(d["callback_requested"])
@@ -776,10 +796,10 @@ class WearableCareService:
         enr = self.get_enrollment(enrollment_id)
         devices = self.list_devices(enrollment_id)
         measurements = self.list_measurements(enrollment_id, limit=500)
-        checkins = self.list_checkins(enrollment_id, limit=10)
+        checkins = self.list_checkins(enrollment_id, limit=30)
         analytics = analyze_longitudinal_recovery(measurements, checkins, devices)
         interventions = self.orchestrator.tool_get_previous_interventions(enr["encounter_id"])
-        rec_detail = self.app.get_patient_detail(enr["encounter_id"])
+        rec_detail = self.app.get_patient_detail(enr["encounter_id"], include_wearables=False)
         weekly_rep = generate_grounded_report(enr, rec_detail, analytics, interventions, [], window_type="weekly", audience="patient")
         daily_rep = generate_grounded_report(enr, rec_detail, analytics, interventions, [], window_type="daily", audience="patient")
 
@@ -789,8 +809,29 @@ class WearableCareService:
                 (enrollment_id,),
             ).fetchone()
 
+        portal = self.get_patient_care(enrollment_id)
+        # Never mix synthetic demonstration readings into the device display.
+        visible_measurements = []
+        for row in measurements:
+            if row["provenance"] != "hardware_test":
+                continue
+            normalized = normalize_measurement(row)
+            if normalized["is_valid"]:
+                visible_measurements.append({
+                    "type": normalized["measurement_type"],
+                    "value": normalized["normalized_value"],
+                    "unit": normalized["normalized_unit"],
+                    "measured_at": row["measured_at"],
+                    "device_id": row["device_id"],
+                    "source_adapter": row["source_adapter"],
+                    "metadata": row["metadata"],
+                })
+        active_checkins = [c for c in checkins if c["provenance"] == "patient_reported"]
         return {
-            "enrollment": enr,
+            **portal,
+            "measurement_history": visible_measurements,
+            "patient_checkins": active_checkins,
+            "enrollment": {k: v for k, v in enr.items() if k not in {"patient_token_jti", "created_by"}},
             "devices": devices,
             "last_sync": dict(last_sync) if last_sync else None,
             "analytics_summary": {
@@ -811,8 +852,125 @@ class WearableCareService:
             "recent_checkins": checkins,
             "daily_report": daily_rep,
             "weekly_report": weekly_rep,
-            "non_emergency_notice": "Not an emergency response service. Contact emergency medical services for acute chest pain or severe shortness of breath.",
+            "non_emergency_notice": "For an emergency, call your local emergency number. Messages are reviewed during care-team hours.",
         }
+
+    def get_patient_care(self, enrollment_id: str) -> dict[str, Any]:
+        enr = self.get_enrollment(enrollment_id)
+        with self.app.db._connect() as conn:
+            discharge = conn.execute(
+                """SELECT encounter_id, discharge_date, department, followup_scheduled_clean,
+                          n_discharge_medications FROM encounters_index WHERE encounter_id = ?""",
+                (enr["encounter_id"],),
+            ).fetchone()
+            plan = conn.execute(
+                "SELECT plan_json, published_at FROM patient_care_plans WHERE enrollment_id = ?", (enrollment_id,)
+            ).fetchone()
+            responses = conn.execute(
+                """SELECT item_id, response_date, response, recorded_at FROM patient_care_responses
+                   WHERE enrollment_id = ? ORDER BY response_date DESC LIMIT 300""", (enrollment_id,)
+            ).fetchall()
+            requests = conn.execute(
+                """SELECT request_id, kind, message, received_at, status FROM patient_contact_requests
+                   WHERE enrollment_id = ? ORDER BY received_at DESC LIMIT 30""", (enrollment_id,)
+            ).fetchall()
+            approved = conn.execute(
+                """SELECT status, reviewed_at FROM proposed_care_changes
+                   WHERE enrollment_id = ? AND status IN ('approved', 'applied')
+                   ORDER BY reviewed_at DESC LIMIT 10""", (enrollment_id,)
+            ).fetchall()
+        return {
+            "hospital_name": self.app.cfg.get("hospital_name"),
+            "discharge_record": dict(discharge) if discharge else {},
+            "monitoring_days": 30,
+            "care_plan": {**json.loads(plan["plan_json"]), "published_at": plan["published_at"]} if plan else {},
+            "care_responses": [dict(row) for row in responses],
+            "contact_requests": [dict(row) for row in requests],
+            "approved_reviews": [dict(row) for row in approved],
+        }
+
+    def publish_patient_care_plan(self, enrollment_id: str, plan: dict, actor: str, role: str) -> dict:
+        self.get_enrollment(enrollment_id)
+        if len({item["id"] for item in plan["items"]}) != len(plan["items"]):
+            raise ValueError("Use a unique identifier for each care plan item.")
+        now = self._now()
+        with self.app.db._connect() as conn:
+            conn.execute(
+                """INSERT INTO patient_care_plans VALUES (?, ?, ?)
+                   ON CONFLICT(enrollment_id) DO UPDATE SET
+                       plan_json = excluded.plan_json, published_at = excluded.published_at""",
+                (enrollment_id, json.dumps(plan), now),
+            )
+            self.app.db.append_audit(
+                actor=actor, actor_role=role, action="PATIENT_CARE_PLAN_PUBLISHED",
+                target_type="monitoring_enrollment", target_id=enrollment_id,
+                previous_state=None, updated_state="published",
+                reason="Staff published a patient-facing care plan",
+                config_version=str(self.app.cfg.get("version", "1.0.0")),
+                model_version=self.app.engine.version, conn=conn,
+            )
+            conn.commit()
+        return {"published_at": now}
+
+    def record_patient_care_response(self, enrollment_id: str, item_id: str, day: str, response: str) -> dict:
+        if self.get_enrollment(enrollment_id)["status"] != "active":
+            raise ConflictError("Monitoring is paused.")
+        now = self._now()
+        with self.app.db._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            plan = conn.execute(
+                "SELECT plan_json FROM patient_care_plans WHERE enrollment_id = ?", (enrollment_id,)
+            ).fetchone()
+            items = json.loads(plan["plan_json"])["items"] if plan else []
+            kind = next((item["kind"] for item in items if item["id"] == item_id), None)
+            if response not in {"medication": {"taken", "missed"}, "task": {"done"}}.get(kind, set()):
+                raise ValueError("This response is unavailable for the published care item.")
+            conn.execute(
+                """INSERT INTO patient_care_responses VALUES (?, ?, ?, ?, ?)
+                   ON CONFLICT(enrollment_id, item_id, response_date) DO UPDATE SET
+                       response = excluded.response, recorded_at = excluded.recorded_at""",
+                (enrollment_id, item_id, day, response, now),
+            )
+            conn.commit()
+        return {"response": response, "recorded_at": now}
+
+    def submit_patient_contact(self, enrollment_id: str, request_id: str, kind: str, message: str) -> dict:
+        enr = self.get_enrollment(enrollment_id)
+        if enr["status"] in {"revoked", "terminated"}:
+            raise ConflictError("Contact your hospital to reconnect your account.")
+        if kind == "concern" and not message.strip():
+            raise ValueError("Describe the concern you would like to share.")
+        now = self._now()
+        event_id = f"evt-{uuid.uuid5(uuid.NAMESPACE_URL, f'lumera:contact:{enrollment_id}:{request_id}').hex}"
+        with self.app.db._connect() as conn:
+            inserted = conn.execute(
+                """INSERT INTO patient_contact_requests (enrollment_id, request_id, kind, message, received_at)
+                   VALUES (?, ?, ?, ?, ?) ON CONFLICT(enrollment_id, request_id) DO NOTHING""",
+                (enrollment_id, request_id, kind, message, now),
+            ).rowcount
+            if inserted:
+                conn.execute(
+                    """INSERT INTO monitoring_events (event_id, enrollment_id, entity_patient_id, event_type,
+                           severity, payload_json, created_at) VALUES (?, ?, ?, ?, 'info', ?, ?)""",
+                    (event_id, enrollment_id, enr["entity_patient_id"], f"patient_{kind}",
+                     json.dumps({"request_id": request_id}), now),
+                )
+            row = conn.execute(
+                "SELECT received_at, status FROM patient_contact_requests WHERE enrollment_id = ? AND request_id = ?",
+                (enrollment_id, request_id),
+            ).fetchone()
+            conn.commit()
+        return dict(row)
+
+    def set_patient_contact_status(self, enrollment_id: str, request_id: str, status: str) -> dict:
+        with self.app.db._connect() as conn:
+            if not conn.execute(
+                "UPDATE patient_contact_requests SET status = ? WHERE enrollment_id = ? AND request_id = ?",
+                (status, enrollment_id, request_id),
+            ).rowcount:
+                raise KeyError("Request not found.")
+            conn.commit()
+        return {"status": status}
 
     def get_hospital_monitoring_overview(self, discharge_week_start: str | None = None) -> dict[str, Any]:
         with self.app.db._connect() as conn:

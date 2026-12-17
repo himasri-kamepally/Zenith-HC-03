@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from datetime import date, datetime
+from uuid import UUID
+
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -90,6 +93,44 @@ class PatientCheckinRequest(BaseModel):
     callback_requested: bool = False
     callback_reason: str | None = Field(None, max_length=300)
     notes: str = Field("", max_length=600)
+    client_submission_id: UUID | None = None
+    recorded_on: date | None = None
+    energy: Literal["low", "moderate", "high"] | None = None
+    discomfort: Literal["none", "mild", "moderate", "severe"] | None = None
+    sleep_quality: Literal["poor", "fair", "good"] | None = None
+    medication_status: Literal["taken", "missed", "not_applicable"] | None = None
+
+
+class CarePlanItem(BaseModel):
+    id: str = Field(..., pattern=r"^[a-zA-Z0-9_-]{1,64}$")
+    kind: Literal["instruction", "task", "medication", "appointment", "message"]
+    title: str = Field(..., min_length=1, max_length=120)
+    instructions: str = Field("", max_length=1200)
+    schedule: str = Field("", max_length=240)
+    scheduled_at: datetime | None = None
+    daily: bool = False
+
+
+class PatientCarePlan(BaseModel):
+    patient_name: str = Field("", max_length=100)
+    care_team: str = Field("", max_length=160)
+    hospital_phone: str = Field("", pattern=r"^[+0-9(). -]{0,32}$")
+    items: list[CarePlanItem] = Field(default_factory=list, max_length=100)
+
+
+class PatientCareResponse(BaseModel):
+    response: Literal["done", "taken", "missed"]
+    response_date: date
+
+
+class PatientContactRequest(BaseModel):
+    request_id: UUID
+    kind: Literal["callback", "concern"]
+    message: str = Field("", max_length=600)
+
+
+class PatientContactStatus(BaseModel):
+    status: Literal["received", "in_review", "resolved"]
 
 
 class RecoveryScenarioLoadRequest(BaseModel):
