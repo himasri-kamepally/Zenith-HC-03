@@ -41,3 +41,19 @@ For the physical check, install the debug APK on a test Android phone and use a 
 ## AWS readiness
 
 The Android app can use a configured HTTPS HC-03 endpoint without code changes. Production readiness still requires a deployed endpoint with a trusted certificate, managed signing keys and application secrets, a hospital identity and access model, persistent database storage and backups, and validation of the deployed system. The existing staff authentication uses prototype identities. Release distribution and testing with real patient data remain separate from the synthetic verification in this phase.
+
+## Verification results
+
+- Android API 36 emulator installed and launched the signed debug APK. Verified synthetic invitation redemption against the HC-03 API, the linked discharge record, the Day 7 Home screen, and a check-in captured without Wi-Fi or mobile data. After reconnection, the API accepted the queued check-in and the app displayed it in history.
+- The Android debug and unsigned release builds completed. Android SDK signature verification passed for the debug APK. The release manifest disables cleartext traffic and Android backup.
+- Across runs, all 45 backend tests passed. The first full run passed 41 and ran out of space during four wearable tests. After reclaiming temporary space, the wearable suite passed all 5 cases. The new synthetic patient test verified invite reissue, consent, retry deduplication, staff publication, task recording, callback status, report endpoints and unchanged discharge prediction.
+- Four Android JUnit protocol tests and four hospital frontend tests passed. TypeScript checking and the production frontend build passed. Vite reported a large-chunk warning.
+- A headless browser test published an update from the staff care-plan panel and moved a synthetic concern into review. The patient API returned both changes.
+- The frozen model reproduced all 5,486 submission scores with a maximum absolute difference of `0.0`.
+- Signed debug APK SHA-256 `e219de0486e5ded0a6e0fa4c12d2a3b64095846fdf128a02a289fd0bfe08697d`.
+- Unsigned release APK SHA-256 `531b86d9aa275e543c54b7e887d876ccb8aa754acaf6fa1123adb71d3c85aa76`.
+- In the Android app, verified task completion, callback receipt and request status, privacy saving, and the daily and weekly report views. The verification database held one check-in, one completed task response, and one callback for the emulator test.
+- The API 36 capture set includes enrollment, discharge, Home, Health, device setup, Care, Messages, contact, check-in history, reports and Settings. The Health screen showed an explicit empty state because the emulator had no physical readings.
+- Physical Android testing, Fire-Boltt FB BSW052 pairing and real device-to-hospital telemetry, Health Connect import with a real provider, and timing of Android reminders still need a hardware pass.
+- The app restored the patient session after a confirmed cold start. The emulator lost its ADB connection during the last sign-out step when the host drive filled again. Sign-out completion and notification delivery were not verified.
+- The emulator ran with a temporary read-only overlay. Lossless NTFS compression was applied to its existing RAM snapshot and disk image to recover host space.
