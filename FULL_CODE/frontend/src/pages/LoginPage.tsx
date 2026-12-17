@@ -1,9 +1,11 @@
-import React, { useState } from "react";
-import { ArrowRight, Check } from "lucide-react";
+import React, { Suspense, lazy, useRef, useState } from "react";
+import { motion, useInView, useReducedMotion, useScroll, useSpring, useTransform } from "framer-motion";
+import { ArrowRight, Check, Activity, ShieldCheck, Cpu, Watch, GitBranch, Smartphone } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { ApiError } from "../api/client";
 import { BrandLogo } from "../components/VisualWidgets";
-import heroImg from "../assets/hospital_hero.jpg";
+
+const Scene3D = lazy(() => import("../components/Scene3D"));
 
 const DEMO_ROLES = [
   { username: "coordinator", title: "Maya", role: "Care coordinator", desc: "Builds Monday call lists, resolves duplicates, and balances nurse/pharmacist assignments." },
@@ -13,11 +15,65 @@ const DEMO_ROLES = [
   { username: "admin", title: "Hospital admin", role: "Operations administrator", desc: "Adjusts weekly outreach capacity, team availability, and configuration snapshots." },
 ];
 
+const CAPABILITIES = [
+  {
+    num: "01",
+    title: "Calibrated Discharge Prediction",
+    desc: "Frozen CatBoostClassifier (h3_prod_v1.0.0) trained on 20,044 synthetic discharges with 95 discharge-only features and zero target leakage.",
+    stat: "0.4923 vs 0.4046 baseline",
+    bars: [68, 78, 86, 94],
+    accent: false,
+  },
+  {
+    num: "02",
+    title: "Index-Prior Probability Calibration",
+    desc: "Log-odds intercept shift aligns predicted readmission odds to target index prevalence without altering patient rank ordering.",
+    stat: "ECE 0.0147 (-64.8%)",
+    bars: [88, 62, 41, 24],
+    accent: true,
+  },
+  {
+    num: "03",
+    title: "Nurse-Actionable TreeSHAP",
+    desc: "Raw log-odds attributions paired with observable patient facts, missing-lab alerts, and statistical-only caveats.",
+    stat: "5,486 explanations ready",
+    bars: [54, 72, 61, 83],
+    accent: false,
+  },
+  {
+    num: "04",
+    title: "Wearable & Check-in Continuity",
+    desc: "Native Android companion app verified on Fire-Boltt FB BSW052 BLE and Health Connect; feeds a separate operational priority layer.",
+    stat: "Frozen risk unchanged",
+    bars: [44, 58, 77, 90],
+    accent: true,
+  },
+  {
+    num: "05",
+    title: "Staff-Aware Agentic Replanning",
+    desc: "Deterministic 13-tool orchestrator adapts safely when a pharmacist becomes unavailable (DEFERRED-PHARMACIST) within the 50/week cap.",
+    stat: "SHA-256 audit logged",
+    bars: [70, 64, 85, 96],
+    accent: false,
+  },
+];
+
 export const LoginPage: React.FC = () => {
   const { login } = useAuth();
   const [username, setUsername] = useState("coordinator");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  const reducedMotion = Boolean(useReducedMotion());
+  const heroRef = useRef<HTMLElement>(null);
+  const heroInView = useInView(heroRef, { amount: 0.1 });
+
+  const previewRef = useRef<HTMLElement>(null);
+  const { scrollYProgress } = useScroll({ target: previewRef, offset: ["start end", "end start"] });
+  const smoothScroll = useSpring(scrollYProgress, { stiffness: 120, damping: 24, restDelta: 0.001 });
+  const previewRotateX = useTransform(smoothScroll, [0, 0.5, 1], reducedMotion ? [0, 0, 0] : [10, 0, -4]);
+  const previewScale = useTransform(smoothScroll, [0, 0.5, 1], reducedMotion ? [1, 1, 1] : [0.94, 1, 0.98]);
+  const previewY = useTransform(smoothScroll, [0, 0.5, 1], reducedMotion ? [0, 0, 0] : [28, 0, -14]);
 
   const handleEnter = async (selectedUser = username) => {
     setError(null);
@@ -32,106 +88,66 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div style={{ minHeight: "100vh", background: "var(--paper-bg)", color: "var(--ink-primary)" }}>
-      {/* Quiet Top Navigation */}
-      <header
-        style={{
-          borderBottom: "1px solid var(--hairline)",
-          background: "rgba(247, 246, 242, 0.92)",
-          backdropFilter: "blur(8px)",
-          position: "sticky",
-          top: 0,
-          zIndex: 20,
-        }}
-      >
-        <div
-          style={{
-            maxWidth: 1200,
-            margin: "0 auto",
-            padding: "14px 28px",
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            gap: 16,
-            flexWrap: "wrap",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <BrandLogo />
+    <div className="bg-page bg-grain min-h-screen text-[#18324A] relative overflow-x-clip">
+      {/* 1. Floating Pill Navigation (glass-nav) */}
+      <div className="sticky top-4 z-30 px-4 sm:px-8 pt-4">
+        <header className="glass-nav max-w-6xl mx-auto rounded-full px-5 py-2.5 flex items-center justify-between gap-4 flex-wrap">
+          <div className="flex items-center gap-3">
+            <BrandLogo size={30} />
             <div>
-              <div style={{ fontWeight: 600, fontSize: 14.5, letterSpacing: "-0.01em" }}>Chandrapuri District Hospital</div>
-              <div style={{ fontSize: 12, color: "var(--ink-muted)" }}>Readmission triage workbench</div>
+              <div className="font-semibold text-[14px] leading-tight text-[#18324A]">Chandrapuri District Hospital</div>
+              <div className="text-[11.5px] text-[#526575]">HC-03 Readmission &amp; Continuity Workbench</div>
             </div>
           </div>
 
-          <nav style={{ display: "flex", alignItems: "center", gap: 24, flexWrap: "wrap" }} aria-label="Landing sections">
-            <a href="#preview" style={{ fontSize: 13.5, color: "var(--ink-secondary)", textDecoration: "none", fontWeight: 500 }}>Call sheet</a>
-            <a href="#workflow" style={{ fontSize: 13.5, color: "var(--ink-secondary)", textDecoration: "none", fontWeight: 500 }}>Clinical safety</a>
-            <a href="#roles" style={{ fontSize: 13.5, color: "var(--ink-secondary)", textDecoration: "none", fontWeight: 500 }}>Staff roles</a>
-            <button type="button" className="btn btn-primary" onClick={() => handleEnter(username)} disabled={loading}>
-              {loading ? "Opening..." : "Open workbench"} <ArrowRight size={14} />
-            </button>
+          <nav aria-label="Landing sections" className="hidden md:flex items-center gap-6 text-[13.5px] font-medium text-[#526575]">
+            <a href="#capabilities" className="hover:text-[#18324A] transition-colors">Capabilities</a>
+            <a href="#preview" className="hover:text-[#18324A] transition-colors">Platform</a>
+            <a href="#roadmap" className="hover:text-[#18324A] transition-colors">Roadmap</a>
+            <a href="#roles" className="hover:text-[#18324A] transition-colors">Staff roles</a>
           </nav>
-        </div>
-      </header>
 
-      {/* Editorial Scene Hero */}
-      <section
-        style={{
-          position: "relative",
-          minHeight: 560,
-          display: "flex",
-          alignItems: "center",
-          borderBottom: "1px solid var(--hairline)",
-          overflow: "hidden",
-          background: "#ebe7df",
-        }}
-      >
-        <img
-          src={heroImg}
-          alt="Sunlit hospital care station at Chandrapuri District Hospital"
-          style={{
-            position: "absolute",
-            inset: 0,
-            width: "100%",
-            height: "100%",
-            objectFit: "cover",
-            objectPosition: "center right",
-          }}
-        />
-        {/* Calm left-side reading veil so headline sits cleanly on the plaster negative space */}
-        <div
-          aria-hidden="true"
-          style={{
-            position: "absolute",
-            inset: 0,
-            background: "linear-gradient(90deg, rgba(247, 246, 242, 0.96) 0%, rgba(247, 246, 242, 0.88) 42%, rgba(247, 246, 242, 0.12) 72%, rgba(247, 246, 242, 0.0) 100%)",
-          }}
-        />
+          <button
+            type="button"
+            className="btn btn-primary rounded-full px-5 py-2 text-[13px]"
+            onClick={() => handleEnter(username)}
+            disabled={loading}
+          >
+            {loading ? "Entering..." : "Enter Dashboard"} <ArrowRight size={14} />
+          </button>
+        </header>
+      </div>
 
-        <div style={{ position: "relative", zIndex: 1, maxWidth: 1200, width: "100%", margin: "0 auto", padding: "56px 28px" }}>
-          <div style={{ maxWidth: 520 }}>
-            <div style={{ fontSize: 13, fontWeight: 500, color: "var(--accent)", marginBottom: 12 }}>
-              Chandrapuri District Hospital · Offline synthetic prototype
+      {/* 2. Hero Section (min-h-[92vh]) with Lazy R3F Core */}
+      <section ref={heroRef} className="relative min-h-[88vh] flex items-center px-5 sm:px-8 py-12 overflow-hidden">
+        <Suspense fallback={null}>
+          <Scene3D inView={heroInView} reducedMotion={reducedMotion} />
+        </Suspense>
+
+        <div className="relative z-10 max-w-6xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+          {/* Left Hero Editorial Copy */}
+          <motion.div
+            initial={reducedMotion ? false : { opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45 }}
+            className="lg:col-span-7 flex flex-col gap-5"
+          >
+            <div className="inline-flex items-center gap-2 self-start rounded-full glass-subtle px-3.5 py-1.5 text-[12px] font-medium text-[#287C78]">
+              <span className="w-2 h-2 rounded-full bg-[#287C78]" />
+              ZENITH&apos;26 HC-03 · Offline Synthetic Clinical Prototype
             </div>
-            <h1
-              style={{
-                margin: "0 0 16px",
-                fontSize: "clamp(32px, 4.2vw, 44px)",
-                fontWeight: 600,
-                lineHeight: 1.12,
-                letterSpacing: "-0.025em",
-                color: "var(--ink-primary)",
-              }}
-            >
-              Fifty outreach calls a week. Know who needs them most.
+
+            <h1 className="font-editorial text-[clamp(44px,6vw,70px)] leading-[0.98] font-normal text-[#18324A] m-0">
+              Predict risk earlier.{" "}
+              <span className="italic text-terracotta-gradient">Make every call count.</span>
             </h1>
-            <p style={{ margin: "0 0 24px", fontSize: 15.5, color: "var(--ink-secondary)", lineHeight: 1.6 }}>
-              Every week, over two hundred patients leave the wards while two nurses and one pharmacist can only follow up with fifty. This workbench turns discharge records into one clinician-reviewed Monday call list.
+
+            <p className="text-[16px] leading-relaxed text-[#526575] max-w-xl m-0">
+              Fifty outreach calls a week across two ward nurses and one pharmacist. We turn calibrated discharge predictions and post-discharge recovery signals into one clinician-reviewed Monday morning call list.
             </p>
 
             {error && (
-              <div className="banner banner-danger" role="alert" style={{ marginBottom: 16 }}>
+              <div className="banner banner-danger mb-0" role="alert">
                 {error}
               </div>
             )}
@@ -141,16 +157,13 @@ export const LoginPage: React.FC = () => {
                 e.preventDefault();
                 handleEnter(username);
               }}
-              style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}
+              className="flex flex-wrap items-end gap-3 pt-1"
             >
-              <div style={{ flex: "1 1 240px" }}>
-                <label htmlFor="login-user" style={{ display: "block", fontSize: 12.5, fontWeight: 500, color: "var(--ink-secondary)", marginBottom: 6 }}>
-                  Enter workbench as role
-                </label>
+              <label className="flex flex-col gap-1 text-[12.5px] font-medium text-[#526575]">
+                Enter Workbench as Role
                 <select
-                  id="login-user"
-                  className="select"
-                  style={{ width: "100%", height: 40 }}
+                  aria-label="Enter Workbench as Role"
+                  className="select min-w-[240px]"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                 >
@@ -160,156 +173,316 @@ export const LoginPage: React.FC = () => {
                     </option>
                   ))}
                 </select>
-              </div>
-              <button type="submit" className="btn btn-primary" disabled={loading} style={{ height: 40, padding: "0 20px" }}>
-                {loading ? "Opening..." : "Open care workbench"} <ArrowRight size={15} />
+              </label>
+
+              <button type="submit" className="btn btn-primary h-[39px] px-5" disabled={loading}>
+                {loading ? "Opening..." : "Open care workbench"} <ArrowRight size={14} />
               </button>
+
+              <a href="#preview" className="btn h-[39px] px-4 glass-panel">
+                Inspect workflow
+              </a>
             </form>
-          </div>
-        </div>
-      </section>
+          </motion.div>
 
-      {/* Full-Width Live Product Frame Preview */}
-      <section id="preview" style={{ maxWidth: 1200, margin: "0 auto", padding: "52px 28px 36px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 16, flexWrap: "wrap", marginBottom: 18 }}>
-          <div>
-            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 600, letterSpacing: "-0.015em" }}>
-              Monday morning call sheet, ready for rounds
-            </h2>
-            <p style={{ margin: "6px 0 0", fontSize: 14, color: "var(--ink-secondary)", maxWidth: 620 }}>
-              Duplicate registrations are consolidated into a single outreach slot, clinical safety flags stay visible regardless of rank, and each patient links to a plain-language care summary.
-            </p>
-          </div>
-          <div className="mono" style={{ fontSize: 12.5, color: "var(--ink-muted)" }}>
-            Model h3_prod_v1.0.0 · Calibrated probabilities
-          </div>
-        </div>
-
-        <div className="process-frame">
-          <div className="table-wrap" style={{ borderRadius: 8 }}>
-            <table className="clinical">
-              <thead>
-                <tr>
-                  <th>Priority</th>
-                  <th>Patient encounter</th>
-                  <th>Primary clinical driver</th>
-                  <th>30-day risk</th>
-                  <th>Assigned staff</th>
-                  <th>Recommended action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[
-                  { rank: "#1", enc: "IPD-6DJK3MO2", dx: "Heart failure (I50.0) · Left against medical advice · 6 prior stays", risk: "56.3%", staff: "Nurse-1", action: "Clinician escalation" },
-                  { rank: "#2", enc: "IPD-4PGAMFOI", dx: "Chronic kidney disease (N18.5) · Emergency admission", risk: "40.7%", staff: "Nurse-2", action: "Clinician escalation" },
-                  { rank: "#5", enc: "IPD-CQI01G92", dx: "Chronic kidney disease (N18.5) · 9 discharge medications", risk: "28.2%", staff: "Pharmacist-1", action: "Medication reconciliation" },
-                  { rank: "#9", enc: "IPD-LIG4VLSX", dx: "Pneumonia (J18.9) · No follow-up appointment scheduled", risk: "23.7%", staff: "Nurse-2", action: "Follow-up coordination" },
-                ].map((row) => (
-                  <tr key={row.enc}>
-                    <td className="mono" style={{ fontWeight: 600 }}>{row.rank}</td>
-                    <td className="mono" style={{ color: "var(--accent)", fontWeight: 600 }}>{row.enc}</td>
-                    <td style={{ color: "var(--ink-secondary)" }}>{row.dx}</td>
-                    <td className="mono" style={{ fontWeight: 600, color: "var(--danger)" }}>{row.risk}</td>
-                    <td style={{ color: "var(--ink-secondary)" }}>{row.staff}</td>
-                    <td style={{ fontWeight: 500 }}>{row.action}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      {/* Operational Boundaries & Clinical Workflow */}
-      <section id="workflow" style={{ maxWidth: 1200, margin: "0 auto", padding: "32px 28px 40px" }}>
-        <div className="grid-2" style={{ gap: 28, alignItems: "start" }}>
-          <div>
-            <h2 style={{ margin: "0 0 10px", fontSize: 22, fontWeight: 600, letterSpacing: "-0.015em" }}>
-              Designed around hospital constraints and clinical authority
-            </h2>
-            <p style={{ margin: "0 0 18px", fontSize: 14, color: "var(--ink-secondary)", lineHeight: 1.6 }}>
-              Prediction scores alone do not run a ward. The workbench enforces strict clinical boundaries so model outputs assist nurses, pharmacists, and doctors without making autonomous medical decisions.
-            </p>
-            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-              {[
-                "Every recommendation is reviewed and approved by hospital staff",
-                "Pharmacist medication reviews defer safely rather than shifting to nurses when unavailable",
-                "Missing lab values are flagged as uncertain data rather than clinical abnormalities",
-                "Readmission probability never replaces emergency triage or urgent assessment",
-              ].map((line) => (
-                <div key={line} style={{ display: "flex", alignItems: "flex-start", gap: 10, fontSize: 13.5, color: "var(--ink-primary)" }}>
-                  <Check size={16} style={{ color: "var(--accent)", marginTop: 2, flexShrink: 0 }} />
-                  <span>{line}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="panel" style={{ padding: "8px 20px" }}>
-            {[
-              { label: "Labeled training cohort", value: "20,044 stays", sub: "Strict discharge-time features with zero future leakage" },
-              { label: "Test cohort evaluated", value: "5,486 stays", sub: "26 Monday-to-Sunday discharge weeks" },
-              { label: "Weekly outreach limit", value: "50 unique patients", sub: "2 ward nurses + 1 pharmacist, configurable for surge scenarios" },
-              { label: "External API dependency", value: "None (100% offline)", sub: "Frozen CatBoost engine, TreeSHAP, and SQLite run locally" },
-            ].map((row, idx, arr) => (
-              <div
-                key={row.label}
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "baseline",
-                  gap: 16,
-                  padding: "14px 0",
-                  borderBottom: idx < arr.length - 1 ? "1px solid var(--hairline)" : "none",
-                }}
-              >
+          {/* Right Snapshot Brief Card */}
+          <motion.div
+            initial={reducedMotion ? false : { opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, delay: 0.08 }}
+            className="lg:col-span-5"
+          >
+            <div className="glass-panel rounded-[22px] p-6 flex flex-col gap-5">
+              <div className="flex items-center justify-between gap-3">
                 <div>
-                  <div style={{ fontWeight: 500, fontSize: 13.5 }}>{row.label}</div>
-                  <div style={{ fontSize: 12.5, color: "var(--ink-muted)" }}>{row.sub}</div>
+                  <div className="text-[12px] font-medium text-[#526575]">Chandrapuri Snapshot Brief</div>
+                  <div className="font-editorial text-[26px] leading-tight text-[#18324A] mt-0.5">
+                    Monday Outreach Envelope
+                  </div>
                 </div>
-                <div className="mono" style={{ fontWeight: 600, fontSize: 14, whiteSpace: "nowrap" }}>{row.value}</div>
+                <span className="badge badge-teal">CatBoost h3_prod_v1.0.0</span>
               </div>
-            ))}
-          </div>
+
+              {/* Circular SVG Gauge + Animated Signal Waveform */}
+              <div className="flex items-center gap-5">
+                <svg width="96" height="96" viewBox="0 0 96 96" aria-hidden="true" className="shrink-0">
+                  <circle cx="48" cy="48" r="38" fill="none" stroke="rgba(24, 50, 74, 0.09)" strokeWidth="8" />
+                  <circle
+                    cx="48"
+                    cy="48"
+                    r="38"
+                    fill="none"
+                    stroke="#287C78"
+                    strokeWidth="8"
+                    strokeLinecap="round"
+                    strokeDasharray={2 * Math.PI * 38}
+                    strokeDashoffset={2 * Math.PI * 38 * 0.24}
+                    transform="rotate(-90 48 48)"
+                  />
+                  <text x="48" y="47" textAnchor="middle" fontSize="20" fontWeight="700" fill="#18324A" className="num">
+                    50
+                  </text>
+                  <text x="48" y="62" textAnchor="middle" fontSize="11" fill="#526575">
+                    calls/wk
+                  </text>
+                </svg>
+
+                <div className="flex-1 min-w-0">
+                  <div className="text-[12px] font-medium text-[#526575] mb-1.5">
+                    Post-discharge continuity signal
+                  </div>
+                  <svg viewBox="0 0 220 46" className="w-full h-[46px]" aria-hidden="true">
+                    <path
+                      d="M4 28 L34 28 L46 28 L55 11 L66 39 L77 18 L86 28 L128 28 L138 19 L147 34 L158 14 L168 28 L216 28"
+                      fill="none"
+                      stroke="#287C78"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <circle cx="158" cy="14" r="3.5" fill="#C96A52" />
+                  </svg>
+                  <div className="text-[11.5px] text-[#526575] mt-1">
+                    Frozen discharge score preserved · Operational queue adapted
+                  </div>
+                </div>
+              </div>
+
+              {/* 3-Column glass-subtle Metric Strip (No nested backdrop blur) */}
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="glass-subtle rounded-[12px] p-3">
+                  <div className="text-[11px] text-[#526575]">Test Cohort</div>
+                  <div className="text-[18px] font-semibold num text-[#18324A] mt-0.5">5,486</div>
+                </div>
+                <div className="glass-subtle rounded-[12px] p-3">
+                  <div className="text-[11px] text-[#526575]">Holdout Score</div>
+                  <div className="text-[18px] font-semibold num text-[#287C78] mt-0.5">0.4923</div>
+                </div>
+                <div className="glass-subtle rounded-[12px] p-3">
+                  <div className="text-[11px] text-[#526575]">ECE Error</div>
+                  <div className="text-[18px] font-semibold num text-[#C96A52] mt-0.5">0.0147</div>
+                </div>
+              </div>
+            </div>
+          </motion.div>
         </div>
       </section>
 
-      {/* Direct Role Launchpad */}
-      <section id="roles" style={{ maxWidth: 1200, margin: "0 auto", padding: "16px 28px 64px" }}>
-        <h2 style={{ margin: "0 0 14px", fontSize: 20, fontWeight: 600, letterSpacing: "-0.015em" }}>
-          Enter by hospital role
-        </h2>
-        <div className="panel" style={{ padding: "4px 20px" }}>
-          {DEMO_ROLES.map((r, idx) => (
+      {/* 3. Capabilities / Intelligence Section (01-05) */}
+      <section id="capabilities" className="max-w-6xl mx-auto px-5 sm:px-8 py-14">
+        <div className="mb-8 max-w-2xl">
+          <div className="text-[12px] font-semibold uppercase tracking-wider text-[#287C78]">
+            Clinical Intelligence Pipeline
+          </div>
+          <h2 className="font-editorial text-[36px] leading-tight text-[#18324A] mt-1 mb-2 font-normal">
+            Built for transparent scoring, calibrated priorities, and <span className="italic text-[#287C78]">human oversight.</span>
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {CAPABILITIES.map((cap) => (
             <div
-              key={r.username}
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                gap: 16,
-                flexWrap: "wrap",
-                padding: "14px 0",
-                borderBottom: idx < DEMO_ROLES.length - 1 ? "1px solid var(--hairline)" : "none",
-              }}
+              key={cap.num}
+              className={`${cap.accent ? "glass-accent" : "glass-panel"} rounded-[18px] p-5 flex flex-col justify-between gap-4`}
             >
               <div>
-                <div style={{ fontWeight: 600, fontSize: 14 }}>
-                  {r.title} <span style={{ fontWeight: 400, color: "var(--ink-muted)" }}>· {r.role}</span>
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <span className="mono text-[12px] font-semibold text-[#C96A52]">{cap.num}</span>
+                  <span className="badge badge-neutral mono text-[11px]">{cap.stat}</span>
                 </div>
-                <div style={{ fontSize: 13, color: "var(--ink-secondary)", marginTop: 2 }}>{r.desc}</div>
+                <h3 className="text-[16px] font-semibold text-[#18324A] mb-1.5 mt-0">{cap.title}</h3>
+                <p className="text-[13px] text-[#526575] m-0 leading-relaxed">{cap.desc}</p>
               </div>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => handleEnter(r.username)}
-                disabled={loading}
-              >
-                Enter as {r.title} <ArrowRight size={13} />
-              </button>
+              <div className="flex items-end gap-1.5 h-8 pt-2 border-t border-[#DCE5E8]" aria-hidden="true">
+                {cap.bars.map((val, idx) => (
+                  <div
+                    key={idx}
+                    className="flex-1 rounded-t"
+                    style={{
+                      height: `${Math.max(20, val)}%`,
+                      background: idx === cap.bars.length - 1 ? "#287C78" : "#B9D7E8",
+                    }}
+                  />
+                ))}
+              </div>
             </div>
           ))}
         </div>
+      </section>
+
+      {/* 4. Platform Preview Section with Spring Scroll Tilt */}
+      <section ref={previewRef} id="preview" className="max-w-6xl mx-auto px-5 sm:px-8 py-12">
+        <div className="text-center max-w-2xl mx-auto mb-8">
+          <div className="text-[12px] font-semibold uppercase tracking-wider text-[#287C78]">Unified Workflow</div>
+          <h2 className="font-editorial text-[36px] leading-tight text-[#18324A] mt-1 mb-2 font-normal">
+            Predict before discharge. Monitor after. Adapt safely.
+          </h2>
+        </div>
+
+        {/* 4-Step Horizontal Pathway */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-8">
+          {[
+            { icon: Cpu, label: "1. Discharge Scoring", detail: "95 clean features + duplicate collapse" },
+            { icon: Activity, label: "2. 50-Patient Queue", detail: "Nurse & pharmacist capacity check" },
+            { icon: Watch, label: "3. Recovery Signals", detail: "FB BSW052 BLE + synthetic drift" },
+            { icon: ShieldCheck, label: "4. Reviewer Sign-Off", detail: "DEFERRED-PHARMACIST & SHA-256 log" },
+          ].map((step) => {
+            const Icon = step.icon;
+            return (
+              <div key={step.label} className="glass-subtle rounded-[14px] p-4 flex items-start gap-3">
+                <span className="p-2 rounded-lg bg-[#E3EFF5] text-[#287C78] shrink-0">
+                  <Icon size={16} />
+                </span>
+                <div>
+                  <div className="text-[13px] font-semibold text-[#18324A]">{step.label}</div>
+                  <div className="text-[12px] text-[#526575] mt-0.5">{step.detail}</div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* 3D Perspective-Tilted Dashboard Preview */}
+        <div style={{ perspective: 1100 }}>
+          <motion.div
+            style={{
+              rotateX: previewRotateX,
+              scale: previewScale,
+              y: previewY,
+            }}
+            className="glass-panel rounded-[22px] p-6"
+          >
+            <div className="flex items-center justify-between gap-4 pb-4 border-b border-[#DCE5E8] flex-wrap">
+              <div>
+                <div className="text-[12px] text-[#526575]">Representative Monday Morning Triage Sheet (Simulated Preview)</div>
+                <div className="text-[16px] font-semibold text-[#18324A]">Week 2025-11-24 · Top 50 Outreach Queue</div>
+              </div>
+              <span className="badge badge-ok">2 Nurses · 1 Pharmacist · 50 Cap Enforced</span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4">
+              <div className="glass-subtle rounded-[14px] p-4">
+                <div className="text-[12px] text-[#526575]">Clinical Discharge Context</div>
+                <div className="text-[14px] font-semibold text-[#18324A] mt-1">COPD / CHF · 11 Meds</div>
+                <div className="text-[12.5px] text-[#526575] mt-1">Missing follow-up · 2 prior admits (6m)</div>
+              </div>
+              <div className="glass-subtle rounded-[14px] p-4">
+                <div className="text-[12px] text-[#526575]">Calibrated Discharge Risk</div>
+                <div className="text-[22px] font-semibold num text-[#C96A52] mt-1">56.32%</div>
+                <div className="text-[12px] text-[#526575]">Frozen CatBoost (never overwritten)</div>
+              </div>
+              <div className="glass-subtle rounded-[14px] p-4">
+                <div className="text-[12px] text-[#526575]">Agent Proposed Coordination</div>
+                <div className="text-[14px] font-semibold text-[#287C78] mt-1">Escalated Nurse Outreach</div>
+                <div className="text-[12px] text-[#526575] mt-1">Requires human clinical reviewer sign-off</div>
+              </div>
+            </div>
+          </motion.div>
+        </div>
+      </section>
+
+      {/* 5. Planned Future Capability Section (Explicitly Non-Active) */}
+      <section id="roadmap" className="max-w-6xl mx-auto px-5 sm:px-8 py-10">
+        <div className="mb-5 flex items-center justify-between flex-wrap gap-3">
+          <div>
+            <h2 className="font-editorial text-[32px] leading-tight text-[#18324A] m-0 font-normal">
+              Future Integration Architecture
+            </h2>
+            <p className="text-[13px] text-[#526575] m-0 mt-1">
+              Modular extension interfaces prepared in code without overclaiming active production support.
+            </p>
+          </div>
+          <span className="badge badge-warn">Planned integration — Not active</span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="glass-panel rounded-[18px] p-5 flex items-start gap-3.5">
+            <span className="p-2.5 rounded-xl bg-[#E3EFF5] text-[#18324A] shrink-0">
+              <Smartphone size={18} />
+            </span>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="text-[15px] font-semibold text-[#18324A] m-0">Apple HealthKit iOS Adapter</h3>
+                <span className="badge badge-neutral text-[11px]">Planned integration — Not active</span>
+              </div>
+              <p className="text-[13px] text-[#526575] mt-1.5 mb-0">
+                `HealthKitContractStub` defines parity with our Android `WearableAdapter` interface. Only Android BLE and Health Connect are implemented in this prototype.
+              </p>
+            </div>
+          </div>
+
+          <div className="glass-panel rounded-[18px] p-5 flex items-start gap-3.5">
+            <span className="p-2.5 rounded-xl bg-[#E3EFF5] text-[#18324A] shrink-0">
+              <GitBranch size={18} />
+            </span>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="text-[15px] font-semibold text-[#18324A] m-0">Validated Longitudinal Readmission Model</h3>
+                <span className="badge badge-neutral text-[11px]">Planned integration — Not active</span>
+              </div>
+              <p className="text-[13px] text-[#526575] mt-1.5 mb-0">
+                Dynamic time-varying risk requires prospective labeled wearable cohorts. Current post-discharge priority points remain unvalidated operational heuristics.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 6. Staff Roles Section */}
+      <section id="roles" className="max-w-6xl mx-auto px-5 sm:px-8 py-10">
+        <div className="mb-5">
+          <h2 className="font-editorial text-[32px] leading-tight text-[#18324A] m-0 font-normal">
+            Enter as any hospital role
+          </h2>
+          <p className="text-[13px] text-[#526575] m-0 mt-1">
+            Role-based permissions enforce approval gates, configuration safety, and audit logging.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          {DEMO_ROLES.map((r) => (
+            <button
+              key={r.username}
+              type="button"
+              onClick={() => handleEnter(r.username)}
+              className="glass-panel rounded-[16px] p-4 text-left flex flex-col justify-between gap-3 cursor-pointer"
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[15px] text-[#18324A]">{r.title}</span>
+                  <span className="badge badge-teal">{r.role}</span>
+                </div>
+                <p className="text-[12.5px] text-[#526575] mt-2 mb-0 leading-relaxed">{r.desc}</p>
+              </div>
+              <div className="text-[12px] font-semibold text-[#287C78] inline-flex items-center gap-1">
+                {username === r.username && <Check size={13} />} Enter workbench <ArrowRight size={13} />
+              </div>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* 7. Final CTA Banner (glass-accent) & Responsible-Use Disclaimer Footer */}
+      <section className="max-w-5xl mx-auto px-5 sm:px-8 pt-6 pb-14">
+        <div className="glass-accent rounded-[22px] p-8 text-center flex flex-col items-center gap-4">
+          <h2 className="font-editorial text-[34px] leading-tight text-[#18324A] m-0 font-normal">
+            Ready to review Monday&apos;s outreach priorities?
+          </h2>
+          <p className="text-[14px] text-[#526575] max-w-xl m-0">
+            All hospital stays, discharge predictions, and synthetic wearable drift streams run locally offline with zero external API keys.
+          </p>
+          <button
+            type="button"
+            className="btn btn-primary rounded-full px-6 py-2.5 text-[13.5px]"
+            onClick={() => handleEnter(username)}
+            disabled={loading}
+          >
+            Enter Care Workbench <ArrowRight size={14} />
+          </button>
+        </div>
+
+        <footer className="mt-8 text-center text-[12px] text-[#526575] leading-relaxed">
+          CLINICAL DECISION SUPPORT PROTOTYPE ONLY — Uses synthetic ZENITH&apos;26 HC-03 data exclusively. Not clinically validated or regulatory-cleared; never replaces physician judgment, prescribing authority, or emergency triage.
+        </footer>
       </section>
     </div>
   );

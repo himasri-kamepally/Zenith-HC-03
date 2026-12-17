@@ -2,8 +2,10 @@ import React, { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Info, Sparkles, Scale, ChevronDown } from "lucide-react";
 import { apiRequest, ApiError } from "../api/client";
+import type { WeekSummary } from "../api/types";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
+import { ChartCardHeader, SubgroupComparisonChart, WeeklyTrendComposedChart } from "../components/LumeraCharts";
 
 export const InsightsPage: React.FC<{ selectedWeek: string; initialTab?: "impact" | "fairness" }> = ({
   selectedWeek,
@@ -43,6 +45,11 @@ export const InsightsPage: React.FC<{ selectedWeek: string; initialTab?: "impact
   const fairQ = useQuery({
     queryKey: ["fairness"],
     queryFn: () => apiRequest<any>("/api/v1/fairness"),
+  });
+
+  const weeksQ = useQuery({
+    queryKey: ["weeks"],
+    queryFn: () => apiRequest<{ weeks: WeekSummary[] }>("/api/v1/weeks"),
   });
 
   const hold = fairQ.data?.labeled_holdout_evaluation;
@@ -194,6 +201,22 @@ export const InsightsPage: React.FC<{ selectedWeek: string; initialTab?: "impact
             ))}
           </div>
 
+          <div className="panel">
+            <ChartCardHeader
+              title="26-Week Cohort Volume vs. Mean Calibrated Risk"
+              subtitle="Dual-axis longitudinal stability across test cohort weeks (discharged volume vs average predicted risk)."
+            />
+            <WeeklyTrendComposedChart weeks={weeksQ.data?.weeks || []} />
+          </div>
+
+          <div className="panel">
+            <ChartCardHeader
+              title={`Subgroup Calibration Audit (${dim})`}
+              subtitle="Observed 30-day unplanned readmission rate vs mean calibrated prediction with subgroup mean reference line."
+            />
+            <SubgroupComparisonChart subgroups={sub} />
+          </div>
+
           <div className="table-wrap" tabIndex={0} aria-label="Fairness subgroup metrics table">
             <table className="clinical">
               <thead>
@@ -236,7 +259,23 @@ export const InsightsPage: React.FC<{ selectedWeek: string; initialTab?: "impact
                 Evaluated on the semi-independent locked holdout (<span className="mono">{hold.cohort}</span>, n={hold.n_encounters}). Official risk probabilities are never altered to force equal selection rates.
                 Testing a counterfactual rule reserving 5 slots/week for patients aged &lt;40 increased their call-list share from 7.1% to 10.6%, while their subgroup recall remained unchanged (26.8%) because the added younger patients did not experience readmission.
               </p>
-              <div className="table-wrap" tabIndex={0} aria-label="Fairness subgroup metrics table">
+              <div className="panel">
+            <ChartCardHeader
+              title="26-Week Cohort Volume vs. Mean Calibrated Risk"
+              subtitle="Dual-axis longitudinal stability across test cohort weeks (discharged volume vs average predicted risk)."
+            />
+            <WeeklyTrendComposedChart weeks={weeksQ.data?.weeks || []} />
+          </div>
+
+          <div className="panel">
+            <ChartCardHeader
+              title={`Subgroup Calibration Audit (${dim})`}
+              subtitle="Observed 30-day unplanned readmission rate vs mean calibrated prediction with subgroup mean reference line."
+            />
+            <SubgroupComparisonChart subgroups={sub} />
+          </div>
+
+          <div className="table-wrap" tabIndex={0} aria-label="Fairness subgroup metrics table">
                 <table className="clinical">
                   <thead>
                     <tr>
