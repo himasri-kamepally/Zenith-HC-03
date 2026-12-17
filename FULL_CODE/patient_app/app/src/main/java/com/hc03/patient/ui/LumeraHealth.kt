@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -99,7 +100,7 @@ internal fun HealthPage(state: PatientUiState, model: PatientViewModel, connect:
     HorizontalDivider()
     Metric("Blood oxygen", "%", state.readings(setOf("spo2")), Icons.Outlined.Air, decimals = true)
     HorizontalDivider()
-    Metric("Daily steps", "steps", state.steps(), Icons.Outlined.DirectionsWalk, bars = true)
+    Metric("Recorded daily steps", "steps", state.steps(), Icons.AutoMirrored.Outlined.DirectionsWalk, bars = true)
     if (device != null) OutlinedButton(connect, Modifier.fillMaxWidth()) { Text("Manage devices and permissions") }
     OutlinedButton(reports, Modifier.fillMaxWidth()) { Text("View recovery reports") }
 }

@@ -43,7 +43,7 @@ internal val Leaf = Color(0xFFBDF05A)
 internal val Mist = Color(0xFFEDF3E5)
 internal val Sage = Color(0xFF6DB69D)
 internal val PanelShape = RoundedCornerShape(20.dp)
-internal const val EmergencyHelp = "For an emergency, call your local emergency number. Care-team requests are reviewed during service hours."
+internal const val EmergencyHelp = "For an emergency, call your local emergency number. Responses to care-team requests may take time."
 
 internal fun JSONObject?.label(key: String): String? =
     this?.takeUnless { it.isNull(key) }?.optString(key)?.trim()?.takeIf { it.isNotEmpty() }

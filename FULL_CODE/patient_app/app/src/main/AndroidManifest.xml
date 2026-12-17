@@ -42,6 +42,7 @@
     <application
         android:allowBackup="false"
         android:label="Lumera"
+        android:icon="@drawable/lumera_icon"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="${allowCleartext}">

@@ -3,6 +3,7 @@ package com.hc03.patient.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.outlined.*
@@ -48,7 +49,7 @@ fun PatientRootScreen(model: PatientViewModel) {
     LaunchedEffect(signedIn) {
         if (signedIn) {
             tab = Destination.Home
-            page = Destination.Record
+            page = if (state.confirmDischarge) Destination.Record else null
             parent = null
         } else {
             page = null
@@ -138,7 +139,7 @@ fun PatientRootScreen(model: PatientViewModel) {
             } else key(destination, state.session?.enrollmentId) {
                 when (destination) {
                     Destination.Enrollment -> EnrollmentPage(state, model)
-                    Destination.Record -> DischargePage(state, model) { back() }
+                    Destination.Record -> DischargePage(state, model) { model.confirmDischarge(); back() }
                     Destination.Home -> HomePage(state, { open(Destination.Checkin) }, {
                         tab = Destination.Care
                         page = null
@@ -210,7 +211,7 @@ private fun HomePage(
             HorizontalDivider()
         }
         LineItem(
-            if (state.todayCheckin()) Icons.Outlined.CheckCircle else Icons.Outlined.Assignment,
+            if (state.todayCheckin()) Icons.Outlined.CheckCircle else Icons.AutoMirrored.Outlined.Assignment,
             "Complete your daily check-in",
             when {
                 state.todayCheckin() -> "Sent to your care team"

@@ -8,8 +8,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Assignment
-import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.Watch
 import androidx.compose.material3.*
@@ -28,7 +28,7 @@ internal fun SettingsPage(state: PatientUiState, model: PatientViewModel, record
     val session = state.session ?: return@Page
     Title("Settings", state.dashboardJson.label("hospital_name"))
     Panel {
-        LineItem(Icons.Outlined.Assignment, "Hospital profile and discharge record", onClick = record)
+        LineItem(Icons.AutoMirrored.Outlined.Assignment, "Hospital profile and discharge record", onClick = record)
         HorizontalDivider()
         LineItem(Icons.Outlined.Watch, "Devices and permissions", onClick = devices)
         HorizontalDivider()
@@ -81,7 +81,7 @@ internal fun SettingsPage(state: PatientUiState, model: PatientViewModel, record
     }
     Section("Help and support")
     Panel {
-        LineItem(Icons.Outlined.HelpOutline, "Hospital support")
+        LineItem(Icons.AutoMirrored.Outlined.HelpOutline, "Hospital support")
         Detail("For questions about your discharge record, invitation or care plan, use Contact care team in Messages.")
         Detail(EmergencyHelp)
         Detail("Server · ${state.serverUrl}")

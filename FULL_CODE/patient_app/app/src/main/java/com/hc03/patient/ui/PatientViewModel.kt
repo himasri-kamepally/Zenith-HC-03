@@ -54,6 +54,7 @@ data class PatientUiState(
     val healthKitNote: String = "",
     val errorMessage: String? = null,
     val loadingSession: Boolean = true,
+    val confirmDischarge: Boolean = false,
     val busy: Boolean = false,
     val cached: Boolean = false,
     val checkinNotice: String? = null,
@@ -161,6 +162,7 @@ class PatientViewModel(app: Application) : AndroidViewModel(app) {
                 PatientReminderWorker.schedule(getApplication())
                 _ui.value = _ui.value.copy(
                     session = sess,
+                    confirmDischarge = true,
                     statusMessage = "Your hospital enrollment is active."
                 )
                 refreshDashboard()
@@ -418,6 +420,10 @@ class PatientViewModel(app: Application) : AndroidViewModel(app) {
                 _ui.value = _ui.value.copy(busy = false)
             }
         }
+    }
+
+    fun confirmDischarge() {
+        _ui.value = _ui.value.copy(confirmDischarge = false)
     }
 
     fun clearNotice() {

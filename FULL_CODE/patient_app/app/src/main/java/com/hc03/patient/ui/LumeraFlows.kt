@@ -2,7 +2,7 @@ package com.hc03.patient.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Assignment
+import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Event
@@ -19,6 +19,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import android.content.Intent
@@ -48,7 +50,6 @@ internal fun EnrollmentPage(state: PatientUiState, model: PatientViewModel) = Pa
     }
     Action(if (state.busy) "Connecting…" else "Link my discharge record",
         { model.enroll(code, accepted, wearable) }, enabled = accepted && code.trim().length >= 6 && !state.busy && !editAddress)
-    state.errorMessage?.let { Detail(it, DangerRed) }
     TextButton({ editAddress = !editAddress }, enabled = !state.busy) {
         Text(if (editAddress) "Close server settings" else "Hospital connection settings")
     }
@@ -148,7 +149,7 @@ internal fun CheckinPage(
 private fun SelectAnswer(title: String, options: List<String>, selected: String, select: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        LineItem(Icons.Outlined.Assignment, title, selected.ifBlank { "Choose an answer" }) { expanded = true }
+        LineItem(Icons.AutoMirrored.Outlined.Assignment, title, selected.ifBlank { "Choose an answer" }) { expanded = true }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { option -> DropdownMenuItem(text = { Text(option) }, onClick = {
                 select(option)
@@ -227,8 +228,7 @@ internal fun Preference(label: String, checked: Boolean, update: (Boolean) -> Un
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(label, Modifier.weight(1f), fontWeight = FontWeight.Medium)
-        Switch(checked, update, enabled = enabled, modifier = Modifier.then(
-            with(androidx.compose.ui.Modifier) { androidx.compose.ui.Modifier }
-        ))
+        Switch(checked, update, enabled = enabled,
+            modifier = Modifier.semantics { contentDescription = label })
     }
 }
