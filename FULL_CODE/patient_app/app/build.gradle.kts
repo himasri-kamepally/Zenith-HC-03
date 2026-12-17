@@ -15,12 +15,16 @@ android {
         versionCode = 2
         versionName = "1.1.0-lumera"
         manifestPlaceholders["allowCleartext"] = "false"
+        val cloudUrl = (project.findProperty("hc03CloudUrl") as String?) ?: "https://lumera-hc03.ap-south-1.elb.amazonaws.com"
+        buildConfigField("String", "CLOUD_PRESET_URL", "\"$cloudUrl\"")
+        buildConfigField("String", "DEFAULT_SERVER_URL", "\"$cloudUrl\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
         debug {
             manifestPlaceholders["allowCleartext"] = "true"
+            buildConfigField("String", "DEFAULT_SERVER_URL", "\"http://127.0.0.1:8000\"")
         }
         release {
             isMinifyEnabled = false

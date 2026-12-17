@@ -5,6 +5,9 @@ from __future__ import annotations
 import io
 import json
 import os
+import threading
+import time
+from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -62,6 +65,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
     )
 
     cors_raw = os.environ.get("H3_CORS_ORIGINS", "").strip()
+    demo_mode_on = os.environ.get("H3_LOCAL_DEMO_MODE", "0").strip().lower() in ("1", "true", "yes")
     if cors_raw == "*":
         app.add_middleware(
             CORSMiddleware,
@@ -71,12 +75,16 @@ def create_app(db_path: Path | None = None) -> FastAPI:
             allow_headers=["Authorization", "Content-Type"],
         )
     else:
-        default_origins = [
-            "http://localhost:3000",
-            "http://127.0.0.1:3000",
-            "http://localhost:5173",
-            "http://127.0.0.1:5173",
-        ]
+        default_origins = (
+            [
+                "http://localhost:3000",
+                "http://127.0.0.1:3000",
+                "http://localhost:5173",
+                "http://127.0.0.1:5173",
+            ]
+            if demo_mode_on
+            else []
+        )
         extra = [o.strip() for o in cors_raw.split(",") if o.strip()]
         app.add_middleware(
             CORSMiddleware,
@@ -85,6 +93,46 @@ def create_app(db_path: Path | None = None) -> FastAPI:
             allow_methods=["GET", "POST", "PUT", "PATCH"],
             allow_headers=["Authorization", "Content-Type"],
         )
+
+    rate_limit_enabled = os.environ.get("H3_RATE_LIMIT_ENABLED", "1").strip().lower() not in ("0", "false", "no")
+    auth_rpm = int(os.environ.get("H3_AUTH_RATE_LIMIT_PER_MIN", "30"))
+    api_rpm = int(os.environ.get("H3_API_RATE_LIMIT_PER_MIN", "600"))
+    _rate_lock = threading.Lock()
+    _rate_buckets: dict[str, deque[float]] = defaultdict(deque)
+
+    @app.middleware("http")
+    async def security_headers_and_rate_limit(request: Request, call_next):
+        if rate_limit_enabled:
+            client_ip = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip() or (
+                request.client.host if request.client else "unknown"
+            )
+            path = request.url.path
+            is_auth = path.startswith("/api/v1/auth/")
+            limit = auth_rpm if is_auth else api_rpm
+            bucket_key = f"{client_ip}:{'auth' if is_auth else 'api'}"
+            now = time.monotonic()
+            with _rate_lock:
+                dq = _rate_buckets[bucket_key]
+                while dq and (now - dq[0]) > 60.0:
+                    dq.popleft()
+                if len(dq) >= limit:
+                    return JSONResponse(
+                        status_code=429,
+                        content={"error": "rate_limit_exceeded", "detail": "Too many requests; retry shortly."},
+                    )
+                dq.append(now)
+
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+        if request.url.path.startswith("/api/"):
+            response.headers.setdefault("Cache-Control", "no-store")
+        fwd_proto = request.headers.get("x-forwarded-proto", "").lower()
+        if request.url.scheme == "https" or fwd_proto == "https":
+            response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        return response
 
     @app.exception_handler(KeyError)
     async def key_error_handler(_: Request, exc: KeyError):
@@ -108,6 +156,19 @@ def create_app(db_path: Path | None = None) -> FastAPI:
     def health(svc: H3ApplicationService = Depends(get_svc)) -> dict[str, Any]:
         demo_enabled = os.environ.get("H3_LOCAL_DEMO_MODE", "0").strip().lower() in ("1", "true", "yes")
         return {"status": "ok", "local_demo_mode_enabled": demo_enabled, **svc.startup_stats}
+
+    @app.get("/api/v1/health/ready", tags=["Health"])
+    def readiness(svc: H3ApplicationService = Depends(get_svc)) -> dict[str, Any]:
+        if not svc.ready or svc.engine is None or svc._count_indexed() < 1:
+            raise HTTPException(status_code=503, detail="Service initializing or model/database not ready.")
+        with svc.db._connect() as conn:
+            conn.execute("SELECT 1").fetchone()
+        return {
+            "status": "ready",
+            "model_version": svc.engine.version,
+            "model_sha256": svc.engine.manifest.get("artifact_sha256"),
+            "indexed_encounters": svc._count_indexed(),
+        }
 
     @app.get("/api/v1/public/summary", tags=["Public"])
     def public_summary(svc: H3ApplicationService = Depends(get_svc)) -> dict[str, Any]:

@@ -1,0 +1,489 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  ZENITH'26 HC-03 Lumera Healthcare Platform (ap-south-1 Mumbai): ECS Fargate
+  FastAPI+CatBoost+SPA container, EFS persistent encrypted SQLite storage, ALB,
+  S3 private backups/artifacts, Secrets Manager, CloudWatch Logs, and AWS Budgets.
+
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@2
+  "com.aws.cloudformation.Context":
+    why: >-
+      Single-origin containerized ECS Fargate service backed by EFS and S3
+      automated snapshots avoids multi-service CORS drift and RDS Postgres
+      migration overhead while keeping 24h hackathon spend minimal in ap-south-1.
+    must:
+      - Enforce H3_LOCAL_DEMO_MODE=0 and H3_REQUIRE_PROD_SECRET=1 in cloud runtime
+      - Encrypt S3 backups, EFS filesystem, and Secrets Manager secrets at rest
+      - Enforce HTTPS via ACM certificate when CertificateArn is provided
+
+Parameters:
+  EnvironmentName:
+    Type: String
+    Default: hc03-lumera
+    AllowedPattern: "^[a-z0-9-]+$"
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: Target VPC ID in ap-south-1 for ALB, ECS tasks, and EFS mount targets
+  SubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: At least two public subnets for ALB and Fargate task ENIs
+  CertificateArn:
+    Type: String
+    Default: ""
+    Description: Optional ACM TLS certificate ARN for HTTPS:443 listener (recommended for production/Android release APK)
+  AllowedCorsOrigins:
+    Type: String
+    Default: ""
+    Description: Optional comma-separated frontend origins (leave blank for strict same-origin ALB/CloudFront)
+  ImageTag:
+    Type: String
+    Default: latest
+    Description: ECR container image tag to deploy
+  BudgetAlertEmail:
+    Type: String
+    Default: ""
+    Description: Optional email address for AWS Budgets cost threshold notifications ($15/month)
+  TaskCpu:
+    Type: String
+    Default: "512"
+    AllowedValues: ["512", "1024"]
+  TaskMemory:
+    Type: String
+    Default: "2048"
+    AllowedValues: ["2048", "4096"]
+
+Conditions:
+  HasHttpsCert: !Not [!Equals [!Ref CertificateArn, ""]]
+  UseCloudFrontHttps: !Equals [!Ref CertificateArn, ""]
+  HasBudgetEmail: !Not [!Equals [!Ref BudgetAlertEmail, ""]]
+
+Resources:
+  BackupAndArtifactsBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      "com.aws.cloudformation.Context":
+        why: Stores encrypted SQLite snapshots, exported reports, and immutable model checksum backups.
+        must:
+          - Block all public access and enforce TLS-only transport
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Enabled
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireOldBackups
+            Status: Enabled
+            ExpirationInDays: 30
+            NoncurrentVersionExpirationInDays: 14
+
+  BackupBucketTlsPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref BackupAndArtifactsBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt BackupAndArtifactsBucket.Arn
+              - !Sub "${BackupAndArtifactsBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+  ContainerRegistry:
+    Type: AWS::ECR::Repository
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      EncryptionConfiguration:
+        EncryptionType: AES256
+      LifecyclePolicy:
+        LifecyclePolicyText: |
+          {"rules":[{"rulePriority":1,"description":"Keep last 5 images","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":5},"action":{"type":"expire"}}]}
+
+  AuthSigningSecret:
+    Type: AWS::SecretsManager::Secret
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      "com.aws.cloudformation.Context":
+        why: Stores HMAC-SHA256 signing secret injected securely into ECS via H3_AUTH_SECRET.
+        must:
+          - Never expose plaintext secret in template outputs or environment defaults
+    Properties:
+      Description: HC-03 JWT / session signing secret
+      GenerateSecretString:
+        PasswordLength: 48
+        ExcludePunctuation: true
+
+  AppLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/ecs/${AWS::StackName}"
+      RetentionInDays: 30
+
+  AlbSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow inbound HTTPS (and HTTP redirect) to HC-03 ALB
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+
+  TaskSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow traffic from ALB to FastAPI container port 8000 only
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 8000
+          ToPort: 8000
+          SourceSecurityGroupId: !Ref AlbSecurityGroup
+
+  EfsSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow NFSv4 from ECS tasks to encrypted EFS SQLite volume
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 2049
+          ToPort: 2049
+          SourceSecurityGroupId: !Ref TaskSecurityGroup
+
+  SqliteEfsFileSystem:
+    Type: AWS::EFS::FileSystem
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Encrypted: true
+      PerformanceMode: generalPurpose
+      ThroughputMode: bursting
+
+  EfsMountTargetA:
+    Type: AWS::EFS::MountTarget
+    Properties:
+      FileSystemId: !Ref SqliteEfsFileSystem
+      SubnetId: !Select [0, !Ref SubnetIds]
+      SecurityGroups: [!Ref EfsSecurityGroup]
+
+  EfsMountTargetB:
+    Type: AWS::EFS::MountTarget
+    Properties:
+      FileSystemId: !Ref SqliteEfsFileSystem
+      SubnetId: !Select [1, !Ref SubnetIds]
+      SecurityGroups: [!Ref EfsSecurityGroup]
+
+  SqliteAccessPoint:
+    Type: AWS::EFS::AccessPoint
+    Properties:
+      FileSystemId: !Ref SqliteEfsFileSystem
+      PosixUser:
+        Uid: "1000"
+        Gid: "1000"
+      RootDirectory:
+        Path: /hc03-runtime
+        CreationInfo:
+          OwnerUid: "1000"
+          OwnerGid: "1000"
+          Permissions: "0750"
+
+  EcsExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
+      Policies:
+        - PolicyName: ReadAuthSecret
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref AuthSigningSecret
+
+  EcsTaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: ScopedBackupBucketAccess
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:ListBucket
+                Resource:
+                  - !GetAtt BackupAndArtifactsBucket.Arn
+                  - !Sub "${BackupAndArtifactsBucket.Arn}/*"
+
+  EcsCluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterSettings:
+        - Name: containerInsights
+          Value: enabled
+
+  AppTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub "${AWS::StackName}-task"
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      Cpu: !Ref TaskCpu
+      Memory: !Ref TaskMemory
+      ExecutionRoleArn: !GetAtt EcsExecutionRole.Arn
+      TaskRoleArn: !GetAtt EcsTaskRole.Arn
+      Volumes:
+        - Name: sqlite-runtime
+          EFSVolumeConfiguration:
+            FilesystemId: !Ref SqliteEfsFileSystem
+            TransitEncryption: ENABLED
+            AuthorizationConfig:
+              AccessPointId: !Ref SqliteAccessPoint
+              IAM: DISABLED
+      ContainerDefinitions:
+        - Name: hc03-app
+          Image: !Sub "${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/${ContainerRegistry}:${ImageTag}"
+          Essential: true
+          PortMappings:
+            - ContainerPort: 8000
+          Environment:
+            - Name: H3_HOST
+              Value: "0.0.0.0"
+            - Name: H3_PORT
+              Value: "8000"
+            - Name: H3_LOCAL_DEMO_MODE
+              Value: "0"
+            - Name: H3_REQUIRE_PROD_SECRET
+              Value: "1"
+            - Name: H3_ENABLE_WEARABLES
+              Value: "1"
+            - Name: H3_DB_PATH
+              Value: "/app/runtime_data/h3_app.db"
+            - Name: H3_BACKUP_S3_BUCKET
+              Value: !Ref BackupAndArtifactsBucket
+            - Name: H3_CORS_ORIGINS
+              Value: !Ref AllowedCorsOrigins
+            - Name: AWS_REGION
+              Value: !Ref AWS::Region
+          Secrets:
+            - Name: H3_AUTH_SECRET
+              ValueFrom: !Ref AuthSigningSecret
+          MountPoints:
+            - SourceVolume: sqlite-runtime
+              ContainerPath: /app/runtime_data
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref AppLogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: hc03
+          HealthCheck:
+            Command:
+              - CMD-SHELL
+              - python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/ready')" || exit 1
+            Interval: 30
+            Timeout: 5
+            Retries: 3
+            StartPeriod: 60
+
+  LoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Scheme: internet-facing
+      Type: application
+      Subnets: !Ref SubnetIds
+      SecurityGroups: [!Ref AlbSecurityGroup]
+
+  TargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Port: 8000
+      Protocol: HTTP
+      TargetType: ip
+      VpcId: !Ref VpcId
+      HealthCheckPath: /api/v1/health/ready
+      HealthCheckIntervalSeconds: 30
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 3
+
+  HttpsListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Condition: HasHttpsCert
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Port: 443
+      Protocol: HTTPS
+      SslPolicy: ELBSecurityPolicy-TLS13-1-2-2021-06
+      Certificates:
+        - CertificateArn: !Ref CertificateArn
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: !Ref TargetGroup
+
+  HttpListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Port: 80
+      Protocol: HTTP
+      DefaultActions:
+        - !If
+          - HasHttpsCert
+          - Type: redirect
+            RedirectConfig:
+              Protocol: HTTPS
+              Port: "443"
+              StatusCode: HTTP_301
+          - Type: forward
+            TargetGroupArn: !Ref TargetGroup
+
+  AppService:
+    Type: AWS::ECS::Service
+    DependsOn:
+      - HttpListener
+      - EfsMountTargetA
+      - EfsMountTargetB
+    Properties:
+      Cluster: !Ref EcsCluster
+      TaskDefinition: !Ref AppTaskDefinition
+      DesiredCount: 1
+      LaunchType: FARGATE
+      HealthCheckGracePeriodSeconds: 90
+      DeploymentConfiguration:
+        MaximumPercent: 100
+        MinimumHealthyPercent: 0
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: ENABLED
+          Subnets: !Ref SubnetIds
+          SecurityGroups: [!Ref TaskSecurityGroup]
+      LoadBalancers:
+        - TargetGroupArn: !Ref TargetGroup
+          ContainerName: hc03-app
+          ContainerPort: 8000
+
+  High5xxAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: HC-03 ALB 5xx error spike
+      Namespace: AWS/ApplicationELB
+      MetricName: HTTPCode_Target_5XX_Count
+      Dimensions:
+        - Name: LoadBalancer
+          Value: !GetAtt LoadBalancer.LoadBalancerFullName
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+  PublicCloudFrontDistribution:
+    Type: AWS::CloudFront::Distribution
+    Condition: UseCloudFrontHttps
+    Metadata:
+      "com.aws.cloudformation.Context":
+        why: Provides zero-cost managed TLS (*.cloudfront.net HTTPS) in front of the ALB when no custom domain ACM certificate is supplied.
+        must:
+          - Disable edge caching for dynamic API/clinical responses and forward Authorization headers
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: !Sub "${AWS::StackName} managed HTTPS edge for Lumera dashboard and Android API"
+        HttpVersion: http2and3
+        Origins:
+          - Id: Hc03AlbOrigin
+            DomainName: !GetAtt LoadBalancer.DNSName
+            CustomOriginConfig:
+              HTTPPort: 80
+              OriginProtocolPolicy: http-only
+        DefaultCacheBehavior:
+          TargetOriginId: Hc03AlbOrigin
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE]
+          CachedMethods: [GET, HEAD]
+          Compress: true
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+          OriginRequestPolicyId: 216adef6-5c7f-47e4-b989-5492eafa07d3
+
+  MonthlyCostBudget:
+    Type: AWS::Budgets::Budget
+    Condition: HasBudgetEmail
+    Properties:
+      Budget:
+        BudgetName: !Sub "${AWS::StackName}-monthly-15usd"
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit:
+          Amount: 15
+          Unit: USD
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 80
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref BudgetAlertEmail
+
+Outputs:
+  ServiceUrl:
+    Description: Public HTTPS endpoint (CloudFront TLS by default, or ALB HTTPS when CertificateArn is provided)
+    Value: !If
+      - HasHttpsCert
+      - !Sub "https://${LoadBalancer.DNSName}"
+      - !Sub "https://${PublicCloudFrontDistribution.DomainName}"
+  AlbDnsName:
+    Value: !GetAtt LoadBalancer.DNSName
+  EcrRepositoryUri:
+    Value: !GetAtt ContainerRegistry.RepositoryUri
+  BackupBucketName:
+    Value: !Ref BackupAndArtifactsBucket
+  ClusterName:
+    Value: !Ref EcsCluster
+  ServiceName:
+    Value: !GetAtt AppService.Name

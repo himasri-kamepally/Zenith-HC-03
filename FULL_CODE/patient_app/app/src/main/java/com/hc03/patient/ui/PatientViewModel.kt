@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkManager
+import com.hc03.patient.BuildConfig
 import com.hc03.patient.data.CheckinOutbox
 import com.hc03.patient.network.validatedPatientEndpoint
 import java.time.LocalDate
@@ -35,7 +36,7 @@ import org.json.JSONObject
 import java.time.Instant
 
 data class PatientUiState(
-    val serverUrl: String = "http://127.0.0.1:8011",
+    val serverUrl: String = BuildConfig.DEFAULT_SERVER_URL,
     val session: EnrollmentSession? = null,
     val activeDevice: RegisteredLocalDevice? = null,
     val selectedAdapter: AdapterType = AdapterType.MOYOUNG_BLE,

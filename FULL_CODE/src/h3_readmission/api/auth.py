@@ -21,8 +21,20 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 _BEARER = HTTPBearer(auto_error=False)
 
-# Ephemeral fallback secret if H3_AUTH_SECRET is not set in environment (never committed)
-_RUNTIME_SECRET = os.environ.get("H3_AUTH_SECRET") or secrets.token_hex(32)
+_EPHEMERAL_SECRET = secrets.token_hex(32)
+
+
+def get_signing_secret() -> str:
+    """Return HMAC signing secret, failing closed if H3_REQUIRE_PROD_SECRET=1 is unmet."""
+    env_secret = os.environ.get("H3_AUTH_SECRET", "").strip()
+    require_prod = os.environ.get("H3_REQUIRE_PROD_SECRET", "0").strip().lower() in ("1", "true", "yes")
+    if require_prod and len(env_secret) < 16:
+        raise RuntimeError("H3_REQUIRE_PROD_SECRET=1 requires H3_AUTH_SECRET (>=16 chars) to be configured.")
+    return env_secret or _EPHEMERAL_SECRET
+
+
+# Enforce fail-closed check immediately at module import in production deployments
+_RUNTIME_SECRET = get_signing_secret()
 
 
 def _hash_password(password: str, salt: str) -> str:
@@ -76,14 +88,14 @@ def create_access_token(user: DemoUser, ttl_seconds: int = 86400) -> str:
         "exp": int(time.time()) + ttl_seconds,
     }
     b64 = base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode("utf-8")).decode("ascii")
-    sig = hmac.new(_RUNTIME_SECRET.encode("utf-8"), b64.encode("utf-8"), hashlib.sha256).hexdigest()
+    sig = hmac.new(get_signing_secret().encode("utf-8"), b64.encode("utf-8"), hashlib.sha256).hexdigest()
     return f"{b64}.{sig}"
 
 
 def verify_access_token(token: str) -> dict:
     try:
         b64, sig = token.split(".", 1)
-        expected = hmac.new(_RUNTIME_SECRET.encode("utf-8"), b64.encode("utf-8"), hashlib.sha256).hexdigest()
+        expected = hmac.new(get_signing_secret().encode("utf-8"), b64.encode("utf-8"), hashlib.sha256).hexdigest()
         if not hmac.compare_digest(sig, expected):
             raise ValueError("Invalid signature")
         payload = json.loads(base64.urlsafe_b64decode(b64.encode("ascii")).decode("utf-8"))

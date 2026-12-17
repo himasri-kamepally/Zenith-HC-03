@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import com.hc03.patient.BuildConfig
 import com.hc03.patient.wearable.AdapterType
 import com.hc03.patient.wearable.Provenance
 import com.hc03.patient.wearable.TelemetryMeasurement
@@ -72,7 +73,7 @@ class LocalTelemetryStore(context: Context) : SQLiteOpenHelper(context, "hc03_pa
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
 
     fun getServerUrl(): String =
-        prefs.getString("server_url", "http://127.0.0.1:8011") ?: "http://127.0.0.1:8011"
+        prefs.getString("server_url", BuildConfig.DEFAULT_SERVER_URL) ?: BuildConfig.DEFAULT_SERVER_URL
 
     fun setServerUrl(url: String) {
         prefs.edit().putString("server_url", url.trim().trimEnd('/')).apply()

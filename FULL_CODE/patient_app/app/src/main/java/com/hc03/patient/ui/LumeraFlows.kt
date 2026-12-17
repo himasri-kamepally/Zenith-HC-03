@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import android.content.Intent
 import android.net.Uri
+import com.hc03.patient.BuildConfig
 import java.time.LocalDate
 import java.util.UUID
 
@@ -55,6 +56,16 @@ internal fun EnrollmentPage(state: PatientUiState, model: PatientViewModel) = Pa
     }
     if (editAddress) {
         OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("Server address") }, singleLine = true)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (BuildConfig.DEBUG) {
+                OutlinedButton(onClick = { address = "http://127.0.0.1:8011" }) {
+                    Text("Local USB")
+                }
+            }
+            OutlinedButton(onClick = { address = BuildConfig.CLOUD_PRESET_URL }) {
+                Text("AWS Cloud HTTPS")
+            }
+        }
         OutlinedButton(onClick = { model.setServerUrl(address); if (model.ui.value.errorMessage == null) editAddress = false }) {
             Text("Save address")
         }

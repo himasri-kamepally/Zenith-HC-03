@@ -31,6 +31,7 @@ models/
 # Secrets & environment files
 .env
 .env.*
+!FULL_CODE/infra/aws/.env.aws.example
 *.pem
 *.key
 
