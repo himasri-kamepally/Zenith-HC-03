@@ -1,4 +1,4 @@
-"""Phase 3 Production Verification Gate for frozen h3_prod_v1.0.0."""
+"""Phase 3 Production Verification Gate for calibrated production model."""
 
 from __future__ import annotations
 

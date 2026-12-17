@@ -1,9 +1,11 @@
 # Offline Verification & Disaster Recovery Report — ZENITH'26 HC-03
 
-Verified by `FULL_CODE/scripts/phase6_disaster_and_surprise.py` (`FULL_CODE/reports/phase6_disaster_and_surprise.json`):
+Consolidated offline execution, proxy isolation, and failure-recovery checks (`FULL_CODE/scripts/phase6_disaster_and_surprise.py`):
 
-1. **Offline Inference & Frontend Assets:** After installation, both FastAPI backend (`uvicorn`) and built React/Vite bundle (`FULL_CODE/frontend/dist/`) run locally on `127.0.0.1` with zero external AI APIs or internet dependencies.
-2. **Missing Model Artifact:** Raises `FileNotFoundError` clearly identifying the missing `production_model.joblib` path; `H3ApplicationService.initialize()` includes the reconstruction command (`python -m h3_readmission.phase2_finalize`).
-3. **Corrupted Checksum:** `ProductionReadmissionEngine.load()` detects `manifest.json` mismatch and raises `ValueError("Model artifact SHA-256 checksum mismatch!")`.
-4. **Missing Dataset (`test.csv`):** `H3ApplicationService.initialize()` raises `FileNotFoundError: Required dataset missing: test.csv ...`.
-5. **Port-Occupied Recovery:** `launch_app.py` and `run_backend.py` support `H3_PORT` environment variable override (used to run QA cleanly on port `8011` while port `8000` was occupied).
+1. **Zero External Runtime Dependencies:** Both the FastAPI backend (`uvicorn`) and pre-built React/TypeScript/Vite bundle (`FULL_CODE/frontend/dist/`, using bundled `@fontsource/instrument-serif` and `@fontsource/dm-sans` woff2 fonts) operate completely offline on `127.0.0.1` with zero external AI APIs or CDN calls.
+2. **Browser & Proxy Network Isolation:** Verified in live Chromium under Playwright `context.route('**/*', ...)` blocking all external origins + invalid `HTTP_PROXY`/`HTTPS_PROXY`: `externalRequestsAttempted: 0`, `consoleErrors: 0`, `pageErrors: 0`, responsive `390x844` layout (`hasOverflow: false`). *(Note: browser/proxy isolation, not full OS firewall testing.)*
+3. **Failure & Tamper Recovery:**
+   - **Missing Model Artifact:** Raises `FileNotFoundError` pointing directly to `python -m h3_readmission.phase2_finalize`.
+   - **Corrupted Artifact Checksum:** `ProductionReadmissionEngine.load()` raises `ValueError("Model artifact SHA-256 checksum mismatch!")`.
+   - **Missing Dataset (`test.csv`):** `H3ApplicationService.initialize()` raises `FileNotFoundError`.
+   - **Occupied Port (`8000`):** `launch_app.py` and `H3_PORT` cleanly bind an alternate local port (`8010`, `8011`, etc.).

@@ -6,7 +6,6 @@ and never replace or mutate the frozen discharge-time CatBoost probability.
 
 from __future__ import annotations
 
-import json
 import statistics
 import uuid
 from collections import defaultdict

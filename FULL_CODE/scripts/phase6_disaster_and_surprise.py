@@ -13,7 +13,6 @@ from h3_readmission.api.service import H3ApplicationService
 from h3_readmission.config import ProjectPaths, get_paths
 from h3_readmission.engine import ProductionReadmissionEngine
 from h3_readmission.impact_and_fairness import estimate_scenario_impact
-from h3_readmission.prioritization import build_operational_weekly_call_list
 
 
 def main() -> None:

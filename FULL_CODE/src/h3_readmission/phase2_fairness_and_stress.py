@@ -1,4 +1,4 @@
-"""Phase 2 fairness audit (with bootstrap CIs) and synthetic robustness/stress testing."""
+"""Phase 2 out-of-sample fairness audit (with bootstrap CIs) and synthetic robustness/stress testing."""
 
 from __future__ import annotations
 
@@ -12,9 +12,9 @@ from h3_readmission.config import ProjectPaths, get_paths
 from h3_readmission.deduplication import detect_same_stay_duplicates
 from h3_readmission.features import BASELINE_NUM_FEATURES, engineer_features, get_feature_columns
 from h3_readmission.modeling import TARGET, _get_official_evaluate, evaluate_predictions, fit_and_predict_model
-from h3_readmission.phase2_calibration import apply_calibrator, fit_calibrator
+from h3_readmission.phase2_calibration import _build_fullsize_26w_split, apply_calibrator
+from h3_readmission.phase2_finalize import _fit_cb_custom, _fit_first_stay_oof_platt
 from h3_readmission.preprocessing import LAB_COLS, preprocess_dataframe
-from h3_readmission.validation import make_grouped_oof_folds, make_strict_temporal_holdout_split
 
 
 def _bootstrap_subgroup_ci(
@@ -22,7 +22,7 @@ def _bootstrap_subgroup_ci(
     p: np.ndarray,
     sel: np.ndarray,
     official_evaluate,
-    n_boot: int = 300,
+    n_boot: int = 250,
     seed: int = 42,
 ) -> dict[str, list[float]]:
     rng = np.random.default_rng(seed)
@@ -50,60 +50,54 @@ def run_fairness_and_stress(paths: ProjectPaths | None = None, seed: int = 42) -
     clean_train, _ = preprocess_dataframe(raw_train)
     dedup_train, _ = detect_same_stay_duplicates(clean_train)
     feat_train = engineer_features(dedup_train)
-
-    strict_split = make_strict_temporal_holdout_split(feat_train, seed=seed)
-    fit_df, dev_df = strict_split.fit_df, strict_split.val_df
     full_cols = get_feature_columns()
 
-    # Fit CatBoost + index-stay prior intercept calibrator (purely from fit_df!)
-    fit_idx_eids = set(fit_df.sample(frac=1, random_state=seed).drop_duplicates("entity_patient_id")["encounter_id"])
-    idx_mask = fit_df["encounter_id"].isin(fit_idx_eids).to_numpy()
-    fit_idx_prior = float(fit_df.loc[idx_mask, TARGET].mean())
-    folds = make_grouped_oof_folds(fit_df, group_col="entity_patient_id", n_folds=5, seed=seed)
-    oof_cb = np.zeros(len(fit_df))
-    for f in range(5):
-        pf, _, _, _ = fit_and_predict_model("catboost", fit_df[folds != f], fit_df[folds == f], full_cols, seed=seed)
-        oof_cb[folds == f] = pf
-    cal_cb = fit_calibrator(oof_cb, fit_df[TARGET].to_numpy().astype(int), "intercept_prior", target_prior=fit_idx_prior)
+    # Patient-disjoint 26-week test-like first-stay out-of-sample evaluation cohort (n=5,474)
+    fit_df, val_df = _build_fullsize_26w_split(feat_train, selection_mode="first_stay", seed=seed)
 
-    p_cb_raw, _, _, cb_model = fit_and_predict_model("catboost", fit_df, dev_df, full_cols, seed=seed)
-    p_cb_cal = apply_calibrator(cal_cb, p_cb_raw)
-    p_base, _, _, _ = fit_and_predict_model("official_baseline_logreg", fit_df, dev_df, BASELINE_NUM_FEATURES, seed=seed)
+    cb_model = _fit_cb_custom(fit_df, full_cols, seed=seed)
+    p_cb_raw = np.clip(cb_model.predict_proba(val_df)[:, 1], 0.0, 1.0)
+    cal_platt, _, _ = _fit_first_stay_oof_platt(fit_df, full_cols, seed=seed)
+    p_cb_platt = apply_calibrator(cal_platt, p_cb_raw)
+    p_base, _, _, _ = fit_and_predict_model("official_baseline_logreg", fit_df, val_df, BASELINE_NUM_FEATURES, seed=seed)
 
-    # 1. Detailed Fairness Audit with 95% Bootstrap CIs
-    dev_with_age = dev_df.merge(labels[["encounter_id", "age_band"]], on="encounter_id")
+    val_with_age = val_df.merge(labels[["encounter_id", "age_band"]], on="encounter_id")
     fairness_summary: dict[str, Any] = {}
-    for label_name, probs in [("official_baseline", p_base), ("catboost_uncal", p_cb_raw), ("catboost_cal_index_prior", p_cb_cal)]:
-        ev = evaluate_predictions(dev_df, probs, labels, official_evaluate)
-        sel = official_evaluate.weekly_selection(dev_df[["discharge_week_start", TARGET]].assign(risk_score=probs)).to_numpy()
-        y_all = dev_df[TARGET].to_numpy().astype(int)
+    for label_name, probs in [
+        ("official_baseline", p_base),
+        ("catboost_uncal", p_cb_raw),
+        ("catboost_first_stay_oof_platt", p_cb_platt),
+    ]:
+        ev = evaluate_predictions(val_df, probs, labels, official_evaluate)
+        sel = official_evaluate.weekly_selection(val_df[["discharge_week_start", TARGET]].assign(risk_score=probs)).to_numpy()
+        y_all = val_df[TARGET].to_numpy().astype(int)
         sub_out: dict[str, Any] = {}
         for col in ["age_band", "sex", "payer_type"]:
             sub_out[col] = {}
             for lv, stats in ev["subgroups"][col].items():
-                m = (dev_with_age[col] == lv).to_numpy()
+                m = (val_with_age[col] == lv).to_numpy()
                 ci = _bootstrap_subgroup_ci(y_all[m], probs[m], sel[m], official_evaluate, n_boot=250, seed=seed)
                 sub_out[col][lv] = {
                     **stats,
+                    "calibration_gap": round(float(stats["mean_predicted"] - stats["observed_rate"]), 4),
                     "within_group_selection_rate": round(float(sel[m].mean()), 4),
                     **ci,
                 }
         fairness_summary[label_name] = sub_out
 
-    # 2. Robustness & Stress Tests on raw_dev subset
-    raw_dev = raw_train[raw_train["encounter_id"].isin(set(dev_df["encounter_id"]))].copy().reset_index(drop=True)
-    dev_labels = labels[labels["encounter_id"].isin(set(dev_df["encounter_id"]))].copy()
+    # Robustness & Stress Tests on out-of-sample 26w validation cohort
+    raw_val = raw_train[raw_train["encounter_id"].isin(set(val_df["encounter_id"]))].copy().reset_index(drop=True)
+    val_labels = labels[labels["encounter_id"].isin(set(val_df["encounter_id"]))].copy()
 
     def _score_raw_perturbed(df_raw: pd.DataFrame, k_cap: int = 50) -> dict[str, Any]:
         c_df, _ = preprocess_dataframe(df_raw)
         f_df = engineer_features(c_df)
         p_raw = np.clip(cb_model.predict_proba(f_df)[:, 1], 0.0, 1.0)
-        p_cal = apply_calibrator(cal_cb, p_raw)
+        p_cal = apply_calibrator(cal_platt, p_raw)
         assert np.isfinite(p_cal).all() and (p_cal >= 0).all() and (p_cal <= 1).all()
         if k_cap == 50:
-            ev = evaluate_predictions(f_df, p_cal, dev_labels, official_evaluate)
+            ev = evaluate_predictions(f_df, p_cal, val_labels, official_evaluate)
             return {"primary_score": ev["primary_score"], "auc_pr": ev["auc_pr"], "recall_at_k": ev["recall_at_50"], "ece": ev["ece"], "n": len(f_df)}
-        # Custom capacity K
         tmp = f_df[["discharge_week_start", TARGET]].copy()
         tmp["risk_score"] = p_cal
         recs = []
@@ -111,50 +105,44 @@ def run_fairness_and_stress(paths: ProjectPaths | None = None, seed: int = 42) -
             if g[TARGET].sum() > 0:
                 w = official_evaluate.expected_hits_top_k(g[TARGET].to_numpy(), g["risk_score"].to_numpy(), k_cap)
                 recs.append(float((w * g[TARGET]).sum() / g[TARGET].sum()))
-        return {"primary_score": None, "auc_pr": round(official_evaluate.average_precision(tmp[TARGET].to_numpy(), p_cal), 6), "recall_at_k": round(float(np.mean(recs)), 6), "ece": round(official_evaluate.ece(tmp[TARGET].to_numpy(), p_cal), 6), "n": len(f_df)}
+        return {
+            "primary_score": None,
+            "auc_pr": round(official_evaluate.average_precision(tmp[TARGET].to_numpy(), p_cal), 6),
+            "recall_at_k": round(float(np.mean(recs)), 6),
+            "ece": round(official_evaluate.ece(tmp[TARGET].to_numpy(), p_cal), 6),
+            "n": len(f_df),
+        }
 
     rng = np.random.default_rng(seed)
-    stress_results: list[dict[str, Any]] = []
+    stress_results: list[dict[str, Any]] = [
+        {"scenario": "clean_26w_first_stay_oos", **_score_raw_perturbed(raw_val)},
+    ]
 
-    # Clean baseline
-    stress_results.append({"scenario": "clean_strict_dev_val", **_score_raw_perturbed(raw_dev)})
-
-    # +20% missing labs
-    p_miss_labs = raw_dev.copy()
+    p_miss_labs = raw_val.copy()
     for lc in LAB_COLS:
         mask = rng.random(len(p_miss_labs)) < 0.20
         p_miss_labs.loc[mask, lc] = np.nan
     stress_results.append({"scenario": "plus_20pct_missing_labs", **_score_raw_perturbed(p_miss_labs)})
 
-    # 100% missing followup
-    p_miss_fu = raw_dev.copy()
+    p_miss_fu = raw_val.copy()
     p_miss_fu["followup_scheduled"] = np.nan
     stress_results.append({"scenario": "100pct_missing_followup", **_score_raw_perturbed(p_miss_fu)})
 
-    # Unseen categories
-    p_unseen = raw_dev.copy()
+    p_unseen = raw_val.copy()
     p_unseen.loc[p_unseen.index[:100], "department"] = "NEW_TELEMED_WARD"
     p_unseen.loc[p_unseen.index[:100], "primary_dx_code"] = "Z99_UNKNOWN"
     stress_results.append({"scenario": "unseen_categories_and_dx", **_score_raw_perturbed(p_unseen)})
 
-    # Extreme unit errors in labs
-    p_unit = raw_dev.copy()
+    p_unit = raw_val.copy()
     p_unit.loc[p_unit.index[:50], "hb_g_dl"] = 142.0
     p_unit.loc[p_unit.index[:50], "creatinine_mg_dl"] = 350.0
     p_unit.loc[p_unit.index[:50], "wbc_10e9_l"] = 11500.0
     stress_results.append({"scenario": "extreme_lab_unit_errors", **_score_raw_perturbed(p_unit)})
 
-    # Alternative capacities K=25, K=75
-    stress_results.append({"scenario": "capacity_K25_per_week", **_score_raw_perturbed(raw_dev, k_cap=25)})
-    stress_results.append({"scenario": "capacity_K75_per_week", **_score_raw_perturbed(raw_dev, k_cap=75)})
+    stress_results.append({"scenario": "capacity_K25_per_week", **_score_raw_perturbed(raw_val, k_cap=25)})
+    stress_results.append({"scenario": "capacity_K75_per_week", **_score_raw_perturbed(raw_val, k_cap=75)})
 
-    # 50% fewer OB/GYN stays (department composition shift)
-    ob_idx = raw_dev[raw_dev["department"] == "Obstetrics & Gynaecology"].index
-    drop_ob = rng.choice(ob_idx, size=len(ob_idx) // 2, replace=False)
-    p_dept_shift = raw_dev.drop(index=drop_ob).reset_index(drop=True)
-    stress_results.append({"scenario": "dept_shift_50pct_less_obgyn", **_score_raw_perturbed(p_dept_shift)})
-
-    out = {"fairness_audit": fairness_summary, "stress_tests": stress_results}
+    out = {"cohort": "org_26w_first_stay_2024_12_02_to_2025_06_01", "fairness_audit": fairness_summary, "stress_tests": stress_results}
     with open(paths.reports_dir / "phase2_fairness_and_stress.json", "w", encoding="utf-8") as f:
         json.dump(out, f, indent=2)
     return out

@@ -28,7 +28,7 @@ def export_monday_morning_call_list(
     cap = call_list_result["capacity"]
     selected = call_list_result["selected"]
 
-    # 1. CSV export (exact match to underlying operational list)
+    # 1. CSV export distinguishing observed recorded facts vs non-causal statistical risk drivers
     rows = []
     for s in selected:
         rows.append({
@@ -42,29 +42,31 @@ def export_monday_morning_call_list(
             "primary_intervention": s["primary_intervention"],
             "assigned_staff": s["assigned_staff_slot"],
             "review_status": s["review_status"],
+            "observed_clinical_facts": s.get("observed_clinical_facts", ""),
+            "model_risk_drivers_non_causal": s["concise_risk_factors"],
             "concise_risk_factors": s["concise_risk_factors"],
             "duplicate_confidence": s["duplicate_confidence"],
         })
     df_csv = pd.DataFrame(rows)
     df_csv.to_csv(out_csv, index=False)
 
-    # 2. Compact 1-page printable PDF (A4 landscape, sized cleanly so all 50 rows sit above the footer)
-    fig = plt.figure(figsize=(11.69, 8.27), dpi=150)  # A4 landscape
+    # 2. Compact 1-page printable PDF (A4 landscape)
+    fig = plt.figure(figsize=(11.69, 8.27), dpi=150)
     ax = fig.add_axes([0.02, 0.055, 0.96, 0.845])
     ax.axis("off")
 
     wl = call_list_result["staff_workload"]
     header = (
         f"{hospital_name} — Monday Morning Care-Coordination Call List\n"
-        f"Discharge Week: {wk}   |   Capacity: {len(selected)}/{cap} unique patients   |   "
-        f"Staff: {wl['by_role']}   |   Generated: {ts}"
+        f"Discharge Week: {wk}   |   Selected: {len(selected)}/{cap} unique patients   |   "
+        f"Staff Assignments: {wl.get('by_staff_slot', wl['by_role'])}   |   Generated: {ts}"
     )
-    fig.text(0.02, 0.955, header, fontsize=9.5, fontweight="bold", va="top")
+    fig.text(0.02, 0.955, header, fontsize=9.2, fontweight="bold", va="top")
     fig.text(
         0.02,
         0.015,
-        "CLINICAL DECISION SUPPORT ONLY: Synthetic prototype data. Clinician review required before outreach; standard care never withheld from unlisted patients.",
-        fontsize=7,
+        "CLINICAL DECISION SUPPORT ONLY: Synthetic data. 'Model Drivers' are non-causal statistical associations paired with recorded discharge facts; clinician approval required.",
+        fontsize=6.8,
         style="italic",
         color="#444444",
     )
@@ -77,16 +79,26 @@ def export_monday_morning_call_list(
             table_data.append([
                 str(r["rank"]),
                 str(r["encounter_id"]),
-                str(r["patient_id"])[:14],
+                str(r["patient_id"])[:13],
                 f"{float(r['calibrated_risk_score']):.1%}",
                 str(r["escalation_flag"]),
-                str(r["primary_intervention"])[:32],
-                str(r["assigned_staff"]),
-                str(r["concise_risk_factors"])[:52],
-                str(r["review_status"])[:16],
+                str(r["primary_intervention"])[:29],
+                str(r["assigned_staff"])[:16],
+                str(r["observed_clinical_facts"])[:40],
+                str(r["model_risk_drivers_non_causal"])[:54],
             ])
-        col_labels = ["#", "Encounter", "Patient ID", "Risk", "Esc", "Primary Intervention", "Staff", "Key Drivers (Non-Causal)", "Status"]
-        col_widths = [0.03, 0.09, 0.10, 0.05, 0.035, 0.21, 0.085, 0.30, 0.10]
+        col_labels = [
+            "#",
+            "Encounter",
+            "Patient ID",
+            "Risk",
+            "Esc",
+            "Primary Action",
+            "Staff Slot",
+            "Recorded Facts",
+            "Model Drivers (Non-Causal)",
+        ]
+        col_widths = [0.028, 0.082, 0.088, 0.045, 0.032, 0.165, 0.10, 0.21, 0.25]
         tbl = ax.table(
             cellText=table_data,
             colLabels=col_labels,
@@ -95,9 +107,9 @@ def export_monday_morning_call_list(
             cellLoc="left",
         )
         tbl.auto_set_font_size(False)
-        tbl.set_fontsize(5.4)
+        tbl.set_fontsize(5.1)
         tbl.scale(1.0, 0.76)
-        for (row_idx, col_idx), cell in tbl.get_celld().items():
+        for (row_idx, _col_idx), cell in tbl.get_celld().items():
             cell.set_linewidth(0.3)
             if row_idx == 0:
                 cell.set_facecolor("#1f4e78")

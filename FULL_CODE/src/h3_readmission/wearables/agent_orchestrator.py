@@ -101,11 +101,27 @@ class AgentOrchestrator:
         roles = staff_summary.get("roles_config", {})
         pharm_cfg = roles.get("pharmacist", {})
         nurse_cfg = roles.get("nurse", {})
+        breakdown = {b["staff_member"]: b for b in staff_summary.get("staff_breakdown", [])}
+        nurse_max = int(nurse_cfg.get("max_weekly_patients", 22))
+        pharm_max = int(pharm_cfg.get("max_weekly_patients", 15))
+        enforce = bool(staff_summary.get("enforce_staff_workload_limits", True))
+        nurse_slots_full = enforce and all(
+            breakdown.get(f"Nurse-{i}", {}).get("unique_patients", 0) >= nurse_max
+            for i in range(1, max(1, int(nurse_cfg.get("count", 2))) + 1)
+        )
+        pharm_slots_full = enforce and all(
+            breakdown.get(f"Pharmacist-{i}", {}).get("unique_patients", 0) >= pharm_max
+            for i in range(1, max(1, int(pharm_cfg.get("count", 1))) + 1)
+        )
         return {
             "nurse_available": bool(nurse_cfg.get("available", True)),
             "nurse_count": int(nurse_cfg.get("count", 2)),
+            "nurse_max_weekly_patients": nurse_max,
+            "nurse_at_capacity": nurse_slots_full,
             "pharmacist_available": bool(pharm_cfg.get("available", True)),
             "pharmacist_count": int(pharm_cfg.get("count", 1)),
+            "pharmacist_max_weekly_patients": pharm_max,
+            "pharmacist_at_capacity": pharm_slots_full,
             "roles": roles,
         }
 
@@ -346,10 +362,11 @@ class AgentOrchestrator:
                 )
             role = "nurse"
             assigned = "nurse1"
-        elif wants_pharm and not pharm_avail:
+        elif wants_pharm and (not pharm_avail or staff.get("pharmacist_at_capacity", False)):
+            reason_tag = "DEFERRED-PHARMACIST-CAPACITY" if staff.get("pharmacist_at_capacity") else "DEFERRED-PHARMACIST"
             prop_type = "deferred_pharmacist_reconciliation"
             action = (
-                "Pharmacist unavailable: defer medication reconciliation (DEFERRED-PHARMACIST, never reassign to nurse) and assign nurse symptom check-in"
+                f"Pharmacist unavailable or at weekly patient limit ({reason_tag}, never reassign to nurse); assign nurse symptom check-in"
             )
             role = "pharmacist_deferred"
             assigned = None

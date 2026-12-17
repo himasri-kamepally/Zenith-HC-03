@@ -36,12 +36,16 @@ export const OverviewPage: React.FC<{ selectedWeek: string }> = ({ selectedWeek 
   if (dashQ.isError || !dashQ.data) return <div className="banner banner-danger">Unable to load weekly hospital summary.</div>;
 
   const d = dashQ.data;
-  const sw = d.staff_workload || {};
-  const uniqueAssigned = Object.values(sw).reduce((acc: number, v: any) => acc + (v?.unique_patients ?? 0), 0);
-  const top5Expected = (topPtsQ.data?.items || []).reduce((acc, p) => acc + p.calibrated_risk_score, 0);
-  const quickAverted = (d.scenario_moderate_readmissions_averted_estimate || top5Expected * 0.75 * 0.18);
+  const sw: any = d.staff_workload || {};
+  const bySlot = sw.by_staff_slot || {};
+  const assignedNonDeferred = Object.entries(bySlot).reduce(
+    (acc: number, [slot, cnt]) => (String(slot).includes("DEFERRED") ? acc : acc + Number(cnt || 0)),
+    0
+  );
+  const uniqueAssigned = Object.keys(bySlot).length > 0 ? assignedNonDeferred : d.selected_patient_count;
+  const quickAverted = d.scenario_moderate_readmissions_averted_estimate ?? 0;
   const interactiveWeekEstimate = Number(
-    ((d.scenario_moderate_readmissions_averted_estimate || 0.7) * (reachRate / 75) * (rrrPct / 18)).toFixed(2)
+    (quickAverted * (reachRate / 75) * (rrrPct / 18)).toFixed(2)
   );
 
   return (

@@ -6,8 +6,9 @@
     "n_selected": 50,
     "n_waitlist": 15,
     "staff_workload": {
-      "unique_patients_contacted": 50,
-      "total_tasks_including_secondary": 91,
+      "selected_for_outreach": 50,
+      "patients_contacted_simulated": 0,
+      "total_tasks_including_secondary": 98,
       "by_role": {
         "nurse": 29,
         "pharmacist": 21
@@ -15,9 +16,17 @@
       "by_staff_slot": {
         "Nurse-1": 15,
         "Nurse-2": 14,
-        "Pharmacist-1": 21
+        "Pharmacist-1": 15,
+        "DEFERRED-PHARMACIST-CAPACITY": 6
       },
-      "pharmacist_available": true
+      "deferred_count": 6,
+      "pharmacist_available": true,
+      "nurse_available": true,
+      "per_staff_limits": {
+        "enforce_staff_workload_limits": true,
+        "nurse_max_weekly_patients": 22,
+        "pharmacist_max_weekly_patients": 15
+      }
     }
   },
   "weekly_official_vs_operational": [
@@ -89,7 +98,7 @@
       "n_encounters": 210,
       "n_unique_entities": 202,
       "n_dups_collapsed": 8,
-      "official_vs_operational_overlap": 47
+      "official_vs_operational_overlap": 48
     },
     {
       "week": "2025-08-11",
@@ -208,8 +217,8 @@
     "Clinician escalation": 201,
     "Pharmacist medication reconciliation": 743,
     "Follow-up appointment coordination": 166,
-    "Discharge instruction clarification": 76,
-    "Nurse outreach": 114
+    "Nurse outreach": 141,
+    "Discharge instruction clarification": 49
   },
   "staff_role_distribution_26w": {
     "nurse": 557,
@@ -219,74 +228,75 @@
     {
       "scenario": "conservative_26_weeks",
       "n_unique_patients_selected": 1300,
-      "sum_calibrated_risk_expected_events": 212.018,
+      "sum_calibrated_risk_expected_events": 388.426,
       "assumed_contact_success_prob": 0.65,
       "expected_patients_reached": 845.0,
       "assumed_relative_risk_reduction": 0.12,
-      "estimated_readmissions_averted": 16.537,
+      "estimated_readmissions_averted": 30.297,
       "note": "Hypothetical scenario estimate; NOT observed outcomes. Each patient counted once regardless of secondary interventions.",
-      "weekly_avg_averted": 0.636
+      "weekly_avg_averted": 1.165
     },
     {
       "scenario": "moderate_26_weeks",
       "n_unique_patients_selected": 1300,
-      "sum_calibrated_risk_expected_events": 212.018,
+      "sum_calibrated_risk_expected_events": 388.426,
       "assumed_contact_success_prob": 0.75,
       "expected_patients_reached": 975.0,
       "assumed_relative_risk_reduction": 0.18,
-      "estimated_readmissions_averted": 28.622,
+      "estimated_readmissions_averted": 52.438,
       "note": "Hypothetical scenario estimate; NOT observed outcomes. Each patient counted once regardless of secondary interventions.",
-      "weekly_avg_averted": 1.101
+      "weekly_avg_averted": 2.017
     },
     {
       "scenario": "optimistic_26_weeks",
       "n_unique_patients_selected": 1300,
-      "sum_calibrated_risk_expected_events": 212.018,
+      "sum_calibrated_risk_expected_events": 388.426,
       "assumed_contact_success_prob": 0.85,
       "expected_patients_reached": 1105.0,
       "assumed_relative_risk_reduction": 0.25,
-      "estimated_readmissions_averted": 45.054,
+      "estimated_readmissions_averted": 82.541,
       "note": "Hypothetical scenario estimate; NOT observed outcomes. Each patient counted once regardless of secondary interventions.",
-      "weekly_avg_averted": 1.733
+      "weekly_avg_averted": 3.175
     },
     {
       "scenario": "moderate_K25_26_weeks",
       "n_unique_patients_selected": 650,
-      "sum_calibrated_risk_expected_events": 142.878,
+      "sum_calibrated_risk_expected_events": 248.697,
       "assumed_contact_success_prob": 0.75,
       "expected_patients_reached": 487.5,
       "assumed_relative_risk_reduction": 0.18,
-      "estimated_readmissions_averted": 19.289,
+      "estimated_readmissions_averted": 33.574,
       "note": "Hypothetical scenario estimate; NOT observed outcomes. Each patient counted once regardless of secondary interventions.",
-      "weekly_avg_averted": 0.742
+      "weekly_avg_averted": 1.291
     },
     {
       "scenario": "moderate_K50_26_weeks",
       "n_unique_patients_selected": 1300,
-      "sum_calibrated_risk_expected_events": 212.018,
+      "sum_calibrated_risk_expected_events": 388.426,
       "assumed_contact_success_prob": 0.75,
       "expected_patients_reached": 975.0,
       "assumed_relative_risk_reduction": 0.18,
-      "estimated_readmissions_averted": 28.622,
+      "estimated_readmissions_averted": 52.438,
       "note": "Hypothetical scenario estimate; NOT observed outcomes. Each patient counted once regardless of secondary interventions.",
-      "weekly_avg_averted": 1.101
+      "weekly_avg_averted": 2.017
     },
     {
       "scenario": "moderate_K75_26_weeks",
       "n_unique_patients_selected": 1950,
-      "sum_calibrated_risk_expected_events": 258.715,
+      "sum_calibrated_risk_expected_events": 487.047,
       "assumed_contact_success_prob": 0.75,
       "expected_patients_reached": 1462.5,
       "assumed_relative_risk_reduction": 0.18,
-      "estimated_readmissions_averted": 34.927,
+      "estimated_readmissions_averted": 65.751,
       "note": "Hypothetical scenario estimate; NOT observed outcomes. Each patient counted once regardless of secondary interventions.",
-      "weekly_avg_averted": 1.343
+      "weekly_avg_averted": 2.529
     }
   ],
   "surprise_simulations": {
     "baseline_K50_pharm_avail": {
-      "unique_patients_contacted": 50,
-      "total_tasks_including_secondary": 91,
+      "selected_for_outreach": 50,
+      "patients_contacted_simulated": 0,
+      "total_tasks_including_secondary": 98,
       "by_role": {
         "nurse": 29,
         "pharmacist": 21
@@ -294,13 +304,22 @@
       "by_staff_slot": {
         "Nurse-1": 15,
         "Nurse-2": 14,
-        "Pharmacist-1": 21
+        "Pharmacist-1": 15,
+        "DEFERRED-PHARMACIST-CAPACITY": 6
       },
-      "pharmacist_available": true
+      "deferred_count": 6,
+      "pharmacist_available": true,
+      "nurse_available": true,
+      "per_staff_limits": {
+        "enforce_staff_workload_limits": true,
+        "nurse_max_weekly_patients": 22,
+        "pharmacist_max_weekly_patients": 15
+      }
     },
     "surprise_K35": {
-      "unique_patients_contacted": 35,
-      "total_tasks_including_secondary": 67,
+      "selected_for_outreach": 35,
+      "patients_contacted_simulated": 0,
+      "total_tasks_including_secondary": 72,
       "by_role": {
         "nurse": 22,
         "pharmacist": 13
@@ -310,53 +329,204 @@
         "Nurse-2": 11,
         "Pharmacist-1": 13
       },
-      "pharmacist_available": true
+      "deferred_count": 0,
+      "pharmacist_available": true,
+      "nurse_available": true,
+      "per_staff_limits": {
+        "enforce_staff_workload_limits": true,
+        "nurse_max_weekly_patients": 22,
+        "pharmacist_max_weekly_patients": 15
+      }
     },
     "surprise_pharmacist_unavailable": {
-      "unique_patients_contacted": 50,
-      "total_tasks_including_secondary": 91,
+      "selected_for_outreach": 50,
+      "patients_contacted_simulated": 0,
+      "total_tasks_including_secondary": 98,
       "by_role": {
-        "nurse": 50
+        "nurse": 29,
+        "pharmacist": 21
       },
       "by_staff_slot": {
-        "Nurse-1": 25,
-        "Nurse-2": 25
+        "Nurse-1": 15,
+        "Nurse-2": 14,
+        "DEFERRED-PHARMACIST": 21
       },
-      "pharmacist_available": false
+      "deferred_count": 21,
+      "pharmacist_available": false,
+      "nurse_available": true,
+      "per_staff_limits": {
+        "enforce_staff_workload_limits": true,
+        "nurse_max_weekly_patients": 22,
+        "pharmacist_max_weekly_patients": 15
+      }
+    },
+    "surprise_tight_nurse_cap_12_each": {
+      "selected_for_outreach": 50,
+      "patients_contacted_simulated": 0,
+      "total_tasks_including_secondary": 98,
+      "by_role": {
+        "nurse": 29,
+        "pharmacist": 21
+      },
+      "by_staff_slot": {
+        "Nurse-1": 12,
+        "Nurse-2": 12,
+        "Pharmacist-1": 15,
+        "DEFERRED-PHARMACIST-CAPACITY": 6,
+        "DEFERRED-NURSE-CAPACITY": 5
+      },
+      "deferred_count": 11,
+      "pharmacist_available": true,
+      "nurse_available": true,
+      "per_staff_limits": {
+        "enforce_staff_workload_limits": true,
+        "nurse_max_weekly_patients": 12,
+        "pharmacist_max_weekly_patients": 15
+      }
+    }
+  },
+  "fairness_policy_comparison_oos": {
+    "policy_summary": {
+      "unconstrained_top50": {
+        "overall_recall50_weekly_mean": 0.5328,
+        "overall_recall50_pooled": 0.5224,
+        "total_unplanned_readmissions_reached": 338.0,
+        "net_change_vs_unconstrained": 0.0,
+        "u40_recall50": 0.2542,
+        "u40_call_share": 0.0785
+      },
+      "floor5_u40": {
+        "overall_recall50_weekly_mean": 0.536,
+        "overall_recall50_pooled": 0.5255,
+        "total_unplanned_readmissions_reached": 340.0,
+        "net_change_vs_unconstrained": 2.0,
+        "u40_recall50": 0.3136,
+        "u40_call_share": 0.1069
+      },
+      "floor8_u40": {
+        "overall_recall50_weekly_mean": 0.5401,
+        "overall_recall50_pooled": 0.5286,
+        "total_unplanned_readmissions_reached": 342.0,
+        "net_change_vs_unconstrained": 4.0,
+        "u40_recall50": 0.4068,
+        "u40_call_share": 0.16
+      },
+      "floor5_u40_non_routine_clinical": {
+        "overall_recall50_weekly_mean": 0.536,
+        "overall_recall50_pooled": 0.5255,
+        "total_unplanned_readmissions_reached": 340.0,
+        "net_change_vs_unconstrained": 2.0,
+        "u40_recall50": 0.3136,
+        "u40_call_share": 0.1069
+      },
+      "proportional_age_quotas": {
+        "overall_recall50_weekly_mean": 0.47,
+        "overall_recall50_pooled": 0.4621,
+        "total_unplanned_readmissions_reached": 299.0,
+        "net_change_vs_unconstrained": -39.0,
+        "u40_recall50": 0.6017,
+        "u40_call_share": 0.4262
+      }
+    },
+    "by_age_band": {
+      "<40": {
+        "n": 2336,
+        "n_unplanned": 118,
+        "official_recall50": 0.2542,
+        "floor5_u40_recall50": 0.3136,
+        "floor8_u40_recall50": 0.4068,
+        "proportional_recall50": 0.6017,
+        "official_share": 0.0785,
+        "floor5_u40_share": 0.1069,
+        "floor8_u40_share": 0.16,
+        "proportional_share": 0.4262
+      },
+      "40-59": {
+        "n": 1323,
+        "n_unplanned": 187,
+        "official_recall50": 0.5027,
+        "floor5_u40_recall50": 0.4866,
+        "floor8_u40_recall50": 0.4759,
+        "proportional_recall50": 0.4599,
+        "official_share": 0.2831,
+        "floor5_u40_share": 0.2746,
+        "floor8_u40_share": 0.2562,
+        "proportional_share": 0.2431
+      },
+      "60-74": {
+        "n": 1060,
+        "n_unplanned": 169,
+        "official_recall50": 0.5917,
+        "floor5_u40_recall50": 0.5799,
+        "floor8_u40_recall50": 0.5562,
+        "proportional_recall50": 0.4201,
+        "official_share": 0.3469,
+        "floor5_u40_share": 0.3346,
+        "floor8_u40_share": 0.3138,
+        "proportional_share": 0.1938
+      },
+      "75+": {
+        "n": 755,
+        "n_unplanned": 173,
+        "official_recall50": 0.659,
+        "floor5_u40_recall50": 0.659,
+        "floor8_u40_recall50": 0.6416,
+        "proportional_recall50": 0.4104,
+        "official_share": 0.2915,
+        "floor5_u40_share": 0.2838,
+        "floor8_u40_share": 0.27,
+        "proportional_share": 0.1369
+      }
     }
   },
   "fairness_policy_comparison_holdout": {
     "<40": {
-      "n": 1254,
-      "n_unplanned": 41,
-      "official_recall50": 0.2683,
-      "floor5_u40_recall50": 0.2683,
-      "official_share": 0.0708,
-      "floor5_u40_share": 0.1062
+      "n": 2336,
+      "n_unplanned": 118,
+      "official_recall50": 0.2542,
+      "floor5_u40_recall50": 0.3136,
+      "floor8_u40_recall50": 0.4068,
+      "proportional_recall50": 0.6017,
+      "official_share": 0.0785,
+      "floor5_u40_share": 0.1069,
+      "floor8_u40_share": 0.16,
+      "proportional_share": 0.4262
     },
     "40-59": {
-      "n": 673,
-      "n_unplanned": 60,
-      "official_recall50": 0.5,
-      "floor5_u40_recall50": 0.5,
-      "official_share": 0.2231,
-      "floor5_u40_share": 0.2185
+      "n": 1323,
+      "n_unplanned": 187,
+      "official_recall50": 0.5027,
+      "floor5_u40_recall50": 0.4866,
+      "floor8_u40_recall50": 0.4759,
+      "proportional_recall50": 0.4599,
+      "official_share": 0.2831,
+      "floor5_u40_share": 0.2746,
+      "floor8_u40_share": 0.2562,
+      "proportional_share": 0.2431
     },
     "60-74": {
-      "n": 554,
-      "n_unplanned": 47,
-      "official_recall50": 0.7447,
-      "floor5_u40_recall50": 0.7447,
-      "official_share": 0.3169,
-      "floor5_u40_share": 0.3015
+      "n": 1060,
+      "n_unplanned": 169,
+      "official_recall50": 0.5917,
+      "floor5_u40_recall50": 0.5799,
+      "floor8_u40_recall50": 0.5562,
+      "proportional_recall50": 0.4201,
+      "official_share": 0.3469,
+      "floor5_u40_share": 0.3346,
+      "floor8_u40_share": 0.3138,
+      "proportional_share": 0.1938
     },
     "75+": {
-      "n": 442,
-      "n_unplanned": 74,
-      "official_recall50": 0.8108,
-      "floor5_u40_recall50": 0.8108,
-      "official_share": 0.3892,
-      "floor5_u40_share": 0.3738
+      "n": 755,
+      "n_unplanned": 173,
+      "official_recall50": 0.659,
+      "floor5_u40_recall50": 0.659,
+      "floor8_u40_recall50": 0.6416,
+      "proportional_recall50": 0.4104,
+      "official_share": 0.2915,
+      "floor5_u40_share": 0.2838,
+      "floor8_u40_share": 0.27,
+      "proportional_share": 0.1369
     }
   },
   "global_shap_top15": [
@@ -432,6 +602,7 @@
         "age": 78,
         "sex": "M",
         "payer_type": "PM-JAY (Ayushman Bharat)",
+        "department": "General Medicine",
         "primary_dx_code_raw": "I509",
         "followup_scheduled_raw": null
       },
@@ -450,62 +621,64 @@
         "standalone_single_inference_limitation": "Single-encounter API calls lack batch duplicate context."
       },
       "model_predictions": {
-        "model_version": "h3_prod_v1.0.0",
+        "model_version": "h3_prod_v1.1.0",
+        "calibration_method": "first_stay_oof_platt",
         "raw_risk_score": 0.827565,
-        "calibrated_unharmonized_score": 0.674113,
-        "calibrated_risk_score": 0.674113,
-        "harmonization_delta": 0.0
+        "calibrated_unharmonized_score": 0.82393,
+        "calibrated_risk_score": 0.82393,
+        "harmonization_delta": -0.0
       },
       "explanations": {
         "observed_patient_facts": [
-          "Primary diagnosis: I50.9 (IX Diseases of the circulatory system)",
+          "Primary diagnosis (recorded): I50.9 (IX Diseases of the circulatory system)",
           "Department: General Medicine | Admission: Emergency | Stay: 4 days",
           "Discharge disposition: LAMA / DAMA (left against medical advice) | Follow-up: UNKNOWN",
           "Medications at discharge: 7 | Prior admissions (6m/12m): 2/6"
         ],
+        "actionable_call_list_summary": "Discharge disposition: LAMA / DAMA (left against medical advice); 6 prior admission(s) and 4 ED visit(s) in 12m; Primary diagnosis I50.9; 7 medications",
         "model_associated_risk_contributors": {
-          "space_note": "TreeSHAP values are in raw uncalibrated CatBoost log-odds space; final risk_score applies index-prior intercept calibration.",
+          "space_note": "TreeSHAP values are in raw uncalibrated CatBoost log-odds space; final risk_score applies first_stay_oof_platt calibration.",
           "risk_increasing": [
             {
               "feature": "discharge_disposition",
-              "readable": "discharge_disposition: LAMA / DAMA (left against medical advice)",
+              "readable": "Discharge disposition: LAMA / DAMA (left against medical advice)",
               "shap_log_odds_raw_model": 0.8563
             },
             {
               "feature": "total_prior_visits_12m",
-              "readable": "total_prior_visits_12m: 10.0",
+              "readable": "6 prior admission(s) and 4 ED visit(s) in 12m",
               "shap_log_odds_raw_model": 0.608
             },
             {
               "feature": "primary_dx_cat3",
-              "readable": "Primary diagnosis category: I50 (I50.9)",
+              "readable": "Primary diagnosis I50.9",
               "shap_log_odds_raw_model": 0.3864
             },
             {
               "feature": "is_lama_dama",
-              "readable": "Discharge disposition: Left against medical advice (LAMA/DAMA)",
+              "readable": "Left against medical advice (LAMA/DAMA)",
               "shap_log_odds_raw_model": 0.2574
             },
             {
               "feature": "prior_ed_visits_12m",
-              "readable": "Prior ED visits in past 12 months: 4",
+              "readable": "4 prior ED visit(s) in 12m",
               "shap_log_odds_raw_model": 0.2004
             }
           ],
           "protective": [
             {
               "feature": "is_no_followup",
-              "readable": "is_no_followup: 0",
+              "readable": "Follow-up status scheduled or missing",
               "shap_log_odds_raw_model": -0.0401
             },
             {
               "feature": "anaemia_hb_lt_10",
-              "readable": "anaemia_hb_lt_10: 0",
+              "readable": "Haemoglobin >=10 g/dL or missing",
               "shap_log_odds_raw_model": -0.0314
             },
             {
               "feature": "followup_scheduled_is_missing",
-              "readable": "followup_scheduled missingness indicator: Missing",
+              "readable": "Follow-up appointment status not recorded",
               "shap_log_odds_raw_model": -0.0222
             }
           ],
@@ -548,7 +721,9 @@
           "missing_info": [
             "followup_scheduled not recorded"
           ],
-          "limitations": "Requires clinician verification of discharge safety and patient willingness to re-engage."
+          "limitations": "Requires clinician verification of discharge safety and patient willingness to re-engage.",
+          "evidence_source": "Literature-informed (Project RED / Coleman CTI); requires independent clinician validation",
+          "deferred_reason": null
         },
         {
           "rule_id": "RULE-INT-005",
@@ -565,7 +740,9 @@
           "missing_info": [
             "followup_scheduled not recorded"
           ],
-          "limitations": "Socioeconomic barriers and home distance are unobserved."
+          "limitations": "Socioeconomic barriers and home distance are unobserved.",
+          "evidence_source": "Literature-informed (Project RED / Coleman CTI); requires independent clinician validation",
+          "deferred_reason": null
         },
         {
           "rule_id": "RULE-INT-004",
@@ -581,7 +758,9 @@
           "missing_info": [
             "followup_scheduled not recorded"
           ],
-          "limitations": "Appointment may have been booked outside the discharge summary."
+          "limitations": "Appointment may have been booked outside the discharge summary.",
+          "evidence_source": "Literature-informed (Project RED / Coleman CTI); requires independent clinician validation",
+          "deferred_reason": null
         }
       ],
       "workflow_status": "pending_review"
@@ -596,6 +775,7 @@
         "age": 75,
         "sex": "M",
         "payer_type": "Self-pay",
+        "department": "General Medicine",
         "primary_dx_code_raw": "E87.1",
         "followup_scheduled_raw": "N"
       },
@@ -614,62 +794,64 @@
         "standalone_single_inference_limitation": "Single-encounter API calls lack batch duplicate context."
       },
       "model_predictions": {
-        "model_version": "h3_prod_v1.0.0",
+        "model_version": "h3_prod_v1.1.0",
+        "calibration_method": "first_stay_oof_platt",
         "raw_risk_score": 0.786843,
-        "calibrated_unharmonized_score": 0.614052,
-        "calibrated_risk_score": 0.614052,
-        "harmonization_delta": 0.0
+        "calibrated_unharmonized_score": 0.782896,
+        "calibrated_risk_score": 0.782896,
+        "harmonization_delta": -0.0
       },
       "explanations": {
         "observed_patient_facts": [
-          "Primary diagnosis: E87.1 (IV Endocrine, nutritional and metabolic diseases)",
+          "Primary diagnosis (recorded): E87.1 (IV Endocrine, nutritional and metabolic diseases)",
           "Department: General Medicine | Admission: Emergency | Stay: 4 days",
           "Discharge disposition: LAMA / DAMA (left against medical advice) | Follow-up: N",
           "Medications at discharge: 10 | Prior admissions (6m/12m): 5/7"
         ],
+        "actionable_call_list_summary": "Discharge disposition: LAMA / DAMA (left against medical advice); 7 prior admission(s) and 2 ED visit(s) in 12m; Left against medical advice (LAMA/DAMA); 10 medications",
         "model_associated_risk_contributors": {
-          "space_note": "TreeSHAP values are in raw uncalibrated CatBoost log-odds space; final risk_score applies index-prior intercept calibration.",
+          "space_note": "TreeSHAP values are in raw uncalibrated CatBoost log-odds space; final risk_score applies first_stay_oof_platt calibration.",
           "risk_increasing": [
             {
               "feature": "discharge_disposition",
-              "readable": "discharge_disposition: LAMA / DAMA (left against medical advice)",
+              "readable": "Discharge disposition: LAMA / DAMA (left against medical advice)",
               "shap_log_odds_raw_model": 0.8199
             },
             {
               "feature": "total_prior_visits_12m",
-              "readable": "total_prior_visits_12m: 9.0",
+              "readable": "7 prior admission(s) and 2 ED visit(s) in 12m",
               "shap_log_odds_raw_model": 0.7192
             },
             {
               "feature": "is_lama_dama",
-              "readable": "Discharge disposition: Left against medical advice (LAMA/DAMA)",
+              "readable": "Left against medical advice (LAMA/DAMA)",
               "shap_log_odds_raw_model": 0.2539
             },
             {
               "feature": "comorb_heart_failure",
-              "readable": "comorb_heart_failure: 1",
+              "readable": "Recorded heart failure diagnosis",
               "shap_log_odds_raw_model": 0.2129
             },
             {
               "feature": "primary_dx_cat3",
-              "readable": "Primary diagnosis category: E87 (E87.1)",
+              "readable": "Primary diagnosis E87.1",
               "shap_log_odds_raw_model": 0.2027
             }
           ],
           "protective": [
             {
               "feature": "n_secondary_dx",
-              "readable": "n_secondary_dx: 5",
+              "readable": "5 secondary diagnosis code(s)",
               "shap_log_odds_raw_model": -0.0793
             },
             {
               "feature": "meds_x_prior_admit",
-              "readable": "meds_x_prior_admit: 60.0",
+              "readable": "10 discharge medications with 5 prior admission(s) in 6m",
               "shap_log_odds_raw_model": -0.063
             },
             {
               "feature": "hypoalbuminaemia_alb_lt_3_0",
-              "readable": "hypoalbuminaemia_alb_lt_3_0: 0",
+              "readable": "Albumin >=3.0 g/dL or missing",
               "shap_log_odds_raw_model": -0.0461
             }
           ],
@@ -714,7 +896,9 @@
             "creatinine_mg_dl missing",
             "albumin_g_dl missing"
           ],
-          "limitations": "Requires clinician verification of discharge safety and patient willingness to re-engage."
+          "limitations": "Requires clinician verification of discharge safety and patient willingness to re-engage.",
+          "evidence_source": "Literature-informed (Project RED / Coleman CTI); requires independent clinician validation",
+          "deferred_reason": null
         },
         {
           "rule_id": "RULE-INT-002",
@@ -731,7 +915,9 @@
             "creatinine_mg_dl missing",
             "albumin_g_dl missing"
           ],
-          "limitations": "Requires pharmacist/clinician review; does not authorize prescription changes."
+          "limitations": "Requires pharmacist/clinician review; does not authorize prescription changes.",
+          "evidence_source": "Literature-informed (Project RED / Coleman CTI); requires independent clinician validation",
+          "deferred_reason": null
         },
         {
           "rule_id": "RULE-INT-003",
@@ -748,7 +934,9 @@
             "creatinine_mg_dl missing",
             "albumin_g_dl missing"
           ],
-          "limitations": "Clinic slot availability is not observed in this dataset."
+          "limitations": "Clinic slot availability is not observed in this dataset.",
+          "evidence_source": "Literature-informed (Project RED / Coleman CTI); requires independent clinician validation",
+          "deferred_reason": null
         },
         {
           "rule_id": "RULE-INT-005",
@@ -766,7 +954,9 @@
             "creatinine_mg_dl missing",
             "albumin_g_dl missing"
           ],
-          "limitations": "Socioeconomic barriers and home distance are unobserved."
+          "limitations": "Socioeconomic barriers and home distance are unobserved.",
+          "evidence_source": "Literature-informed (Project RED / Coleman CTI); requires independent clinician validation",
+          "deferred_reason": null
         }
       ],
       "workflow_status": "pending_review"
@@ -781,6 +971,7 @@
         "age": 56,
         "sex": "M",
         "payer_type": "Self-pay",
+        "department": "General Medicine",
         "primary_dx_code_raw": "I50.9",
         "followup_scheduled_raw": null
       },
@@ -799,62 +990,64 @@
         "standalone_single_inference_limitation": "Single-encounter API calls lack batch duplicate context."
       },
       "model_predictions": {
-        "model_version": "h3_prod_v1.0.0",
+        "model_version": "h3_prod_v1.1.0",
+        "calibration_method": "first_stay_oof_platt",
         "raw_risk_score": 0.302963,
-        "calibrated_unharmonized_score": 0.157778,
-        "calibrated_risk_score": 0.157778,
-        "harmonization_delta": -0.0
+        "calibrated_unharmonized_score": 0.301284,
+        "calibrated_risk_score": 0.301284,
+        "harmonization_delta": 0.0
       },
       "explanations": {
         "observed_patient_facts": [
-          "Primary diagnosis: I50.9 (IX Diseases of the circulatory system)",
+          "Primary diagnosis (recorded): I50.9 (IX Diseases of the circulatory system)",
           "Department: General Medicine | Admission: Emergency | Stay: 8 days",
           "Discharge disposition: Home with self-care advice | Follow-up: UNKNOWN",
           "Medications at discharge: 10 | Prior admissions (6m/12m): 0/0"
         ],
+        "actionable_call_list_summary": "Primary diagnosis I50.9; Recorded heart failure diagnosis; Follow-up appointment status not recorded; 10 medications",
         "model_associated_risk_contributors": {
-          "space_note": "TreeSHAP values are in raw uncalibrated CatBoost log-odds space; final risk_score applies index-prior intercept calibration.",
+          "space_note": "TreeSHAP values are in raw uncalibrated CatBoost log-odds space; final risk_score applies first_stay_oof_platt calibration.",
           "risk_increasing": [
             {
               "feature": "primary_dx_cat3",
-              "readable": "Primary diagnosis category: I50 (I50.9)",
+              "readable": "Primary diagnosis I50.9",
               "shap_log_odds_raw_model": 0.3877
             },
             {
               "feature": "hypoalbuminaemia_alb_lt_3_0",
-              "readable": "hypoalbuminaemia_alb_lt_3_0: 1",
+              "readable": "Low serum albumin (<3.0 g/dL)",
               "shap_log_odds_raw_model": 0.1874
             },
             {
               "feature": "comorb_heart_failure",
-              "readable": "comorb_heart_failure: 1",
+              "readable": "Recorded heart failure diagnosis",
               "shap_log_odds_raw_model": 0.1594
             },
             {
               "feature": "primary_dx_chapter",
-              "readable": "ICD-10 chapter: IX Diseases of the circulatory system",
+              "readable": "Diagnosis group: IX Diseases of the circulatory system",
               "shap_log_odds_raw_model": 0.1571
             },
             {
               "feature": "followup_scheduled_clean",
-              "readable": "Follow-up appointment: Not recorded (missing)",
+              "readable": "Follow-up appointment status not recorded",
               "shap_log_odds_raw_model": 0.1543
             }
           ],
           "protective": [
             {
               "feature": "total_prior_visits_12m",
-              "readable": "total_prior_visits_12m: 0.0",
+              "readable": "0 prior admission(s) and 0 ED visit(s) in 12m",
               "shap_log_odds_raw_model": -0.055
             },
             {
               "feature": "potassium_mmol_l",
-              "readable": "potassium_mmol_l: 4.60",
+              "readable": "Serum potassium: 4.60 mmol/L",
               "shap_log_odds_raw_model": -0.0498
             },
             {
               "feature": "discharge_disposition",
-              "readable": "discharge_disposition: Home with self-care advice",
+              "readable": "Discharge disposition: Home with self-care advice",
               "shap_log_odds_raw_model": -0.043
             }
           ],
@@ -895,7 +1088,9 @@
           "missing_info": [
             "followup_scheduled not recorded"
           ],
-          "limitations": "Requires pharmacist/clinician review; does not authorize prescription changes."
+          "limitations": "Requires pharmacist/clinician review; does not authorize prescription changes.",
+          "evidence_source": "Literature-informed (Project RED / Coleman CTI); requires independent clinician validation",
+          "deferred_reason": null
         },
         {
           "rule_id": "RULE-INT-005",
@@ -911,7 +1106,9 @@
           "missing_info": [
             "followup_scheduled not recorded"
           ],
-          "limitations": "Socioeconomic barriers and home distance are unobserved."
+          "limitations": "Socioeconomic barriers and home distance are unobserved.",
+          "evidence_source": "Literature-informed (Project RED / Coleman CTI); requires independent clinician validation",
+          "deferred_reason": null
         },
         {
           "rule_id": "RULE-INT-004",
@@ -927,7 +1124,9 @@
           "missing_info": [
             "followup_scheduled not recorded"
           ],
-          "limitations": "Appointment may have been booked outside the discharge summary."
+          "limitations": "Appointment may have been booked outside the discharge summary.",
+          "evidence_source": "Literature-informed (Project RED / Coleman CTI); requires independent clinician validation",
+          "deferred_reason": null
         }
       ],
       "workflow_status": "pending_review"

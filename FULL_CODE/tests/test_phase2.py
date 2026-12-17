@@ -4,11 +4,9 @@ from __future__ import annotations
 
 import json
 import sys
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import pytest
 
 from h3_readmission.config import get_paths
 from h3_readmission.engine import ProductionReadmissionEngine, sha256_file

@@ -159,7 +159,7 @@ export const RecoveryMonitoringPage: React.FC<Props> = ({ selectedWeek }) => {
       <div className="panel" style={{ background: "var(--warn-bg)", borderColor: "rgba(138, 68, 8, 0.22)", padding: "12px 16px" }}>
         <div style={{ fontSize: 12.5, color: "var(--warn)", fontWeight: 500 }}>
           {overviewQ.data?.policy_disclaimer ||
-            "DEMONSTRATION POLICY ONLY: Wearable signals never alter the frozen discharge CatBoost probability (h3_prod_v1.0.0)."}
+            "DEMONSTRATION POLICY ONLY: Wearable signals never alter the frozen discharge CatBoost probability."}
         </div>
       </div>
 

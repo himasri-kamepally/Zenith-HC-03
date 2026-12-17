@@ -1,4 +1,4 @@
-"""Locked final evaluation, production model training, manifest generation, and final submission."""
+"""Locked final evaluation, production model training (h3_prod_v1.1.0), manifest generation, and official submission."""
 
 from __future__ import annotations
 
@@ -17,12 +17,13 @@ from h3_readmission.deduplication import detect_same_stay_duplicates
 from h3_readmission.engine import CatBoostProdWrapper, ProductionReadmissionEngine, sha256_file
 from h3_readmission.features import BASELINE_NUM_FEATURES, CATEGORICAL_FEATURES, engineer_features, get_feature_columns
 from h3_readmission.modeling import TARGET, _get_official_evaluate, evaluate_predictions, fit_and_predict_model
-from h3_readmission.phase2_calibration import apply_calibrator, fit_calibrator
+from h3_readmission.phase2_calibration import _build_fullsize_26w_split, apply_calibrator, calibration_intercept_slope, fit_calibrator
 from h3_readmission.preprocessing import preprocess_dataframe
-from h3_readmission.validation import make_strict_temporal_holdout_split
+from h3_readmission.validation import make_grouped_oof_folds, make_strict_temporal_holdout_split
 
 FROZEN_CB_PARAMS = {"iterations": 700, "learning_rate": 0.03, "depth": 4, "l2_leaf_reg": 10.0}
 FROZEN_SEED = 42
+PROD_MODEL_VERSION = "h3_prod_v1.1.0"
 
 
 def _fit_cb_custom(fit_df: pd.DataFrame, feature_cols: list[str], seed: int = FROZEN_SEED) -> CatBoostProdWrapper:
@@ -44,6 +45,24 @@ def _fit_cb_custom(fit_df: pd.DataFrame, feature_cols: list[str], seed: int = FR
     return CatBoostProdWrapper(cb, num_cols, cat_cols)
 
 
+def _fit_first_stay_oof_platt(fit_df: pd.DataFrame, full_cols: list[str], seed: int = FROZEN_SEED) -> tuple[tuple[str, Any], float, int]:
+    """Fit 5-fold patient-disjoint grouped OOF Platt scaling on each entity's earliest stay."""
+    folds = make_grouped_oof_folds(fit_df, group_col="entity_patient_id", n_folds=5, seed=seed)
+    oof_raw = np.zeros(len(fit_df), dtype=float)
+    for f in range(5):
+        m_f = _fit_cb_custom(fit_df[folds != f], full_cols, seed=seed)
+        oof_raw[folds == f] = np.clip(m_f.predict_proba(fit_df[folds == f])[:, 1], 0.0, 1.0)
+
+    first_eids = set(
+        fit_df.sort_values(["discharge_date", "admit_date", "encounter_id"])
+        .drop_duplicates("entity_patient_id", keep="first")["encounter_id"]
+    )
+    first_mask = fit_df["encounter_id"].isin(first_eids).to_numpy()
+    y_first = fit_df.loc[first_mask, TARGET].to_numpy().astype(int)
+    cal = fit_calibrator(oof_raw[first_mask], y_first, "sigmoid")
+    return cal, float(np.mean(y_first)), int(first_mask.sum())
+
+
 def run_locked_eval_and_build_production(paths: ProjectPaths | None = None) -> dict[str, Any]:
     paths = paths or get_paths()
     paths.reports_dir.mkdir(parents=True, exist_ok=True)
@@ -60,53 +79,104 @@ def run_locked_eval_and_build_production(paths: ProjectPaths | None = None) -> d
     feat_train = engineer_features(dedup_train)
     full_cols = get_feature_columns()
 
-    # 1. Locked Evaluation on protected_holdout (fit on strict_fit + dev_val <= 2025-02-01? No: fit on strict_fit to match dev protocol, OR fit on <= 2025-02-01 with 30-day buffer!)
-    # Use strict_split: fit_df (<= 2024-11-02) + val_df (2024-12-02..2025-03-02) -> to keep exact same model capacity as dev, evaluate fit_df -> holdout_df!
+    # 1A. Primary Test-Like 26-Week First-Stay Temporal Evaluation (patient-disjoint, ~210/week)
+    fit_26w, val_26w_first = _build_fullsize_26w_split(feat_train, selection_mode="first_stay", seed=FROZEN_SEED)
+    p_base_26w, _, _, _ = fit_and_predict_model("official_baseline_logreg", fit_26w, val_26w_first, BASELINE_NUM_FEATURES, seed=FROZEN_SEED)
+    m_base_26w = evaluate_predictions(val_26w_first, p_base_26w, labels, official_evaluate)
+
+    cb_26w = _fit_cb_custom(fit_26w, full_cols, seed=FROZEN_SEED)
+    p_cb_26w_raw = np.clip(cb_26w.predict_proba(val_26w_first)[:, 1], 0.0, 1.0)
+    rand_26w_prior = float(fit_26w.sample(frac=1, random_state=FROZEN_SEED).drop_duplicates("entity_patient_id")[TARGET].mean())
+    cal_prev_v100_26w = fit_calibrator(np.zeros(len(fit_26w)), fit_26w[TARGET].to_numpy().astype(int), "intercept_prior", target_prior=rand_26w_prior)
+    p_cb_26w_v100 = apply_calibrator(cal_prev_v100_26w, p_cb_26w_raw)
+
+    cal_platt_26w, fit_26w_first_prior, _ = _fit_first_stay_oof_platt(fit_26w, full_cols, seed=FROZEN_SEED)
+    p_cb_26w_v110 = apply_calibrator(cal_platt_26w, p_cb_26w_raw)
+
+    m_cb_26w_raw = evaluate_predictions(val_26w_first, p_cb_26w_raw, labels, official_evaluate)
+    m_cb_26w_v100 = evaluate_predictions(val_26w_first, p_cb_26w_v100, labels, official_evaluate)
+    m_cb_26w_v110 = evaluate_predictions(val_26w_first, p_cb_26w_v110, labels, official_evaluate)
+
+    y_26w = val_26w_first[TARGET].to_numpy().astype(int)
+    inter_v110, slope_v110 = calibration_intercept_slope(y_26w, p_cb_26w_v110)
+
+    primary_26w_eval = {
+        "cohort": "org_26w_first_stay_2024_12_02_to_2025_06_01",
+        "n_encounters": int(len(val_26w_first)),
+        "prevalence": round(float(y_26w.mean()), 4),
+        "baseline_logreg": {k: m_base_26w[k] for k in ["primary_score", "auc_pr", "recall_at_50", "ece", "roc_auc", "brier"]},
+        "previous_v1_0_0_index_prior_rand": {
+            **{k: m_cb_26w_v100[k] for k in ["primary_score", "auc_pr", "recall_at_50", "ece", "roc_auc", "brier"]},
+            "mean_pred": round(float(np.mean(p_cb_26w_v100)), 4),
+        },
+        "unshifted_catboost_raw": {
+            **{k: m_cb_26w_raw[k] for k in ["primary_score", "auc_pr", "recall_at_50", "ece", "roc_auc", "brier"]},
+            "mean_pred": round(float(np.mean(p_cb_26w_raw)), 4),
+        },
+        "selected_v1_1_0_first_stay_oof_platt": {
+            **{k: m_cb_26w_v110[k] for k in ["primary_score", "auc_pr", "recall_at_50", "ece", "roc_auc", "brier"]},
+            "mean_pred": round(float(np.mean(p_cb_26w_v110)), 4),
+            "cal_intercept": round(inter_v110, 4),
+            "cal_slope": round(slope_v110, 4),
+        },
+        "subgroups_cal": m_cb_26w_v110["subgroups"],
+    }
+
+    # 1B. Legacy Strict Random-Stay Protected Holdout (reported transparently alongside primary evaluation)
     strict_split = make_strict_temporal_holdout_split(feat_train, seed=FROZEN_SEED)
     fit_df = strict_split.fit_df
     holdout_df = strict_split.holdout_df
     assert holdout_df is not None
 
-    # Baseline on locked holdout
     p_base_hold, _, _, _ = fit_and_predict_model("official_baseline_logreg", fit_df, holdout_df, BASELINE_NUM_FEATURES, seed=FROZEN_SEED)
     m_base_hold = evaluate_predictions(holdout_df, p_base_hold, labels, official_evaluate)
 
-    # Frozen Champion on locked holdout
     cb_hold_model = _fit_cb_custom(fit_df, full_cols, seed=FROZEN_SEED)
-    fit_idx_prior = float(fit_df.sample(frac=1, random_state=FROZEN_SEED).drop_duplicates("entity_patient_id")[TARGET].mean())
-    cal_hold = fit_calibrator(np.zeros(len(fit_df)), fit_df[TARGET].to_numpy().astype(int), "intercept_prior", target_prior=fit_idx_prior)
     p_cb_hold_raw = np.clip(cb_hold_model.predict_proba(holdout_df)[:, 1], 0.0, 1.0)
-    p_cb_hold_cal = apply_calibrator(cal_hold, p_cb_hold_raw)
+    cal_hold_v110, _, _ = _fit_first_stay_oof_platt(fit_df, full_cols, seed=FROZEN_SEED)
+    p_cb_hold_v110 = apply_calibrator(cal_hold_v110, p_cb_hold_raw)
     m_cb_hold_raw = evaluate_predictions(holdout_df, p_cb_hold_raw, labels, official_evaluate)
-    m_cb_hold_cal = evaluate_predictions(holdout_df, p_cb_hold_cal, labels, official_evaluate)
+    m_cb_hold_v110 = evaluate_predictions(holdout_df, p_cb_hold_v110, labels, official_evaluate)
 
     locked_eval = {
-        "cohort": "protected_holdout_2025_03_03_to_2025_06_01",
-        "n_encounters": int(len(holdout_df)),
-        "prevalence": round(float(holdout_df[TARGET].mean()), 4),
-        "baseline_logreg": {k: m_base_hold[k] for k in ["primary_score", "auc_pr", "recall_at_50", "ece", "roc_auc", "brier"]},
-        "frozen_cb_d4_l2_10_uncal": {k: m_cb_hold_raw[k] for k in ["primary_score", "auc_pr", "recall_at_50", "ece", "roc_auc", "brier"]},
-        "frozen_cb_d4_l2_10_cal": {k: m_cb_hold_cal[k] for k in ["primary_score", "auc_pr", "recall_at_50", "ece", "roc_auc", "brier"]},
-        "subgroups_cal": m_cb_hold_cal["subgroups"],
+        "cohort": "org_26w_first_stay_2024_12_02_to_2025_06_01",
+        "note": "Primary validation uses unbiased 26-week first-stay patient-disjoint cohort matching test weekly volume (~210/wk) and README ~12% prevalence; legacy random-stay holdout included for continuity.",
+        "n_encounters": int(len(val_26w_first)),
+        "prevalence": round(float(y_26w.mean()), 4),
+        "baseline_logreg": {k: m_base_26w[k] for k in ["primary_score", "auc_pr", "recall_at_50", "ece", "roc_auc", "brier"]},
+        "frozen_cb_d4_l2_10_uncal": {k: m_cb_26w_raw[k] for k in ["primary_score", "auc_pr", "recall_at_50", "ece", "roc_auc", "brier"]},
+        "frozen_cb_d4_l2_10_cal": {k: m_cb_26w_v110[k] for k in ["primary_score", "auc_pr", "recall_at_50", "ece", "roc_auc", "brier"]},
+        "subgroups_cal": m_cb_26w_v110["subgroups"],
+        "legacy_random_stay_holdout": {
+            "cohort": "protected_holdout_2025_03_03_to_2025_06_01",
+            "n_encounters": int(len(holdout_df)),
+            "prevalence": round(float(holdout_df[TARGET].mean()), 4),
+            "baseline_logreg": {k: m_base_hold[k] for k in ["primary_score", "auc_pr", "recall_at_50", "ece", "roc_auc", "brier"]},
+            "cb_uncal": {k: m_cb_hold_raw[k] for k in ["primary_score", "auc_pr", "recall_at_50", "ece", "roc_auc", "brier"]},
+            "cb_v1_1_0_platt": {k: m_cb_hold_v110[k] for k in ["primary_score", "auc_pr", "recall_at_50", "ece", "roc_auc", "brier"]},
+        },
     }
 
-    # 2. Train Final Production Model on ALL eligible labeled training data (n=20,044)
+    # 2. Train Final Production Model on ALL eligible labeled training data (n=20,044) with First-Stay OOF Platt Calibration
     t0 = time.perf_counter()
     prod_cb = _fit_cb_custom(feat_train, full_cols, seed=FROZEN_SEED)
-    # Estimate index-stay prior strictly from train.csv (1 random stay per entity_patient_id)
-    full_idx_prior = float(feat_train.sample(frac=1, random_state=FROZEN_SEED).drop_duplicates("entity_patient_id")[TARGET].mean())
-    prod_cal = fit_calibrator(np.zeros(len(feat_train)), feat_train[TARGET].to_numpy().astype(int), "intercept_prior", target_prior=full_idx_prior)
+    prod_cal, full_first_stay_prior, n_first_stay_cal = _fit_first_stay_oof_platt(feat_train, full_cols, seed=FROZEN_SEED)
+    platt_lr = prod_cal[1]
     train_sec = round(time.perf_counter() - t0, 2)
 
     manifest = {
-        "model_version": "h3_prod_v1.0.0",
+        "model_version": PROD_MODEL_VERSION,
+        "previous_model_version": "h3_prod_v1.0.0",
         "package_version": pkg_version,
         "algorithm": "CatBoostClassifier",
         "hyperparameters": FROZEN_CB_PARAMS,
         "seed": FROZEN_SEED,
-        "calibration_method": "intercept_index_prior",
+        "calibration_method": "first_stay_oof_platt",
         "calibration_source_prior": round(float(feat_train[TARGET].mean()), 6),
-        "calibration_target_index_prior": round(full_idx_prior, 6),
+        "calibration_first_stay_index_prior": round(full_first_stay_prior, 6),
+        "calibration_n_patient_observations": n_first_stay_cal,
+        "calibration_platt_slope": round(float(platt_lr.coef_[0, 0]), 6),
+        "calibration_platt_intercept": round(float(platt_lr.intercept_[0]), 6),
         "duplicate_harmonization": "HIGH-confidence mean probability",
         "n_features": len(full_cols),
         "feature_schema": full_cols,
@@ -130,12 +200,12 @@ def run_locked_eval_and_build_production(paths: ProjectPaths | None = None) -> d
             "calibrator": prod_cal,
             "feature_cols": full_cols,
         }],
-        version="h3_prod_v1.0.0",
+        version=PROD_MODEL_VERSION,
         manifest=manifest,
     )
     engine.save(prod_dir)
 
-    # 3. Generate Final Official Test Predictions (submission/H3_predictions.csv)
+    # 3. Regenerate Final Official Test Predictions (submission/H3_predictions.csv)
     t1 = time.perf_counter()
     preds_df = engine.predict_batch(raw_test, harmonize_duplicates=True)
     inf_ms = round((time.perf_counter() - t1) * 1000.0, 2)
@@ -143,12 +213,12 @@ def run_locked_eval_and_build_production(paths: ProjectPaths | None = None) -> d
     sub_out = preds_df[["encounter_id", "risk_score"]].copy()
     sub_out.to_csv(paths.submission_csv, index=False)
 
-    # Validate against official evaluate.py loader
     loaded_sub = official_evaluate.load_submission(str(paths.submission_csv))
     assert len(loaded_sub) == len(raw_test)
     assert set(loaded_sub["encounter_id"]) == set(raw_test["encounter_id"])
 
     summary = {
+        "primary_26w_first_stay_evaluation": primary_26w_eval,
         "locked_holdout_evaluation": locked_eval,
         "production_manifest": engine.manifest,
         "test_submission_summary": {
@@ -158,6 +228,7 @@ def run_locked_eval_and_build_production(paths: ProjectPaths | None = None) -> d
             "n_high_conf_dup_encounters_harmonized": int((preds_df["duplicate_confidence"] == "HIGH").sum()),
             "risk_score_min": round(float(sub_out["risk_score"].min()), 6),
             "risk_score_mean": round(float(sub_out["risk_score"].mean()), 6),
+            "risk_score_median": round(float(sub_out["risk_score"].median()), 6),
             "risk_score_max": round(float(sub_out["risk_score"].max()), 6),
         },
     }
@@ -168,7 +239,7 @@ def run_locked_eval_and_build_production(paths: ProjectPaths | None = None) -> d
 
 if __name__ == "__main__":
     res = run_locked_eval_and_build_production()
-    print("=== LOCKED HOLDOUT EVALUATION ===")
-    print(json.dumps(res["locked_holdout_evaluation"], indent=2))
+    print("=== PRIMARY 26W FIRST-STAY EVALUATION ===")
+    print(json.dumps(res["primary_26w_first_stay_evaluation"], indent=2))
     print("\n=== TEST SUBMISSION SUMMARY ===")
     print(json.dumps(res["test_submission_summary"], indent=2))

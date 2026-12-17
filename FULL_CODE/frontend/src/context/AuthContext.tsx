@@ -12,6 +12,7 @@ import type { AuthUser, LoginResponse } from "../api/types";
 interface AuthCtx {
   user: AuthUser | null;
   login: (username: string, password: string) => Promise<void>;
+  demoLogin: (username: string) => Promise<void>;
   logout: () => void;
   hasPermission: (perm: string) => boolean;
 }
@@ -38,11 +39,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     registerUnauthorizedHandler(logout);
   }, [logout]);
 
-  const login = useCallback(async (username: string, password: string) => {
-    const res = await apiRequest<LoginResponse>("/api/v1/auth/login", {
-      method: "POST",
-      body: JSON.stringify({ username, password }),
-    });
+  const _storeSessionFromResponse = (res: LoginResponse) => {
     const u: AuthUser = {
       username: res.username,
       display_name: res.display_name,
@@ -51,6 +48,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
     setStoredSession(res.access_token, JSON.stringify(u));
     setUser(u);
+  };
+
+  const login = useCallback(async (username: string, password: string) => {
+    const res = await apiRequest<LoginResponse>("/api/v1/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username, password }),
+    });
+    _storeSessionFromResponse(res);
+  }, []);
+
+  const demoLogin = useCallback(async (username: string) => {
+    const res = await apiRequest<LoginResponse>("/api/v1/auth/demo-login", {
+      method: "POST",
+      body: JSON.stringify({ username, password: "" }),
+    });
+    _storeSessionFromResponse(res);
   }, []);
 
   const hasPermission = useCallback(
@@ -59,7 +72,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   return (
-    <AuthContext.Provider value={{ user, login, logout, hasPermission }}>
+    <AuthContext.Provider value={{ user, login, demoLogin, logout, hasPermission }}>
       {children}
     </AuthContext.Provider>
   );

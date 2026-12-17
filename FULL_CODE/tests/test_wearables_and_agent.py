@@ -359,11 +359,10 @@ def test_agent_bounded_retry_failure_recovery_and_capacity_limit(tmp_path):
 
         ws.orchestrator.tool_get_patient_discharge_context = failing_ctx
         try:
-            try:
-                ws.orchestrator.run_for_event(enr_id, trigger_event_id="evt-fail-test", max_retries=1)
-                assert False, "Expected RuntimeError"
-            except RuntimeError:
-                pass
+            ws.orchestrator.run_for_event(enr_id, trigger_event_id="evt-fail-test", max_retries=1)
+            raise AssertionError("Expected RuntimeError")
+        except RuntimeError:
+            pass
         finally:
             ws.orchestrator.tool_get_patient_discharge_context = orig_fn
 

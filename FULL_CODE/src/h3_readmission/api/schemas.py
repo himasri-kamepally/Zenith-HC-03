@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -111,6 +110,9 @@ class ConfigUpdateRequest(BaseModel):
     reserve_waitlist_size: int | None = Field(None, ge=0, le=100)
     pharmacist_available: bool | None = None
     nurse_count: int | None = Field(None, ge=1, le=20)
+    nurse_max_weekly_patients: int | None = Field(None, ge=1, le=200)
+    pharmacist_max_weekly_patients: int | None = Field(None, ge=1, le=200)
+    enforce_staff_workload_limits: bool | None = None
     preview_only: bool = False
     reason: str = "Configuration update"
 

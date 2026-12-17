@@ -56,10 +56,11 @@ export const ModelLabPage: React.FC = () => {
 
   const d = verQ.data;
   const m = d.manifest || {};
-  const hold = d.locked_holdout_evaluation || {};
-  const cal = hold.frozen_cb_d4_l2_10_cal || {};
+  const hold = d.primary_26w_first_stay_evaluation || d.locked_holdout_evaluation || {};
+  const cal = hold.selected_v1_1_0_first_stay_oof_platt || hold.frozen_cb_d4_l2_10_cal || {};
   const base = hold.baseline_logreg || {};
   const bench: any[] = d.phase1_leaderboard || d.phase1_benchmark_leaderboard || [];
+  const eceStr = typeof cal.ece === "number" ? cal.ece.toFixed(4) : "—";
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -85,7 +86,7 @@ export const ModelLabPage: React.FC = () => {
             "1. Clean & Normalize (ICD-10 & Lab Units)",
             "2. 95 Discharge-Time Features (Zero Leakage)",
             "3. CatBoost Risk Score (Offline)",
-            "4. Index-Prior Calibration (ECE 0.0147)",
+            "4. First-Stay OOF Platt Calibration (ECE " + eceStr + ")",
             "5. Duplicate Stay Harmonization",
           ].map((step) => (
             <div key={step} style={{ padding: "8px 10px", background: "var(--bg-subtle)", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", fontSize: 12, fontWeight: 600 }}>

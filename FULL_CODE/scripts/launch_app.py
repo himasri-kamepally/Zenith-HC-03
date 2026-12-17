@@ -9,7 +9,6 @@ import threading
 import time
 import urllib.request
 import webbrowser
-from pathlib import Path
 
 import uvicorn
 
@@ -35,6 +34,8 @@ def main() -> None:
         sys.exit(1)
 
     host = os.environ.get("H3_HOST", "127.0.0.1")
+    if host in ("127.0.0.1", "localhost", "::1"):
+        os.environ.setdefault("H3_LOCAL_DEMO_MODE", "1")
     if "H3_PORT" in os.environ:
         port = int(os.environ["H3_PORT"])
     else:
