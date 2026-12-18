@@ -209,7 +209,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               value={selectedWeek}
               onChange={(e) => onWeekChange(e.target.value)}
             >
-              {(weeksQ.data?.weeks || []).map((w) => (
+              {(weeksQ.data?.weeks || []).slice().reverse().map((w) => (
                 <option key={w.week} value={w.week}>
                   {w.week} ({w.n_unique_entities} pts)
                 </option>

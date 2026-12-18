@@ -217,7 +217,7 @@ export const RegistrationPage: React.FC<{ selectedWeek: string; onWeekChange?: (
 
   // CSV batch upload state
   const [csvFile, setCsvFile] = useState<File | null>(null);
-  const [targetDischargeDate, setTargetDischargeDate] = useState<string>("2025-12-08");
+  const [targetDischargeDate, setTargetDischargeDate] = useState<string>("2025-12-22");
   const [csvResult, setCsvResult] = useState<any | null>(null);
   const [csvError, setCsvError] = useState<string | null>(null);
 
@@ -432,7 +432,7 @@ export const RegistrationPage: React.FC<{ selectedWeek: string; onWeekChange?: (
           {[
             { id: "pdf", label: "PDF Intake", icon: FileText },
             { id: "manual", label: "Manual & Search", icon: UserPlus },
-            { id: "csv", label: "CSV / Batch", icon: FileSpreadsheet },
+            { id: "csv", label: "CSV Upload & Sync", icon: FileSpreadsheet },
             { id: "enrollment", label: "Enrollment & QR", icon: QrCode },
           ].map((item) => {
             const Icon = item.icon;
@@ -756,7 +756,7 @@ export const RegistrationPage: React.FC<{ selectedWeek: string; onWeekChange?: (
               onChange={(e) => setCsvFile(e.target.files?.[0] || null)}
             />
             <button type="button" className="btn btn-primary" disabled={!csvFile} onClick={handleCsvUpload}>
-              <Upload size={14} /> Upload List &amp; Send to Call List
+              <Upload size={14} /> Sync CSV to Call List
             </button>
 
             {csvError && (

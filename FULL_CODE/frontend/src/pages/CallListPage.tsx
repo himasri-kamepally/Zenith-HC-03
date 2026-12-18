@@ -453,8 +453,11 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
                   return (
                     <tr
                       key={r.primary_encounter_id}
-                      onClick={() => setSelectedEncounter(r.primary_encounter_id)}
-                      className={selectedEncounter === r.primary_encounter_id ? "selected-row" : ""}
+                      onClick={() => {
+                        setSpokenSummary("");
+                        setCallReviewRow(r);
+                      }}
+                      className={callReviewRow?.primary_encounter_id === r.primary_encounter_id ? "selected-row" : ""}
                       style={{ cursor: "pointer" }}
                     >
                       <td className="mono" style={{ fontWeight: 700 }}>
@@ -571,28 +574,51 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
               </button>
             </div>
 
+            <div className="panel" style={{ padding: "10px 14px", fontSize: 12.5 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
+                <span>
+                  <strong>Patient:</strong> {reviewDetailQ.data?.source_observations?.age ?? "—"}y · {reviewDetailQ.data?.source_observations?.sex ?? "—"} ·{" "}
+                  <span className="mono">{reviewDetailQ.data?.cleaned_values?.primary_dx_norm || "—"}</span>
+                </span>
+                {callReviewRow.clinical_risk_category && (
+                  <span
+                    className={`badge ${
+                      callReviewRow.clinical_risk_category_code === "SURGICAL_OPERATION"
+                        ? "badge-danger"
+                        : callReviewRow.clinical_risk_category_code === "MILD_FEBRILE_LOW_ACUITY"
+                        ? "badge-ok"
+                        : "badge-warn"
+                    }`}
+                  >
+                    {callReviewRow.clinical_risk_category}
+                  </span>
+                )}
+              </div>
+              <div style={{ marginTop: 4, fontSize: 12, color: "var(--ink-secondary)" }}>
+                Department: {reviewDetailQ.data?.source_observations?.department || "—"} · Meds:{" "}
+                {reviewDetailQ.data?.cleaned_values?.n_discharge_medications ?? "—"} · Follow-up:{" "}
+                {reviewDetailQ.data?.cleaned_values?.followup_scheduled_clean || "—"}
+              </div>
+            </div>
+
             <div className="glass-accent" style={{ padding: "12px 14px", fontSize: 12.5, display: "flex", flexDirection: "column", gap: 6 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <strong>AI Analysis — Why This Patient Was Selected</strong>
+                <strong>Why Selected (AI Clinical Analysis)</strong>
                 <span className="badge badge-neutral mono" style={{ fontSize: 10 }}>
                   {reviewExpQ.data?.explanations?.ai_synthesis?.analysis_source === "groq_llm_grounded"
                     ? `Groq · ${reviewExpQ.data.explanations.ai_synthesis.model}`
                     : "TreeSHAP Grounded"}
                 </span>
               </div>
-              {reviewExpQ.isLoading ? (
-                <div style={{ color: "var(--ink-muted)" }}>Loading AI clinical analysis...</div>
+              {(reviewExpQ.isLoading || !reviewExpQ.data) ? (
+                <div style={{ color: "var(--ink-muted)" }}>{callReviewRow.concise_risk_factors || "Loading explanation..."}</div>
               ) : (
                 <>
-                  <div>{reviewExpQ.data?.explanations?.ai_synthesis?.why_high_risk || callReviewRow.concise_risk_factors}</div>
-                  {reviewExpQ.data?.explanations?.clinical_risk_category?.category_reason && (
-                    <div style={{ color: "var(--ink-secondary)" }}>
-                      <strong>Category ({reviewExpQ.data.explanations.clinical_risk_category.category_label}):</strong>{" "}
-                      {reviewExpQ.data.explanations.clinical_risk_category.category_reason}
-                    </div>
-                  )}
+                  <div style={{ fontWeight: 500, color: "var(--soot)" }}>
+                    {reviewExpQ.data?.explanations?.ai_synthesis?.why_high_risk || callReviewRow.concise_risk_factors}
+                  </div>
                   {(reviewExpQ.data?.explanations?.ai_clinical_notes?.risk_factor_points || []).length > 0 && (
-                    <ul style={{ margin: "4px 0 0 16px", padding: 0, fontSize: 12, color: "var(--ink-secondary)" }}>
+                    <ul style={{ margin: "2px 0 0 16px", padding: 0, fontSize: 12, color: "var(--ink-secondary)" }}>
                       {reviewExpQ.data.explanations.ai_clinical_notes.risk_factor_points.slice(0, 3).map((pt: string, i: number) => (
                         <li key={i}>{pt}</li>
                       ))}
@@ -603,7 +629,7 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
             </div>
 
             <div className="panel" style={{ padding: "14px 16px", display: "flex", flexDirection: "column", gap: 10 }}>
-              <h3 className="panel-title">Record What Was Spoken on Call (For Follow-Up)</h3>
+              <h3 className="panel-title">Write Call Remark (For Follow-Up)</h3>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, fontSize: 12.5 }}>
                 <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                   <span>Follow-Up Call Status</span>
@@ -646,7 +672,7 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
                 disabled={saveCallReviewMut.isPending}
                 onClick={() => saveCallReviewMut.mutate()}
               >
-                {saveCallReviewMut.isPending ? "Saving..." : "Save Call Discussion & Follow-Up Review"}
+                {saveCallReviewMut.isPending ? "Saving..." : "Save Remark & Follow-Up"}
               </button>
             </div>
           </div>
