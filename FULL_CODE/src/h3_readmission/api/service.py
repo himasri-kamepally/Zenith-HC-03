@@ -83,6 +83,11 @@ class H3ApplicationService:
         warm_start = cached_key == cache_key and self._count_official_indexed() == len(self.raw_test_df)
         if not warm_start:
             self._rebuild_index_and_interventions(cache_key)
+        else:
+            with self.db._connect() as conn:
+                if int(conn.execute("SELECT COUNT(*) FROM patients").fetchone()[0]) == 0:
+                    self._sync_patients_table(conn)
+                    conn.commit()
 
         self.ready = True
         dt_ms = round((time.perf_counter() - t0) * 1000.0, 2)
@@ -185,8 +190,156 @@ class H3ApplicationService:
                 """,
                 shap_rows,
             )
+            self._sync_patients_table(conn)
             conn.commit()
         self.db.set_meta("index_cache_key", cache_key)
+
+    def _sync_patients_table(self, conn: Any, entity_ids: list[str] | None = None) -> None:
+        """Keep normalized patients registry table synced with 1-to-many encounters_index."""
+        ts = datetime.now(timezone.utc).isoformat()
+        where_clause = ""
+        params: list[Any] = []
+        if entity_ids:
+            placeholders = ",".join("?" for _ in entity_ids)
+            where_clause = f"WHERE e.entity_patient_id IN ({placeholders})"
+            params.extend(entity_ids)
+        conn.execute(
+            f"""
+            INSERT INTO patients(
+                entity_patient_id, patient_id, sex, latest_age, payer_type,
+                latest_encounter_id, encounter_count, created_at, updated_at
+            )
+            SELECT
+                e.entity_patient_id,
+                MAX(e.patient_id),
+                MAX(e.sex),
+                MAX(e.age),
+                MAX(e.payer_type),
+                (SELECT e2.encounter_id FROM encounters_index e2
+                 WHERE e2.entity_patient_id = e.entity_patient_id
+                 ORDER BY e2.discharge_date DESC, e2.encounter_id DESC LIMIT 1),
+                COUNT(*),
+                ?,
+                ?
+            FROM encounters_index e
+            {where_clause}
+            GROUP BY e.entity_patient_id
+            ON CONFLICT(entity_patient_id) DO UPDATE SET
+                patient_id = excluded.patient_id,
+                sex = excluded.sex,
+                latest_age = excluded.latest_age,
+                payer_type = excluded.payer_type,
+                latest_encounter_id = excluded.latest_encounter_id,
+                encounter_count = excluded.encounter_count,
+                updated_at = excluded.updated_at
+            """,
+            [ts, ts, *params],
+        )
+
+    def query_patient_registry(self, search: str | None = None, page: int = 1, page_size: int = 25) -> dict[str, Any]:
+        clauses = ["1=1"]
+        params: list[Any] = []
+        if search and search.strip():
+            q = f"%{search.strip()}%"
+            clauses.append("(entity_patient_id LIKE ? OR patient_id LIKE ? OR latest_encounter_id LIKE ?)")
+            params.extend([q, q, q])
+        where_sql = " AND ".join(clauses)
+        offset = (page - 1) * page_size
+        with self.db._connect() as conn:
+            total = int(conn.execute(f"SELECT COUNT(*) FROM patients WHERE {where_sql}", params).fetchone()[0])
+            rows = conn.execute(
+                f"""
+                SELECT * FROM patients
+                WHERE {where_sql}
+                ORDER BY updated_at DESC, encounter_count DESC, entity_patient_id ASC
+                LIMIT ? OFFSET ?
+                """,
+                [*params, page_size, offset],
+            ).fetchall()
+        return {"page": page, "page_size": page_size, "total": total, "items": [dict(r) for r in rows]}
+
+    def get_patient_encounters(self, entity_patient_id: str) -> dict[str, Any]:
+        with self.db._connect() as conn:
+            pat = conn.execute("SELECT * FROM patients WHERE entity_patient_id = ?", (entity_patient_id,)).fetchone()
+            encs = conn.execute(
+                """
+                SELECT encounter_id, patient_id, entity_patient_id, admit_date, discharge_date,
+                       discharge_week_start, department, primary_dx_norm, calibrated_risk_score,
+                       requires_escalation, primary_intervention, duplicate_confidence,
+                       model_version, COALESCE(source_pathway, 'official_test_dataset') AS source_pathway,
+                       prediction_timestamp
+                FROM encounters_index
+                WHERE entity_patient_id = ?
+                ORDER BY discharge_date DESC, encounter_id DESC
+                """,
+                (entity_patient_id,),
+            ).fetchall()
+            if not pat and not encs:
+                raise KeyError(f"Patient '{entity_patient_id}' not found.")
+            docs = conn.execute(
+                """
+                SELECT document_id, draft_id, encounter_id, document_type, filename, page_count,
+                       content_sha256, has_text_layer, status, uploaded_by, uploaded_at, confirmed_at
+                FROM uploaded_documents
+                WHERE entity_patient_id = ?
+                ORDER BY uploaded_at DESC
+                """,
+                (entity_patient_id,),
+            ).fetchall()
+            enrs = conn.execute(
+                """
+                SELECT enrollment_id, encounter_id, discharge_week_start, status, consent_granted,
+                       code_expires_at, code_redeemed_at, created_at, updated_at
+                FROM monitoring_enrollments
+                WHERE entity_patient_id = ?
+                ORDER BY created_at DESC
+                """,
+                (entity_patient_id,),
+            ).fetchall()
+        return {
+            "patient": dict(pat) if pat else {"entity_patient_id": entity_patient_id, "encounter_count": len(encs)},
+            "encounters": [dict(r) for r in encs],
+            "documents": [dict(d) for d in docs],
+            "enrollments": [dict(e) for e in enrs],
+        }
+
+    def list_encounter_documents(self, encounter_id: str) -> dict[str, Any]:
+        with self.db._connect() as conn:
+            exists = conn.execute("SELECT 1 FROM encounters_index WHERE encounter_id = ?", (encounter_id,)).fetchone()
+            if not exists:
+                raise KeyError(f"Encounter not found: {encounter_id}")
+            docs = conn.execute(
+                """
+                SELECT document_id, draft_id, encounter_id, entity_patient_id, document_type, filename,
+                       content_sha256, byte_size, page_count, has_text_layer, status, warnings_json,
+                       uploaded_by, uploaded_role, uploaded_at, confirmed_by, confirmed_at
+                FROM uploaded_documents
+                WHERE encounter_id = ?
+                ORDER BY uploaded_at DESC
+                """,
+                (encounter_id,),
+            ).fetchall()
+            ext = conn.execute(
+                "SELECT * FROM document_extractions WHERE encounter_id = ? ORDER BY created_at DESC LIMIT 1",
+                (encounter_id,),
+            ).fetchone()
+        items = []
+        for d in docs:
+            dd = dict(d)
+            dd["warnings"] = json.loads(dd.pop("warnings_json") or "[]")
+            dd["has_text_layer"] = bool(dd["has_text_layer"])
+            items.append(dd)
+        extraction_summary = None
+        if ext:
+            extraction_summary = {
+                "draft_id": ext["draft_id"],
+                "status": ext["status"],
+                "field_provenance": json.loads(ext["field_provenance_json"] or "{}"),
+                "conflicts": json.loads(ext["conflicts_json"] or "[]"),
+                "confirmed_by": ext["confirmed_by"],
+                "confirmed_at": ext["confirmed_at"],
+            }
+        return {"encounter_id": encounter_id, "documents": items, "extraction": extraction_summary}
 
     def _raw_val(self, encounter_id: str, col: str) -> str:
         assert self.feat_test_df is not None
@@ -462,6 +615,12 @@ class H3ApplicationService:
         rec["prediction_timestamp"] = pred_ts
         rec["care_journey_steps"] = care_journey_steps
         rec["wearable_summary"] = wearable_summary
+        with self.db._connect() as conn_docs:
+            doc_rows = conn_docs.execute(
+                "SELECT document_id, draft_id, document_type, filename, page_count, status, uploaded_at, confirmed_at FROM uploaded_documents WHERE encounter_id = ? ORDER BY uploaded_at DESC",
+                (encounter_id,),
+            ).fetchall()
+        rec["documents"] = [dict(d) for d in doc_rows]
         rec["activity_history"] = [dict(a) for a in audit_rows]
         return rec
 
@@ -726,6 +885,7 @@ class H3ApplicationService:
                     self.engine.version, json.dumps(batch_summary), ts,
                 ),
             )
+            self._sync_patients_table(conn, [r.inferred_attributes["entity_patient_id"] for r in records])
             self.db.append_audit(
                 actor=actor,
                 actor_role=actor_role,
@@ -949,6 +1109,240 @@ class H3ApplicationService:
             d["summary"] = json.loads(d.pop("summary_json") or "{}")
             out.append(d)
         return out
+
+    def extract_pdf_draft(
+        self,
+        files: list[tuple[str, bytes, str]],
+        *,
+        patient_id: str | None = None,
+        encounter_id: str | None = None,
+        actor: str = "system",
+        actor_role: str = "registration_officer",
+    ) -> dict[str, Any]:
+        from h3_readmission.pdf_ingestion import parse_pdf_documents_to_draft
+
+        assert self.engine is not None
+        draft = parse_pdf_documents_to_draft(
+            files,
+            patient_id_hint=patient_id,
+            encounter_id_hint=encounter_id,
+            existing_encounter_ids=self._existing_encounter_ids(),
+            normalizer=self.engine.normalizer,
+        )
+        ts = datetime.now(timezone.utc).isoformat()
+        with self.db._connect() as conn:
+            for d in draft["documents"]:
+                conn.execute(
+                    """
+                    INSERT INTO uploaded_documents(
+                        document_id, draft_id, encounter_id, entity_patient_id, patient_id_hint,
+                        document_type, filename, content_sha256, byte_size, page_count, has_text_layer,
+                        status, warnings_json, uploaded_by, uploaded_role, uploaded_at
+                    ) VALUES (?, ?, NULL, NULL, ?, ?, ?, ?, ?, ?, ?, 'parsed_pending_confirmation', ?, ?, ?, ?)
+                    """,
+                    (
+                        d["document_id"], draft["draft_id"], patient_id, d["document_type"],
+                        d["filename"], d["content_sha256"], d["byte_size"], d["page_count"],
+                        1 if d["has_text_layer"] else 0, json.dumps(d["warnings"]), actor, actor_role, ts,
+                    ),
+                )
+            conn.execute(
+                """
+                INSERT INTO document_extractions(
+                    draft_id, encounter_id, entity_patient_id, status, extracted_fields_json,
+                    field_provenance_json, conflicts_json, missing_mandatory_json,
+                    missing_optional_json, validation_json, created_by, created_at
+                ) VALUES (?, NULL, NULL, 'pending_confirmation', ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    draft["draft_id"],
+                    json.dumps(draft["extracted_fields"]),
+                    json.dumps(draft["field_provenance"]),
+                    json.dumps(draft["conflicts"]),
+                    json.dumps(draft["missing_mandatory_fields"]),
+                    json.dumps(draft["missing_optional_fields"]),
+                    json.dumps(draft["validation"]),
+                    actor,
+                    ts,
+                ),
+            )
+            self.db.append_audit(
+                actor=actor,
+                actor_role=actor_role,
+                action="PDF_EXTRACTION_DRAFT_CREATED",
+                target_type="document_draft",
+                target_id=draft["draft_id"],
+                previous_state=None,
+                updated_state="pending_confirmation",
+                reason=f"Extracted {len(draft['documents'])} PDF file(s); conflicts={len(draft['conflicts'])}",
+                config_version=str(self.cfg.get("version", "1.0.0")),
+                model_version=self.engine.version,
+                conn=conn,
+            )
+            conn.commit()
+        return draft
+
+    def get_pdf_draft(self, draft_id: str) -> dict[str, Any]:
+        with self.db._connect() as conn:
+            ext = conn.execute("SELECT * FROM document_extractions WHERE draft_id = ?", (draft_id,)).fetchone()
+            if not ext:
+                raise KeyError(f"PDF extraction draft '{draft_id}' not found.")
+            docs = conn.execute(
+                "SELECT * FROM uploaded_documents WHERE draft_id = ? ORDER BY uploaded_at ASC",
+                (draft_id,),
+            ).fetchall()
+        doc_items = []
+        for d in docs:
+            dd = dict(d)
+            dd["warnings"] = json.loads(dd.pop("warnings_json") or "[]")
+            dd["has_text_layer"] = bool(dd["has_text_layer"])
+            doc_items.append(dd)
+        return {
+            "draft_id": ext["draft_id"],
+            "status": ext["status"],
+            "encounter_id": ext["encounter_id"],
+            "entity_patient_id": ext["entity_patient_id"],
+            "documents": doc_items,
+            "extracted_fields": json.loads(ext["extracted_fields_json"] or "{}"),
+            "field_provenance": json.loads(ext["field_provenance_json"] or "{}"),
+            "conflicts": json.loads(ext["conflicts_json"] or "[]"),
+            "missing_mandatory_fields": json.loads(ext["missing_mandatory_json"] or "[]"),
+            "missing_optional_fields": json.loads(ext["missing_optional_json"] or "[]"),
+            "validation": json.loads(ext["validation_json"] or "{}"),
+            "created_by": ext["created_by"],
+            "created_at": ext["created_at"],
+            "confirmed_by": ext["confirmed_by"],
+            "confirmed_at": ext["confirmed_at"],
+        }
+
+    def confirm_pdf_draft(
+        self,
+        *,
+        draft_id: str,
+        confirm: bool,
+        fields: dict[str, Any],
+        resolved_conflicts: dict[str, Any],
+        enroll_for_recovery: bool,
+        note: str,
+        actor: str,
+        actor_role: str,
+    ) -> dict[str, Any]:
+        if not confirm:
+            raise ValueError("Explicit staff confirmation (confirm=true) is required before persistence.")
+
+        draft = self.get_pdf_draft(draft_id)
+        if draft["status"] == "confirmed":
+            raise ConflictError(f"PDF draft '{draft_id}' has already been confirmed.")
+
+        merged_fields = dict(fields)
+        for k, v in resolved_conflicts.items():
+            merged_fields[k] = v
+
+        # Every detected cross-document conflict must be explicitly resolved by staff
+        unresolved = [c["field"] for c in draft["conflicts"] if c["field"] not in resolved_conflicts]
+        if unresolved:
+            raise ValueError(f"Explicitly resolve extracted document conflicts in resolved_conflicts before confirmation: {unresolved}")
+
+        merged_fields["enroll_for_recovery"] = enroll_for_recovery
+        onboarded = self.register_single_patient(merged_fields, actor=actor, actor_role=actor_role)
+        confirmed_pat = onboarded["patients"][0]
+        enc_id = confirmed_pat["encounter_id"]
+        ent_id = confirmed_pat["entity_patient_id"]
+        ts = datetime.now(timezone.utc).isoformat()
+        assert self.engine is not None
+
+        with self.db._connect() as conn:
+            conn.execute(
+                "UPDATE encounters_index SET source_pathway = 'pdf_document_import' WHERE encounter_id = ?",
+                (enc_id,),
+            )
+            conn.execute(
+                "UPDATE onboarded_raw_encounters SET source_pathway = 'pdf_document_import' WHERE encounter_id = ?",
+                (enc_id,),
+            )
+            conn.execute(
+                "UPDATE onboarding_batches SET source_pathway = 'pdf_document_import' WHERE batch_id = ?",
+                (onboarded["batch_id"],),
+            )
+            conn.execute(
+                """
+                UPDATE uploaded_documents
+                SET status = 'confirmed', encounter_id = ?, entity_patient_id = ?, confirmed_by = ?, confirmed_at = ?
+                WHERE draft_id = ?
+                """,
+                (enc_id, ent_id, actor, ts, draft_id),
+            )
+            conn.execute(
+                """
+                UPDATE document_extractions
+                SET status = 'confirmed', encounter_id = ?, entity_patient_id = ?,
+                    confirmed_record_json = ?, confirmation_note = ?, confirmed_by = ?, confirmed_at = ?
+                WHERE draft_id = ?
+                """,
+                (enc_id, ent_id, json.dumps(merged_fields), note, actor, ts, draft_id),
+            )
+            self.db.append_audit(
+                actor=actor,
+                actor_role=actor_role,
+                action="PDF_DRAFT_CONFIRMED_AND_ONBOARDED",
+                target_type="document_draft",
+                target_id=draft_id,
+                previous_state="pending_confirmation",
+                updated_state=f"confirmed:{enc_id}",
+                reason=note or f"Confirmed PDF extraction and predicted risk for {enc_id}",
+                config_version=str(self.cfg.get("version", "1.0.0")),
+                model_version=self.engine.version,
+                conn=conn,
+            )
+            conn.commit()
+
+        onboarded["source_pathway"] = "pdf_document_import"
+        onboarded["draft_id"] = draft_id
+        onboarded["linked_documents"] = [d["document_id"] for d in draft["documents"]]
+        return onboarded
+
+    def export_onboarded_json(
+        self,
+        *,
+        week: str | None = None,
+        batch_id: str | None = None,
+        source_pathway: str | None = None,
+        limit: int = 500,
+    ) -> dict[str, Any]:
+        clauses = ["COALESCE(source_pathway, 'official_test_dataset') != 'official_test_dataset'"]
+        params: list[Any] = []
+        if week:
+            clauses.append("discharge_week_start = ?")
+            params.append(week)
+        if batch_id:
+            clauses.append("onboarding_batch_id = ?")
+            params.append(batch_id)
+        if source_pathway:
+            clauses.append("source_pathway = ?")
+            params.append(source_pathway)
+        where_sql = " AND ".join(clauses)
+        with self.db._connect() as conn:
+            rows = conn.execute(
+                f"""
+                SELECT encounter_id, patient_id, entity_patient_id, admit_date, discharge_date,
+                       discharge_week_start, department, primary_dx_norm, calibrated_risk_score,
+                       requires_escalation, primary_intervention, model_version, source_pathway,
+                       prediction_timestamp, onboarding_batch_id, record_json
+                FROM encounters_index
+                WHERE {where_sql}
+                ORDER BY prediction_timestamp DESC, calibrated_risk_score DESC
+                LIMIT ?
+                """,
+                [*params, limit],
+            ).fetchall()
+        items = []
+        for r in rows:
+            d = dict(r)
+            rec = json.loads(d.pop("record_json") or "{}")
+            d["explanations"] = rec.get("explanations", {})
+            d["interventions"] = rec.get("interventions", [])
+            items.append(d)
+        return {"count": len(items), "items": items}
 
     # ---------------------------- Worklists & Exports ----------------------------
     def generate_worklist(

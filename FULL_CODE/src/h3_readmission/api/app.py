@@ -35,6 +35,7 @@ from h3_readmission.api.schemas import (
     InterventionActionRequest,
     LoginRequest,
     LoginResponse,
+    PdfConfirmRequest,
     SingleEncounterInput,
     SinglePatientRegisterRequest,
     WorklistApproveRequest,
@@ -229,6 +230,24 @@ def create_app(db_path: Path | None = None) -> FastAPI:
             assigned_staff=assigned_staff, sort_desc=sort_desc,
         )
 
+    @app.get("/api/v1/patients/registry", tags=["Patients"])
+    def patient_registry(
+        page: int = Query(1, ge=1),
+        page_size: int = Query(25, ge=1, le=200),
+        search: str | None = None,
+        _: dict = Depends(require_permission("read")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        return svc.query_patient_registry(search=search, page=page, page_size=page_size)
+
+    @app.get("/api/v1/patients/registry/{entity_patient_id}/encounters", tags=["Patients"])
+    def patient_encounters(
+        entity_patient_id: str,
+        _: dict = Depends(require_permission("read")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        return svc.get_patient_encounters(entity_patient_id)
+
     @app.get("/api/v1/patients/{encounter_id}", tags=["Patients"])
     def patient_detail(
         encounter_id: str,
@@ -236,6 +255,14 @@ def create_app(db_path: Path | None = None) -> FastAPI:
         svc: H3ApplicationService = Depends(get_svc),
     ) -> dict[str, Any]:
         return svc.get_patient_detail(encounter_id)
+
+    @app.get("/api/v1/patients/{encounter_id}/documents", tags=["Documents & PDF Onboarding"])
+    def patient_documents(
+        encounter_id: str,
+        _: dict = Depends(require_permission("documents:read")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        return svc.list_encounter_documents(encounter_id)
 
     @app.get("/api/v1/patients/{encounter_id}/explanation", tags=["Explanations"])
     def patient_explanation(
@@ -362,6 +389,95 @@ def create_app(db_path: Path | None = None) -> FastAPI:
         svc: H3ApplicationService = Depends(get_svc),
     ) -> dict[str, Any]:
         return {"items": svc.list_onboarding_batches(limit=limit)}
+
+    @app.get("/api/v1/onboarding/export.json", tags=["Onboarding"])
+    def export_onboarded_json(
+        week: str | None = None,
+        batch_id: str | None = None,
+        source_pathway: str | None = None,
+        limit: int = Query(500, ge=1, le=2000),
+        _: dict = Depends(require_permission("read")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        return svc.export_onboarded_json(
+            week=week,
+            batch_id=batch_id,
+            source_pathway=source_pathway,
+            limit=limit,
+        )
+
+    @app.post("/api/v1/onboarding/pdf/extract", tags=["Documents & PDF Onboarding"])
+    @app.post("/api/v1/documents/extract", tags=["Documents & PDF Onboarding"])
+    async def extract_pdf_documents(
+        files: list[UploadFile] = File(...),
+        document_types: str | None = Form(None),
+        patient_id: str | None = Form(None),
+        encounter_id: str | None = Form(None),
+        user: dict = Depends(require_permission("documents:write")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        from h3_readmission.pdf_ingestion import MAX_PDF_BATCH_BYTES, MAX_PDF_FILE_BYTES, MAX_PDF_FILES
+
+        if len(files) > MAX_PDF_FILES:
+            raise HTTPException(status_code=400, detail=f"Maximum {MAX_PDF_FILES} PDF files allowed per draft.")
+        parsed_types: list[str] = []
+        if document_types:
+            raw_dt = document_types.strip()
+            if raw_dt.startswith("["):
+                try:
+                    loaded = json.loads(raw_dt)
+                    parsed_types = [str(x) for x in loaded] if isinstance(loaded, list) else []
+                except json.JSONDecodeError as exc:
+                    raise HTTPException(status_code=400, detail=f"Invalid document_types JSON: {exc}") from exc
+            else:
+                parsed_types = [t.strip() for t in raw_dt.split(",") if t.strip()]
+
+        payloads: list[tuple[str, bytes, str]] = []
+        total_bytes = 0
+        for idx, f in enumerate(files):
+            raw = await f.read()
+            if len(raw) > MAX_PDF_FILE_BYTES:
+                raise HTTPException(status_code=413, detail=f"'{f.filename}' exceeds the 10 MB per-PDF limit.")
+            total_bytes += len(raw)
+            if total_bytes > MAX_PDF_BATCH_BYTES:
+                raise HTTPException(status_code=413, detail="Total PDF upload size exceeds 25 MB draft limit.")
+            dtype = parsed_types[idx] if idx < len(parsed_types) else "discharge_summary"
+            payloads.append((f.filename or f"document_{idx + 1}.pdf", raw, dtype))
+
+        return svc.extract_pdf_draft(
+            payloads,
+            patient_id=patient_id,
+            encounter_id=encounter_id,
+            actor=user["sub"],
+            actor_role=user["role"],
+        )
+
+    @app.get("/api/v1/onboarding/pdf/drafts/{draft_id}", tags=["Documents & PDF Onboarding"])
+    @app.get("/api/v1/documents/drafts/{draft_id}", tags=["Documents & PDF Onboarding"])
+    def get_pdf_extraction_draft(
+        draft_id: str,
+        _: dict = Depends(require_permission("documents:read")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        return svc.get_pdf_draft(draft_id)
+
+    @app.post("/api/v1/onboarding/pdf/confirm", tags=["Documents & PDF Onboarding"])
+    @app.post("/api/v1/documents/confirm", tags=["Documents & PDF Onboarding"])
+    def confirm_pdf_extraction(
+        body: PdfConfirmRequest,
+        user: dict = Depends(require_permission("documents:write")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        return svc.confirm_pdf_draft(
+            draft_id=body.draft_id,
+            confirm=body.confirm,
+            fields=body.fields.model_dump(),
+            resolved_conflicts=body.resolved_conflicts,
+            enroll_for_recovery=body.enroll_for_recovery,
+            note=body.note,
+            actor=user["sub"],
+            actor_role=user["role"],
+        )
 
     @app.post("/api/v1/integrations/discharges", tags=["Hospital Integration API"])
     def ingest_his_discharges(

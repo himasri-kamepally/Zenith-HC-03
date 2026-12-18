@@ -247,6 +247,105 @@ class WearableCareService:
             conn.commit()
         return self.get_enrollment(enrollment_id)
 
+    def list_enrollments(
+        self,
+        *,
+        encounter_id: str | None = None,
+        entity_patient_id: str | None = None,
+        status: str | None = None,
+    ) -> list[dict[str, Any]]:
+        clauses = ["1=1"]
+        params: list[Any] = []
+        if encounter_id:
+            clauses.append("encounter_id = ?")
+            params.append(encounter_id)
+        if entity_patient_id:
+            clauses.append("entity_patient_id = ?")
+            params.append(entity_patient_id)
+        if status:
+            clauses.append("status = ?")
+            params.append(status)
+        now = datetime.now(timezone.utc)
+        with self.app.db._connect() as conn:
+            rows = conn.execute(
+                f"SELECT * FROM monitoring_enrollments WHERE {' AND '.join(clauses)} ORDER BY created_at DESC",
+                params,
+            ).fetchall()
+        items: list[dict[str, Any]] = []
+        for r in rows:
+            d = dict(r)
+            d["sharing_preferences"] = json.loads(d.pop("data_sharing_json") or "{}")
+            d.pop("enrollment_code_hash", None)
+            d.pop("patient_token_jti", None)
+            exp_dt = datetime.fromisoformat(str(d["code_expires_at"]).replace("Z", "+00:00"))
+            d["is_code_expired"] = bool(d["status"] == "pending_code" and not d.get("code_redeemed_at") and now > exp_dt)
+            items.append(d)
+        return items
+
+    def revoke_enrollment(
+        self,
+        enrollment_id: str,
+        *,
+        reason: str,
+        actor: str,
+        actor_role: str,
+    ) -> dict[str, Any]:
+        enr = self.get_enrollment(enrollment_id)
+        now = self._now()
+        with self.app.db._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute(
+                """
+                UPDATE monitoring_enrollments
+                SET status = 'revoked', patient_token_jti = NULL, code_expires_at = ?, updated_at = ?
+                WHERE enrollment_id = ?
+                """,
+                (now, now, enrollment_id),
+            )
+            conn.execute(
+                """
+                UPDATE registered_devices
+                SET status = 'revoked', connection_state = 'disconnected', updated_at = ?
+                WHERE enrollment_id = ? AND status != 'revoked'
+                """,
+                (now, enrollment_id),
+            )
+            self.app.db.append_audit(
+                actor=actor,
+                actor_role=actor_role,
+                action="WEARABLE_ENROLLMENT_REVOKED",
+                target_type="monitoring_enrollment",
+                target_id=enrollment_id,
+                previous_state=enr["status"],
+                updated_state="revoked",
+                reason=reason,
+                config_version=str(self.app.cfg.get("version", "1.0.0")),
+                model_version=self.app.engine.version,
+                conn=conn,
+            )
+            conn.commit()
+        updated = self.get_enrollment(enrollment_id)
+        updated.pop("patient_token_jti", None)
+        return updated
+
+    def regenerate_enrollment_code(
+        self,
+        enrollment_id: str,
+        *,
+        actor: str,
+        actor_role: str,
+        ttl_minutes: int = 60,
+    ) -> dict[str, Any]:
+        enr = self.get_enrollment(enrollment_id)
+        if enr["status"] in ("revoked", "terminated"):
+            raise ConflictError(f"Cannot regenerate enrollment code for {enr['status']} enrollment '{enrollment_id}'.")
+        return self.generate_enrollment_code_for_encounter(
+            encounter_id=enr["encounter_id"],
+            actor=actor,
+            actor_role=actor_role,
+            ttl_minutes=ttl_minutes,
+        )
+
     def register_device(
         self,
         enrollment_id: str,

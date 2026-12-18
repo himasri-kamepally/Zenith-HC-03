@@ -7,7 +7,7 @@ import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
-SCHEMA_VERSION = "1.0.0"
+SCHEMA_VERSION = "1.1.0"
 
 INTERVENTION_TRANSITIONS: dict[str, set[str]] = {
     "pending_review": {"approved", "rejected", "deferred", "escalated", "closed"},
@@ -190,6 +190,61 @@ class CareAppDB:
                     model_version TEXT NOT NULL,
                     summary_json TEXT NOT NULL,
                     created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS patients (
+                    entity_patient_id TEXT PRIMARY KEY,
+                    patient_id TEXT NOT NULL,
+                    sex TEXT NOT NULL,
+                    latest_age INTEGER NOT NULL,
+                    payer_type TEXT NOT NULL,
+                    latest_encounter_id TEXT,
+                    encounter_count INTEGER NOT NULL DEFAULT 1,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_pat_uhid ON patients(patient_id);
+
+                CREATE TABLE IF NOT EXISTS uploaded_documents (
+                    document_id TEXT PRIMARY KEY,
+                    draft_id TEXT NOT NULL,
+                    encounter_id TEXT,
+                    entity_patient_id TEXT,
+                    patient_id_hint TEXT,
+                    document_type TEXT NOT NULL,
+                    filename TEXT NOT NULL,
+                    content_sha256 TEXT NOT NULL,
+                    byte_size INTEGER NOT NULL,
+                    page_count INTEGER NOT NULL,
+                    has_text_layer INTEGER NOT NULL DEFAULT 1,
+                    status TEXT NOT NULL,
+                    warnings_json TEXT NOT NULL DEFAULT '[]',
+                    uploaded_by TEXT NOT NULL,
+                    uploaded_role TEXT NOT NULL,
+                    uploaded_at TEXT NOT NULL,
+                    confirmed_by TEXT,
+                    confirmed_at TEXT
+                );
+                CREATE INDEX IF NOT EXISTS idx_docs_draft ON uploaded_documents(draft_id);
+                CREATE INDEX IF NOT EXISTS idx_docs_enc ON uploaded_documents(encounter_id);
+
+                CREATE TABLE IF NOT EXISTS document_extractions (
+                    draft_id TEXT PRIMARY KEY,
+                    encounter_id TEXT,
+                    entity_patient_id TEXT,
+                    status TEXT NOT NULL,
+                    extracted_fields_json TEXT NOT NULL,
+                    field_provenance_json TEXT NOT NULL,
+                    conflicts_json TEXT NOT NULL,
+                    missing_mandatory_json TEXT NOT NULL,
+                    missing_optional_json TEXT NOT NULL,
+                    validation_json TEXT NOT NULL,
+                    confirmed_record_json TEXT,
+                    confirmation_note TEXT,
+                    created_by TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    confirmed_by TEXT,
+                    confirmed_at TEXT
                 );
 
                 CREATE TABLE IF NOT EXISTS onboarded_raw_encounters (

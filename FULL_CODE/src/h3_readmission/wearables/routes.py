@@ -6,7 +6,8 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from h3_readmission.api.auth import require_permission
+from h3_readmission.api.auth import ROLE_PERMISSIONS, get_current_user, require_permission
+from h3_readmission.api.schemas import EnrollmentRegenerateRequest, EnrollmentRevokeRequest
 from h3_readmission.wearables.auth_patient import get_current_patient
 from h3_readmission.wearables.schemas import (
     AgentTriggerRequest,
@@ -201,11 +202,24 @@ def build_wearable_router(get_svc) -> APIRouter:
         return ws.set_patient_contact_status(enrollment_id, request_id, body.status)
 
 
+    def require_any_permission(*permissions: str):
+        def _dep(user: dict = Depends(get_current_user)) -> dict:
+            role = user.get("role", "")
+            perms = ROLE_PERMISSIONS.get(role, set())
+            if not any(p in perms for p in permissions):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=f"Role '{role}' lacks required permission ({' or '.join(permissions)}).",
+                )
+            return user
+
+        return _dep
+
     # ---------------------------- Hospital Staff Wearable & Agent Endpoints ----------------------------
     @router.post("/api/v1/wearables/enrollments/generate-code", tags=["Wearables & Recovery"])
     def hospital_generate_enrollment_code(
         body: EnrollmentCodeRequest,
-        user: dict = Depends(require_permission("workflow:write")),
+        user: dict = Depends(require_any_permission("enrollment:manage", "workflow:write")),
         ws: WearableCareService = Depends(get_ws),
     ) -> dict[str, Any]:
         return ws.generate_enrollment_code_for_encounter(
@@ -213,6 +227,50 @@ def build_wearable_router(get_svc) -> APIRouter:
             actor=user["sub"],
             actor_role=user["role"],
             ttl_minutes=body.ttl_minutes,
+        )
+
+    @router.get("/api/v1/wearables/enrollments", tags=["Wearables & Recovery"])
+    def hospital_list_enrollments(
+        encounter_id: str | None = Query(None),
+        entity_patient_id: str | None = Query(None),
+        status: str | None = Query(None),
+        _: dict = Depends(require_permission("read")),
+        ws: WearableCareService = Depends(get_ws),
+    ) -> dict[str, Any]:
+        return {
+            "items": ws.list_enrollments(
+                encounter_id=encounter_id,
+                entity_patient_id=entity_patient_id,
+                status=status,
+            )
+        }
+
+    @router.post("/api/v1/wearables/enrollments/{enrollment_id}/regenerate", tags=["Wearables & Recovery"])
+    def hospital_regenerate_enrollment_code(
+        enrollment_id: str,
+        body: EnrollmentRegenerateRequest,
+        user: dict = Depends(require_any_permission("enrollment:manage", "workflow:write")),
+        ws: WearableCareService = Depends(get_ws),
+    ) -> dict[str, Any]:
+        return ws.regenerate_enrollment_code(
+            enrollment_id,
+            actor=user["sub"],
+            actor_role=user["role"],
+            ttl_minutes=body.ttl_minutes,
+        )
+
+    @router.post("/api/v1/wearables/enrollments/{enrollment_id}/revoke", tags=["Wearables & Recovery"])
+    def hospital_revoke_enrollment(
+        enrollment_id: str,
+        body: EnrollmentRevokeRequest,
+        user: dict = Depends(require_any_permission("enrollment:manage", "workflow:write")),
+        ws: WearableCareService = Depends(get_ws),
+    ) -> dict[str, Any]:
+        return ws.revoke_enrollment(
+            enrollment_id,
+            reason=body.reason,
+            actor=user["sub"],
+            actor_role=user["role"],
         )
 
     @router.get("/api/v1/wearables/overview", tags=["Wearables & Recovery"])

@@ -1,0 +1,187 @@
+{
+  "meta": {
+    "contract_version": "1.2.0",
+    "branch": "feature/lumera-core",
+    "model_version": "h3_prod_v1.1.0",
+    "data_provenance": "100% synthetic competition test fixtures"
+  },
+  "auth_login_registrar": {
+    "request": {
+      "username": "registrar1",
+      "password": "<from H3_STAFF_PASSWORD_REGISTRAR1>"
+    },
+    "response": {
+      "token_type": "bearer",
+      "username": "registrar1",
+      "display_name": "Meera (Registration Officer)",
+      "role": "registration_officer",
+      "permissions": [
+        "documents:read",
+        "documents:write",
+        "enrollment:manage",
+        "onboarding:write",
+        "read"
+      ]
+    }
+  },
+  "pdf_extract_draft_response": {
+    "draft_id": "PDFDRAFT-DEMO0001",
+    "status": "pending_confirmation",
+    "documents": [
+      {
+        "document_id": "DOC-DEMO01",
+        "filename": "synth_discharge_summary.pdf",
+        "document_type": "discharge_summary",
+        "page_count": 2,
+        "has_text_layer": true,
+        "warnings": []
+      },
+      {
+        "document_id": "DOC-DEMO02",
+        "filename": "synth_lab_report.pdf",
+        "document_type": "lab_report",
+        "page_count": 1,
+        "has_text_layer": true,
+        "warnings": []
+      }
+    ],
+    "extracted_fields": {
+      "encounter_id": "IPD-SYNTH-PDF-101",
+      "patient_id": "UHID-SYNTH-PDF-101",
+      "admit_date": "2025-12-01",
+      "discharge_date": "2025-12-06",
+      "age": 69,
+      "sex": "M",
+      "payer_type": "PM-JAY (Ayushman Bharat)",
+      "admission_type": "Emergency",
+      "department": "General Medicine",
+      "primary_dx_code": "I50.0",
+      "primary_dx_desc": "Congestive heart failure",
+      "secondary_dx_codes": "E11.9,N18.3",
+      "prior_admissions_6m": 1,
+      "prior_admissions_12m": 2,
+      "prior_ed_visits_12m": 2,
+      "discharge_disposition": "Home",
+      "n_discharge_medications": 8,
+      "followup_scheduled": "N",
+      "hb_g_dl": 10.6,
+      "creatinine_mg_dl": 1.7,
+      "sodium_mmol_l": 135.0,
+      "potassium_mmol_l": 4.3,
+      "albumin_g_dl": 3.2,
+      "hba1c_pct": 7.6,
+      "wbc_10e9_l": 8.9
+    },
+    "conflicts": [
+      {
+        "field": "n_discharge_medications",
+        "reason": "Extracted values differ across documents.",
+        "candidates": [
+          {
+            "value": 8,
+            "document_id": "DOC-DEMO01",
+            "filename": "synth_discharge_summary.pdf",
+            "page_number": 2,
+            "snippet": "Discharge Medications Count: 8"
+          },
+          {
+            "value": 10,
+            "document_id": "DOC-DEMO02",
+            "filename": "synth_lab_report.pdf",
+            "page_number": 1,
+            "snippet": "Active Meds Listed: 10"
+          }
+        ]
+      }
+    ],
+    "missing_mandatory_fields": [],
+    "missing_optional_fields": ["days_since_last_discharge"]
+  },
+  "pdf_confirm_request": {
+    "draft_id": "PDFDRAFT-DEMO0001",
+    "confirm": true,
+    "resolved_conflicts": {
+      "n_discharge_medications": 8
+    },
+    "fields": {
+      "encounter_id": "IPD-SYNTH-PDF-101",
+      "patient_id": "UHID-SYNTH-PDF-101",
+      "admit_date": "2025-12-01",
+      "discharge_date": "2025-12-06",
+      "age": 69,
+      "sex": "M",
+      "payer_type": "PM-JAY (Ayushman Bharat)",
+      "admission_type": "Emergency",
+      "department": "General Medicine",
+      "primary_dx_code": "I50.0",
+      "secondary_dx_codes": "E11.9,N18.3",
+      "prior_admissions_6m": 1,
+      "prior_admissions_12m": 2,
+      "prior_ed_visits_12m": 2,
+      "discharge_disposition": "Home",
+      "n_discharge_medications": 8,
+      "followup_scheduled": "N",
+      "hb_g_dl": 10.6,
+      "creatinine_mg_dl": 1.7,
+      "sodium_mmol_l": 135.0,
+      "potassium_mmol_l": 4.3,
+      "albumin_g_dl": 3.2,
+      "hba1c_pct": 7.6,
+      "wbc_10e9_l": 8.9
+    },
+    "enroll_for_recovery": true,
+    "note": "Verified discharge medication count against reconciliation sheet."
+  },
+  "enrollment_invitation": {
+    "enrollment_id": "enr-demo123456",
+    "encounter_id": "IPD-SYNTH-PDF-101",
+    "entity_patient_id": "ENT-DEMO0001",
+    "discharge_week_start": "2025-12-01",
+    "status": "pending_code",
+    "enrollment_code": "HC3-AB12-CD34",
+    "expires_at": "2025-12-18T14:00:00+00:00",
+    "qr_payload": "{\"type\":\"hc03_patient_enroll\",\"code\":\"HC3-AB12-CD34\",\"expires_at\":\"2025-12-18T14:00:00+00:00\"}"
+  },
+  "patient_enroll_request": {
+    "enrollment_code": "HC3-AB12-CD34",
+    "consent_accepted": true,
+    "sharing_preferences": {
+      "heart_rate": true,
+      "spo2": true,
+      "steps": true,
+      "checkins": true
+    }
+  },
+  "patient_telemetry_batch_request": {
+    "device_id": "dev-synth-01",
+    "source_adapter": "synthetic_telemetry",
+    "provenance": "synthetic",
+    "battery_pct": 88,
+    "connection_state": "connected",
+    "measurements": [
+      {
+        "source_adapter": "synthetic_telemetry",
+        "measurement_type": "heart_rate",
+        "value_num": 96,
+        "unit": "bpm",
+        "measured_at": "2025-12-08T08:30:00+00:00",
+        "quality_status": "good",
+        "source_record_id": "synth-hr-001",
+        "provenance": "synthetic"
+      },
+      {
+        "source_adapter": "synthetic_telemetry",
+        "measurement_type": "steps",
+        "value_num": 640,
+        "unit": "steps",
+        "measured_at": "2025-12-08T18:00:00+00:00",
+        "quality_status": "good",
+        "source_record_id": "synth-steps-001",
+        "provenance": "synthetic"
+      }
+    ]
+  },
+  "error_example_403": {
+    "detail": "Role 'nurse' lacks required permission 'onboarding:write'."
+  }
+}
