@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 import io
-from pathlib import Path
 
 import pandas as pd
-import pytest
 from fastapi.testclient import TestClient
 
 from h3_readmission.api.app import create_app
@@ -81,7 +79,7 @@ def test_end_to_end_20_step_workflow_and_restart_persistence(tmp_path):
         assert client.post(f"/api/v1/worklists/{wl_id}/approve", headers=hdr_rev, json={"note": "Approved"}).status_code == 200
 
         # 8-12. Review, approve, assign, and record simulated contact on an intervention
-        ivs = client.get(f"/api/v1/interventions?week=2025-11-24&status=pending_review", headers=hdr_coord).json()["items"]
+        ivs = client.get("/api/v1/interventions?week=2025-11-24&status=pending_review", headers=hdr_coord).json()["items"]
         nurse_iv = next(x for x in ivs if x["responsible_role"] == "nurse")
         rec_id = nurse_iv["recommendation_id"]
 

@@ -2,8 +2,10 @@ import React, { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Info, Sparkles, Scale, ChevronDown } from "lucide-react";
 import { apiRequest, ApiError } from "../api/client";
+import type { WeekSummary } from "../api/types";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
+import { ChartCardHeader, SubgroupComparisonChart, WeeklyTrendComposedChart } from "../components/LumeraCharts";
 
 export const InsightsPage: React.FC<{ selectedWeek: string; initialTab?: "impact" | "fairness" }> = ({
   selectedWeek,
@@ -45,9 +47,16 @@ export const InsightsPage: React.FC<{ selectedWeek: string; initialTab?: "impact
     queryFn: () => apiRequest<any>("/api/v1/fairness"),
   });
 
+  const weeksQ = useQuery({
+    queryKey: ["weeks"],
+    queryFn: () => apiRequest<{ weeks: WeekSummary[] }>("/api/v1/weeks"),
+  });
+
   const hold = fairQ.data?.labeled_holdout_evaluation;
   const sub = hold?.subgroups_cal?.[dim] || {};
   const pol = hold?.policy_comparison || {};
+  const polSummary = hold?.policy_summary || {};
+  const u40Pol = pol["<40"];
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -194,6 +203,22 @@ export const InsightsPage: React.FC<{ selectedWeek: string; initialTab?: "impact
             ))}
           </div>
 
+          <div className="panel">
+            <ChartCardHeader
+              title="26-Week Cohort Volume vs. Mean Calibrated Risk"
+              subtitle="Dual-axis longitudinal stability across test cohort weeks (discharged volume vs average predicted risk)."
+            />
+            <WeeklyTrendComposedChart weeks={weeksQ.data?.weeks || []} />
+          </div>
+
+          <div className="panel">
+            <ChartCardHeader
+              title={`Subgroup Calibration Audit (${dim})`}
+              subtitle="Observed 30-day unplanned readmission rate vs mean calibrated prediction with subgroup mean reference line."
+            />
+            <SubgroupComparisonChart subgroups={sub} />
+          </div>
+
           <div className="table-wrap" tabIndex={0} aria-label="Fairness subgroup metrics table">
             <table className="clinical">
               <thead>
@@ -229,22 +254,59 @@ export const InsightsPage: React.FC<{ selectedWeek: string; initialTab?: "impact
 
           <details className="panel" style={{ padding: "12px 16px" }}>
             <summary style={{ cursor: "pointer", fontWeight: 600, fontSize: 13, display: "flex", alignItems: "center", gap: 6 }}>
-              <ChevronDown size={14} /> Technical Methodology &amp; Counterfactual Age-Floor Policy Check
+              <ChevronDown size={14} /> Technical Methodology &amp; Counterfactual Allocation Policy Comparisons
             </summary>
-            <div style={{ marginTop: 10, fontSize: 12.5, color: "var(--text-secondary)" }}>
-              <p style={{ marginTop: 0 }}>
-                Evaluated on the semi-independent locked holdout (<span className="mono">{hold.cohort}</span>, n={hold.n_encounters}). Official risk probabilities are never altered to force equal selection rates.
-                Testing a counterfactual rule reserving 5 slots/week for patients aged &lt;40 increased their call-list share from 7.1% to 10.6%, while their subgroup recall remained unchanged (26.8%) because the added younger patients did not experience readmission.
+            <div style={{ marginTop: 10, fontSize: 12.5, color: "var(--text-secondary)", display: "flex", flexDirection: "column", gap: 12 }}>
+              <p style={{ margin: 0 }}>
+                Evaluated out-of-sample on <span className="mono">{hold.cohort}</span> (n={hold.n_encounters}). Official risk probabilities are never manipulated to force equal selection rates.
+                {u40Pol && (
+                  <>
+                    {" "}For patients aged &lt;40, unconstrained top-50 captured <strong>{(u40Pol.official_recall50 * 100).toFixed(1)}%</strong> recall with <strong>{(u40Pol.official_share * 100).toFixed(1)}%</strong> call-list share; a 5-slot/week floor shifted share to <strong>{(u40Pol.floor5_u40_share * 100).toFixed(1)}%</strong> and recall to <strong>{(u40Pol.floor5_u40_recall50 * 100).toFixed(1)}%</strong>.
+                  </>
+                )}
               </p>
-              <div className="table-wrap" tabIndex={0} aria-label="Fairness subgroup metrics table">
+
+              {Object.keys(polSummary).length > 0 && (
+                <div className="table-wrap" tabIndex={0} aria-label="Allocation policy trade-off comparison">
+                  <table className="clinical">
+                    <thead>
+                      <tr>
+                        <th>Allocation Policy</th>
+                        <th>Overall Weekly Recall@50</th>
+                        <th>Total Reached</th>
+                        <th>Net vs Baseline</th>
+                        <th>&lt;40 Recall@50</th>
+                        <th>&lt;40 Call Share</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {Object.entries(polSummary).map(([pname, pm]: [string, any]) => (
+                        <tr key={pname}>
+                          <td className="mono"><strong>{pname}</strong></td>
+                          <td className="mono">{(pm.overall_recall50_weekly_mean * 100).toFixed(1)}%</td>
+                          <td className="mono">{pm.total_unplanned_readmissions_reached}</td>
+                          <td className="mono" style={{ color: pm.net_change_vs_unconstrained < 0 ? "var(--danger)" : "var(--ok)" }}>
+                            {pm.net_change_vs_unconstrained >= 0 ? "+" : ""}{pm.net_change_vs_unconstrained}
+                          </td>
+                          <td className="mono">{(pm.u40_recall50 * 100).toFixed(1)}%</td>
+                          <td className="mono">{(pm.u40_call_share * 100).toFixed(1)}%</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              <div className="table-wrap" tabIndex={0} aria-label="Age-band allocation comparison">
                 <table className="clinical">
                   <thead>
                     <tr>
                       <th>Age Band</th>
-                      <th>Official Top-50 Recall</th>
+                      <th>Unconstrained Recall@50</th>
                       <th>Floor-5 (&lt;40) Recall</th>
-                      <th>Official Call Share</th>
-                      <th>Floor-5 Call Share</th>
+                      <th>Proportional Quotas Recall</th>
+                      <th>Unconstrained Share</th>
+                      <th>Floor-5 Share</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -253,6 +315,7 @@ export const InsightsPage: React.FC<{ selectedWeek: string; initialTab?: "impact
                         <td><strong>{b}</strong></td>
                         <td className="mono">{(p.official_recall50 * 100).toFixed(1)}%</td>
                         <td className="mono">{(p.floor5_u40_recall50 * 100).toFixed(1)}%</td>
+                        <td className="mono">{((p.proportional_recall50 ?? p.official_recall50) * 100).toFixed(1)}%</td>
                         <td className="mono">{(p.official_share * 100).toFixed(1)}%</td>
                         <td className="mono">{(p.floor5_u40_share * 100).toFixed(1)}%</td>
                       </tr>

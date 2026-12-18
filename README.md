@@ -1,99 +1,99 @@
-# ZENITH'26 HC-03 — Predicting 30-Day Readmission & Care Coordination Workbench
+# ZENITH'26 HC-03 — Predicting 30-Day Unplanned Readmission & Care Coordination Platform
 
-**Problem Statement:** HC-03 (H3): *Predicting the 30-Day Readmission — And Doing Something About It*  
-**Clinical Context:** Fictional **Chandrapuri District Hospital** (two nurses and one pharmacist; weekly outreach capacity of **50 discharged patients per week**).  
-**Prototype & Data Notice:** All data is official synthetic competition data. This software is a hackathon clinical decision-support prototype and has **not** undergone clinical regulatory approval or real hospital deployment.
-
----
-
-## 1. Solution Overview & Architecture
-
-1. **Data & Feature Pipeline (`FULL_CODE/src/h3_readmission/`):**
-   - `20,044` labeled synthetic training encounters; `5,486` test encounters (`test.csv`).
-   - Conservative ICD-10 normalization (`icd10.py`), lab unit-error flagging (`preprocessing.py`), and HIGH-confidence same-stay duplicate detection (`deduplication.py`).
-   - `95` strictly discharge-time features (`features.py`) with zero post-discharge or target leakage.
-2. **ML & Calibration Engine (`engine.py`, `phase2_finalize.py`):**
-   - Benchmarked 7 model families across strict patient-separated temporal splits.
-   - Selected **`CatBoostClassifier`** (`h3_prod_v1.0.0`, depth `4`, L2 leaf reg `10`, lr `0.03`, `700` iterations) with **index-prior intercept calibration** and **HIGH-confidence duplicate score harmonization**.
-   - **Locked Holdout Metrics (semi-independent due to Phase 1 aggregate exposure):**
-     - Official Baseline Primary Score: `0.404629`
-     - Production Model Primary Score: **`0.492326`** (`AUC-PR: 0.228145`, `Recall@50: 0.575924`, `ECE: 0.014651`, `ROC-AUC: 0.778105`, `Brier: 0.064579`)
-   - Hidden test score is unknown.
-3. **Clinical Decision Support & Workflow (`prioritization.py`, `interventions.py`, `safety.py`, `impact_and_fairness.py`):**
-   - **Dual Ranking Modes:** Official encounter-based top-50 vs Operational unique-patient top-50 (collapsing HIGH-confidence duplicates).
-   - **Patient Explanations:** Raw log-odds TreeSHAP contributions paired with observed clinical facts and missing-information warnings (never causal claims).
-   - **Clinician-Reviewed Interventions & Safety:** Literature-informed rules; pharmacist unavailability safely defers medication reconciliation (`DEFERRED-PHARMACIST`) rather than reassigning to nurses.
-   - **Fairness & Scenario Impact:** Subgroup calibration/recall audited across age bands, sex, and payer; transparent scenario-based averted readmissions (`sum(risk) × P(contact) × assumed_RRR`).
-4. **Local Application (`api/` & `frontend/`):**
-   - FastAPI backend + SQLite persistence (`CareAppDB`) with SHA-256 hash-chained audit logs + React/TypeScript/Vite workbench (12 screens, 1-page PDF & CSV call-list exports).
-   - **100% Offline Operation:** Zero external AI APIs or internet calls required after installation.
+**Problem Statement:** HC-03 (H3) — *Predicting the 30-Day Readmission, And Doing Something About It*  
+**Clinical Context:** Fictional **Chandrapuri District Hospital** (`2` ward nurses, `1` pharmacist, **50 patient outreach slots/week**).  
+**Synthetic Data & Scope Notice:** Uses official synthetic competition data exclusively (`20,044` train stays; `5,486` test index stays). This software is a clinician-assisting hackathon prototype—not clinically validated or approved for real patient diagnosis, prescribing, or emergency triage.
 
 ---
 
-## 2. Installation & Reproducibility (Portable Paths)
+## 1. Architecture Overview
+
+| Layer | Modules (`FULL_CODE/`) | Purpose |
+|---|---|---|
+| **Ingestion & Cleaning** | `src/h3_readmission/preprocessing.py`, `icd10.py`, `deduplication.py` | Normalizes noisy ICD-10 codes, flags/corrects lab unit slips, isolates ambiguous creatinine (`20-35`), detects HIGH-confidence same-stay duplicate registrations. |
+| **Feature Pipeline** | `src/h3_readmission/features.py` | Builds `95` strictly discharge-time features across utilization, comorbidity flags, procedures, admission/discharge, labs (with informative missingness), demographics, and interactions. |
+| **Calibrated ML Engine** | `src/h3_readmission/engine.py`, `phase2_calibration.py`, `phase2_finalize.py` | `CatBoostClassifier` (`h3_prod_v1.1.0`, depth `4`, `700` trees, lr `0.03`, L2 `10`) + 5-fold patient-disjoint **first-stay OOF Platt calibration** (`first_stay_oof_platt`), plus HIGH-confidence duplicate risk harmonization. |
+| **Explainability & Call List** | `src/h3_readmission/patient_intelligence.py`, `prioritization.py`, `call_list.py` | Batch TreeSHAP log-odds attributions translated into nurse-actionable English with original discharge values; separates recorded clinical facts from non-causal statistical drivers across UI, CSV, and 1-page PDF exports. |
+| **Workload & Safety Guardrails** | `configs/cds_config.yaml`, `interventions.py`, `safety.py`, `workflow.py` | Enforces weekly 50-patient outreach cap, per-nurse (`22`/wk) and per-pharmacist (`15`/wk) limits, never reassigns pharmacist tasks to nurses (`DEFERRED-PHARMACIST*`), requires human approval, and logs SHA-256 hash-chained audit events. |
+| **Fairness & Scenario Impact** | `src/h3_readmission/impact_and_fairness.py`, `phase2_fairness_and_stress.py` | Audits age bands, sex, and payer groups out-of-sample; compares allocation mitigations (`floor5_u40`, `floor8_u40`, `proportional_age_quotas`); calculates transparent scenario impact without double-counting. |
+| **Hospital Web Workbench** | `src/h3_readmission/api/`, `frontend/` | FastAPI v1 (`PBKDF2-SHA256` password auth, HMAC JWT RBAC, SQLite persistence) + React 19 / TypeScript / Tailwind v4 / Recharts light-mode clinical workbench. |
+| **Wearable & Agent Extension** | `src/h3_readmission/wearables/`, `patient_app/` | Toggleable via `H3_ENABLE_WEARABLES=1` (core HC-03 works identically at `=0`). Native Kotlin Android patient app (Fire-Boltt `FB BSW052` BLE + Health Connect), separate operational recovery priority indicator (never overwrites frozen CatBoost probabilities), and deterministic 13-tool orchestrator with staff-aware replanning. |
+
+---
+
+## 2. Calibration Finding & Model Selection (`h3_prod_v1.0.0` -> `h3_prod_v1.1.0`)
+
+- **Root Cause Identified:** Training data (`train.csv`, `13.51%` unplanned 30d) contains repeat stays of the same patient, where readmission stays become subsequent rows. Sampling a **random stay** per patient inside a closed window over-selects terminal non-readmitting stays (`5.7–7.6%`), previously pulling `h3_prod_v1.0.0` (`mean_pred = 0.0632`) down by ~2x relative to the organizer README's `~0.12` prevalence and test covariates (`baseline E[p] = 0.1309`).
+- **Evidence-Based Replacement (`h3_prod_v1.1.0`):** On the unbiased patient-disjoint **26-week test-scale first-stay validation cohort** (`n=5,474`, `observed prevalence=0.1182`), switching to 5-fold grouped OOF Platt calibration on earliest stay per entity (`first_stay_oof_platt`) raised:
+  - **Primary Score:** `0.424559` (`v1.0.0`) -> **`0.515330`** (`v1.1.0`) vs `0.445503` (official baseline)
+  - **10-Bin ECE:** `0.056549` (`v1.0.0`) -> **`0.011163`** (`v1.1.0`, **-80.3%**)
+  - **Brier Score:** `0.097927` -> **`0.093253`** (`cal_intercept: -0.0145`, `cal_slope: 0.9664`)
+  - **Official Submission (`submission/H3_predictions.csv`):** `5,486` rows, `mean = 0.12431`, `median = 0.084965`, `min = 0.007364`, `max = 0.82393`.
+- *(Hidden test labels remain unseen; sensitivity across plausible prevalences `0.065–0.135` is documented in `FULL_CODE/reports/phase2_calibration.json`.)*
+
+---
+
+## 3. Setup, Reproducibility & Verification Commands
 
 ### Prerequisites
-- Python 3.14+ (or compatible Python 3.11+)
-- Node.js 20+ and npm
-- Official organizer resource pack extracted locally at `H3_30Day_Readmission_Risk/H3_30Day_Readmission_Risk/` (containing `data/`, `evaluate.py`, etc. — excluded from Git and the submission ZIP per organizer rules)
+- Python 3.11+ (tested on 3.14) and Node.js 20+
+- Official organizer pack placed at `H3_30Day_Readmission_Risk/H3_30Day_Readmission_Risk/` (git-ignored)
 
-### Step 1: Python Environment
+### Setup
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install -r FULL_CODE\requirements-lock.txt
-```
 
-### Step 2: Frontend Production Build
-```powershell
 cd FULL_CODE\frontend
 npm ci
 npm run build
 cd ..\..
 ```
 
-### Step 3: Reconstruct Production Model & Regenerate `submission/H3_predictions.csv`
+### Reconstruct Production Model & Submission CSV
 ```powershell
 $env:PYTHONPATH = "FULL_CODE\src"
 .\.venv\Scripts\python.exe -m h3_readmission.phase2_finalize
 ```
 
-### Step 4: Launch Offline Demonstration
-- **One-Command Windows Launcher:** Double-click or run `FULL_CODE\launch_demo.bat`
-- **Manual Fallback:**
+### Run Offline Demonstration
+- **Local interactive demo (enables loopback demo role switcher via `H3_LOCAL_DEMO_MODE=1`):**
+  ```powershell
+  FULL_CODE\launch_demo.bat
+  ```
+- **Hardened API server (password strictly required on `/api/v1/auth/login` for all accounts including `admin`):**
   ```powershell
   $env:PYTHONPATH = "FULL_CODE\src"
-  $env:H3_PORT = "8011"
   .\.venv\Scripts\python.exe -m uvicorn h3_readmission.api.app:create_app --factory --host 127.0.0.1 --port 8011
   ```
-  Open `http://127.0.0.1:8011`. Demo accounts (prototype only): `coordinator` / `coord-demo-26`, `nurse1` / `nurse-demo-26`, `pharmacist1` / `pharm-demo-26`, `reviewer` / `review-demo-26`, `admin` / `admin-demo-26`.
+  Demo credentials (local prototype only): `coordinator` / `coord-demo-26`, `nurse1` / `nurse-demo-26`, `pharmacist1` / `pharm-demo-26`, `reviewer` / `review-demo-26`, `admin` / `admin-demo-26`.
 
----
-
-## 3. Automated Testing & Submission Preflight
-
+### Complete Test, Evaluation & Preflight Suite
 ```powershell
-# Backend & ML suite (35 tests)
+# Full backend, ML, security, explainability, workload & agent tests
 .\.venv\Scripts\python.exe -m pytest FULL_CODE\tests -v
 
-# Frontend unit tests (3 tests)
-cd FULL_CODE\frontend ; npm run test ; cd ..\..
-
-# Submission preflight & clean-room check
+# Calibration, fairness/stress, impact/call-list, and production verification gate
 $env:PYTHONPATH = "FULL_CODE\src"
+.\.venv\Scripts\python.exe -m h3_readmission.phase3_verify_gate
+.\.venv\Scripts\python.exe -m h3_readmission.phase2_fairness_and_stress
+.\.venv\Scripts\python.exe -m h3_readmission.impact_and_fairness
+
+# Frontend typecheck, unit tests & production build
+cd FULL_CODE\frontend ; npx tsc --noEmit ; npm run test ; npm run build ; cd ..\..
+
+# Android unit tests & debug APK
+cd FULL_CODE\patient_app ; .\gradlew.bat testDebugUnitTest assembleDebug ; cd ..\..
+
+# Official evaluator format check & submission preflight
+python H3_30Day_Readmission_Risk\H3_30Day_Readmission_Risk\evaluate.py --submission submission\H3_predictions.csv --truth H3_30Day_Readmission_Risk\H3_30Day_Readmission_Risk\data\train_labels.csv --out FULL_CODE\reports\format_check.json
 .\.venv\Scripts\python.exe FULL_CODE\scripts\submission_preflight.py
 ```
 
 ---
 
-## 4. Repository & Submission Structure
-- `README.md` — Project overview and reproducible instructions
-- `.gitignore` — Excludes `H3_30Day_Readmission_Risk/`, `data/`, `models/`, `.env`, `.venv/`, `node_modules/`, `FULL_CODE/frontend/dist/`, `*.db`, and temp artifacts while preserving `submission/H3_predictions.csv`
-- `submission/H3_predictions.csv` — Final `5,486`-row test predictions (`encounter_id`, `risk_score`)
-- `FULL_CODE/` — Source code (`src/h3_readmission/`), configs, frontend (`frontend/`), scripts, tests, and documentation (`docs/`)
-
----
-
-## 5. Limitations & Troubleshooting
-- **Limitations:** Synthetic dataset; prototype local auth (not hospital SSO/HIPAA certified); locked holdout is semi-independent; literature-informed CDS rules require independent clinician validation.
-- **Troubleshooting:** See `FULL_CODE/docs/TROUBLESHOOTING_GUIDE.md` (handles occupied port 8000 via `H3_PORT` or auto-fallback, missing model reconstruction, and missing `dist/index.html`).
+## 4. Key Documentation
+- **Traceability Matrix:** [`FULL_CODE/docs/REQUIREMENTS_TRACEABILITY_MATRIX.md`](FULL_CODE/docs/REQUIREMENTS_TRACEABILITY_MATRIX.md)
+- **Competition Preparation & Strategy Pack:** `FULL_CODE/docs/competition_pack/` (`FINAL_COMPETITION_READINESS_REPORT.md`, `FINAL_MODEL_EVIDENCE_AND_REPRODUCIBILITY.md`, `AGENTIC_AND_WEARABLE_ARCHITECTURE.md`, `CLINICAL_SAFETY_FAIRNESS_AND_IMPACT.md`, `JURY_QA_AND_MOCK_SIMULATION.md`, `PRESENTATION_AND_LIVE_DEMO_PLAYBOOK.md`, teammate briefings)
+- **Hardware Compatibility & Third-Party Licensing:** [`FULL_CODE/docs/DEVICE_COMPATIBILITY_AND_LICENSING.md`](FULL_CODE/docs/DEVICE_COMPATIBILITY_AND_LICENSING.md)
+- **Troubleshooting:** [`FULL_CODE/docs/TROUBLESHOOTING_GUIDE.md`](FULL_CODE/docs/TROUBLESHOOTING_GUIDE.md)

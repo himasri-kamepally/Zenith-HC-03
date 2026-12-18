@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import sys
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -16,7 +15,6 @@ from h3_readmission.icd10 import ICD10Normalizer
 from h3_readmission.preprocessing import preprocess_dataframe
 from h3_readmission.validation import (
     make_grouped_oof_folds,
-    make_organizer_temporal_split,
     make_strict_temporal_holdout_split,
 )
 

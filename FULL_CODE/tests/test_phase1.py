@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import sys
 
 import joblib
 import numpy as np
@@ -11,11 +10,11 @@ import pytest
 
 from h3_readmission.config import get_paths
 from h3_readmission.deduplication import detect_same_stay_duplicates
-from h3_readmission.features import BASELINE_NUM_FEATURES, engineer_features, get_feature_columns
+from h3_readmission.features import engineer_features, get_feature_columns
 from h3_readmission.icd10 import ICD10Normalizer
 from h3_readmission.modeling import fit_and_predict_model
 from h3_readmission.preprocessing import preprocess_dataframe
-from h3_readmission.validation import make_rolling_temporal_splits, make_strict_temporal_holdout_split
+from h3_readmission.validation import make_rolling_temporal_splits
 
 PATHS = get_paths()
 

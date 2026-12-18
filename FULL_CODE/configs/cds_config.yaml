@@ -1,4 +1,4 @@
-version: "1.0.0"
+version: "1.1.0"
 hospital_name: "Chandrapuri District Hospital"
 
 prioritization:
@@ -7,16 +7,19 @@ prioritization:
   reserve_waitlist_size: 15
 
 staff:
+  enforce_staff_workload_limits: true
   roles:
     nurse:
       count: 2
       available: true
+      max_weekly_patients: 22
       label: "Care Coordination Nurse"
     pharmacist:
       count: 1
       available: true
+      max_weekly_patients: 15
       label: "Clinical Pharmacist"
-  fallback_role_when_pharmacist_unavailable: "nurse"
+  fallback_role_when_pharmacist_unavailable: "defer_safely"
 
 safety:
   ambiguous_creatinine_range_mg_dl: [20.0, 35.0]

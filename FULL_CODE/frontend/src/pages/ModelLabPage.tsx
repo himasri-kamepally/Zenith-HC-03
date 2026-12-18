@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Cpu, ShieldCheck, ChevronDown } from "lucide-react";
 import { apiRequest, ApiError } from "../api/client";
 import { useToast } from "../context/ToastContext";
+import { ChartCardHeader, ModelBenchmarkChart } from "../components/LumeraCharts";
 
 export const ModelLabPage: React.FC = () => {
   const { pushToast } = useToast();
@@ -55,10 +56,11 @@ export const ModelLabPage: React.FC = () => {
 
   const d = verQ.data;
   const m = d.manifest || {};
-  const hold = d.locked_holdout_evaluation || {};
-  const cal = hold.frozen_cb_d4_l2_10_cal || {};
+  const hold = d.primary_26w_first_stay_evaluation || d.locked_holdout_evaluation || {};
+  const cal = hold.selected_v1_1_0_first_stay_oof_platt || hold.frozen_cb_d4_l2_10_cal || {};
   const base = hold.baseline_logreg || {};
   const bench: any[] = d.phase1_leaderboard || d.phase1_benchmark_leaderboard || [];
+  const eceStr = typeof cal.ece === "number" ? cal.ece.toFixed(4) : "—";
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -84,7 +86,7 @@ export const ModelLabPage: React.FC = () => {
             "1. Clean & Normalize (ICD-10 & Lab Units)",
             "2. 95 Discharge-Time Features (Zero Leakage)",
             "3. CatBoost Risk Score (Offline)",
-            "4. Index-Prior Calibration (ECE 0.0147)",
+            "4. First-Stay OOF Platt Calibration (ECE " + eceStr + ")",
             "5. Duplicate Stay Harmonization",
           ].map((step) => (
             <div key={step} style={{ padding: "8px 10px", background: "var(--bg-subtle)", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", fontSize: 12, fontWeight: 600 }}>
@@ -159,13 +161,12 @@ export const ModelLabPage: React.FC = () => {
 
         {/* 7-Model Benchmark Leaderboard */}
         <div className="panel">
-          <div className="panel-header">
-            <div>
-              <h2 className="panel-title">Seven-Model Development Benchmark</h2>
-              <div className="panel-sub">Evaluated on strict patient-separated temporal development cohort</div>
-            </div>
-          </div>
-          <div className="table-wrap" tabIndex={0} aria-label="Seven-model benchmark table">
+          <ChartCardHeader
+            title="Seven-Model Development Benchmark"
+            subtitle="Evaluated on strict patient-separated temporal development cohort (CatBoost highlighted in teal)."
+          />
+          <ModelBenchmarkChart bench={bench} />
+          <div className="table-wrap" style={{ marginTop: 12 }} tabIndex={0} aria-label="Seven-model benchmark table">
             <table className="clinical" style={{ fontSize: 12.5 }}>
               <thead>
                 <tr>
@@ -190,6 +191,28 @@ export const ModelLabPage: React.FC = () => {
             </table>
           </div>
         </div>
+      </div>
+
+      <div className="grid-3">
+        {[
+          {
+            term: "AUC-PR",
+            desc: "Ranking precision vs recall across rare unplanned readmissions (~6–8% prevalence); immune to abundant negative stays.",
+          },
+          {
+            term: "Recall@50",
+            desc: "Fraction of weekly unplanned readmissions captured inside our fixed 50-patient Monday morning outreach envelope.",
+          },
+          {
+            term: "10-Bin ECE",
+            desc: "Expected Calibration Error measuring whether predicted '20%' risk aligns with actual 20% observed unplanned readmissions.",
+          },
+        ].map((g) => (
+          <div key={g.term} className="glass-subtle rounded-[14px] p-4">
+            <div style={{ fontSize: 13.5, fontWeight: 600, color: "#18324A" }}>{g.term}</div>
+            <div style={{ fontSize: 12.5, color: "#526575", marginTop: 4 }}>{g.desc}</div>
+          </div>
+        ))}
       </div>
 
       <details className="panel" style={{ padding: "12px 16px" }}>

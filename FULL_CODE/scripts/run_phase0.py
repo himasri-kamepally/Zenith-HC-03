@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
 
 from h3_readmission.baseline_repro import reproduce_baseline
 from h3_readmission.config import get_paths

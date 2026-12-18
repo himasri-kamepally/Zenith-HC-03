@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { NavLink } from "react-router-dom";
+import { NavLink, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   Home,
@@ -12,6 +12,9 @@ import {
   ShieldCheck,
   LogOut,
   Menu,
+  Watch,
+  Bot,
+  Search,
 } from "lucide-react";
 import { apiRequest } from "../api/client";
 import type { HealthResponse, WeekSummary } from "../api/types";
@@ -36,7 +39,9 @@ export const AppShell: React.FC<AppShellProps> = ({
   children,
 }) => {
   const { user, logout, hasPermission } = useAuth();
+  const navigate = useNavigate();
   const [navOpen, setNavOpen] = useState(false);
+  const [globalSearch, setGlobalSearch] = useState("");
 
   const healthQ = useQuery({
     queryKey: ["health"],
@@ -52,25 +57,34 @@ export const AppShell: React.FC<AppShellProps> = ({
   const primaryNav = [
     { to: "/", label: "Home", icon: Home, perm: "read" },
     { to: "/priority-patients", label: "Priority patients", icon: Users, perm: "read" },
+    { to: "/recovery-monitoring", label: "Recovery monitoring", icon: Watch, perm: "read" },
     { to: "/care-journey", label: "Care journey", icon: HeartHandshake, perm: "read" },
     { to: "/team-workload", label: "Team workload", icon: UserCheck, perm: "read" },
     { to: "/insights", label: "Insights", icon: BarChart3, perm: "read" },
   ].filter((item) => hasPermission(item.perm));
 
   const secondaryNav = [
+    { to: "/agent-activity", label: "Agent activity", icon: Bot, perm: "read" },
     { to: "/model-intelligence", label: "Model intelligence", icon: Cpu, perm: "read" },
     { to: "/config", label: "Configuration", icon: Settings, perm: "read" },
     { to: "/audit", label: "Audit history", icon: ShieldCheck, perm: "audit:read" },
   ].filter((item) => hasPermission(item.perm));
 
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = globalSearch.trim();
+    if (!q) return;
+    navigate(`/patients?q=${encodeURIComponent(q)}`);
+  };
+
   return (
-    <div className="app-shell">
+    <div className="app-shell bg-page bg-grain">
       <aside className={`sidebar ${navOpen ? "open" : ""}`} aria-label="Primary navigation">
         <div className="sidebar-brand">
-          <BrandLogo />
+          <BrandLogo size={30} />
           <div>
             <div className="sidebar-brand-title">Chandrapuri Hospital</div>
-            <div className="sidebar-brand-sub">Care workbench</div>
+            <div className="sidebar-brand-sub">HC-03 Care Workbench</div>
           </div>
         </div>
         <nav className="sidebar-nav">
@@ -91,7 +105,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             );
           })}
 
-          <div className="nav-section-label">Governance and ML</div>
+          <div className="nav-section-label">Governance &amp; ML</div>
           {secondaryNav.map((item) => {
             const Icon = item.icon;
             return (
@@ -141,14 +155,26 @@ export const AppShell: React.FC<AppShellProps> = ({
                 </option>
               ))}
             </select>
+
+            <form onSubmit={handleSearchSubmit} className="hidden sm:flex items-center relative">
+              <Search size={13.5} className="absolute left-3 text-[#526575]" aria-hidden="true" />
+              <input
+                type="search"
+                aria-label="Search encounter or patient ID"
+                placeholder="Find IPD / UHID..."
+                value={globalSearch}
+                onChange={(e) => setGlobalSearch(e.target.value)}
+                className="input mono text-[12.5px]"
+                style={{ paddingLeft: 30, width: 175, height: 34, background: "rgba(255,255,255,0.68)" }}
+              />
+            </form>
           </div>
           <div className="topbar-right">
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, color: healthQ.isError ? "var(--danger)" : "var(--ink-secondary)" }}>
-              <span style={{ width: 7, height: 7, borderRadius: 99, background: healthQ.isError ? "var(--danger)" : "var(--ok)" }} />
+            <span className="badge badge-neutral" style={{ color: healthQ.isError ? "var(--danger)" : "var(--ink-primary)" }}>
+              <span style={{ width: 7, height: 7, borderRadius: 99, background: healthQ.isError ? "var(--danger)" : "#287C78" }} />
               {healthQ.isError ? "Backend offline" : `${healthQ.data?.indexed_encounters ?? "..."} discharges indexed`}
             </span>
-            <span style={{ fontSize: 12.5, color: "var(--ink-muted)" }}>·</span>
-            <span style={{ fontSize: 13, fontWeight: 500, color: "var(--ink-primary)" }}>
+            <span style={{ fontSize: 13, fontWeight: 600, color: "var(--ink-primary)" }}>
               {user?.display_name}
             </span>
             <button type="button" className="btn btn-sm" onClick={logout}>

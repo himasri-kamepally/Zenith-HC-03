@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import time
 import uuid
 from datetime import datetime, timezone
@@ -17,7 +18,7 @@ from h3_readmission.api.storage import CareAppDB, ConflictError, INTERVENTION_TR
 from h3_readmission.call_list import export_monday_morning_call_list
 from h3_readmission.cds_config import load_cds_config
 from h3_readmission.config import ProjectPaths, get_paths
-from h3_readmission.engine import ProductionReadmissionEngine, REQUIRED_INPUT_COLS, sha256_file
+from h3_readmission.engine import ProductionReadmissionEngine, REQUIRED_INPUT_COLS
 from h3_readmission.impact_and_fairness import estimate_scenario_impact
 from h3_readmission.patient_intelligence import PatientIntelligenceRecord, _humanize_feature, build_patient_intelligence_batch
 from h3_readmission.prioritization import build_operational_weekly_call_list, select_official_top_k_encounters
@@ -98,15 +99,26 @@ class H3ApplicationService:
     def _rebuild_index_and_interventions(self, cache_key: str) -> None:
         assert self.engine is not None and self.raw_test_df is not None
         records, _, _ = build_patient_intelligence_batch(
-            self.engine, self.raw_test_df, cfg=self.cfg, harmonize_duplicates=True, compute_shap=False
+            self.engine, self.raw_test_df, cfg=self.cfg, harmonize_duplicates=True, compute_shap=True
         )
         ts = datetime.now(timezone.utc).isoformat()
+        model_sha = self.engine.manifest.get("artifact_sha256", "")
         with self.db._connect() as conn:
             conn.execute("DELETE FROM encounters_index")
             conn.execute("DELETE FROM shap_cache")
             enc_rows = []
             int_rows = []
+            shap_rows = []
             for r in records:
+                contrib_block = r.explanations["model_associated_risk_contributors"]
+                shap_rows.append((
+                    r.encounter_id,
+                    model_sha,
+                    json.dumps({
+                        "risk_increasing": contrib_block["risk_increasing"],
+                        "protective": contrib_block["protective"],
+                    }),
+                ))
                 prim_cat = r.interventions[0]["category"] if r.interventions else "Nurse outreach"
                 enc_rows.append((
                     r.encounter_id, r.patient_id, r.inferred_attributes["entity_patient_id"],
@@ -146,6 +158,12 @@ class H3ApplicationService:
                 INSERT OR IGNORE INTO interventions VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 int_rows,
+            )
+            conn.executemany(
+                """
+                INSERT OR REPLACE INTO shap_cache(encounter_id, model_sha256, shap_json) VALUES (?, ?, ?)
+                """,
+                shap_rows,
             )
             conn.commit()
         self.db.set_meta("index_cache_key", cache_key)
@@ -406,11 +424,15 @@ class H3ApplicationService:
         return {
             "encounter_id": encounter_id,
             "model_version": self.engine.version,
-            "calibration_method": self.engine.manifest["calibration_method"],
+            "calibration_method": self.engine.manifest.get("calibration_method", "first_stay_oof_platt"),
             "raw_risk_score": detail["model_predictions"]["raw_risk_score"],
             "calibrated_unharmonized_score": detail["model_predictions"]["calibrated_unharmonized_score"],
             "calibrated_risk_score": detail["model_predictions"]["calibrated_risk_score"],
             "harmonization_delta": detail["model_predictions"]["harmonization_delta"],
+            "explanation_method_and_limitations": (
+                "TreeSHAP attributions in raw uncalibrated CatBoost log-odds paired with recorded discharge facts; "
+                "final probability applies 5-fold grouped OOF Platt scaling. Statistical associations only — never causal medical diagnoses."
+            ),
             "safety_warnings": detail["safety"],
             "explanations": exp,
         }
@@ -656,6 +678,9 @@ class H3ApplicationService:
 
     def get_staff_summary(self, week: str | None = None) -> dict[str, Any]:
         roles_cfg = self.cfg["staff"]["roles"]
+        enforce_limits = bool(self.cfg["staff"].get("enforce_staff_workload_limits", True))
+        nurse_cap = int(roles_cfg.get("nurse", {}).get("max_weekly_patients", 22))
+        pharm_cap = int(roles_cfg.get("pharmacist", {}).get("max_weekly_patients", 15))
         clauses = ["1=1"]
         params: list[Any] = []
         if week:
@@ -674,10 +699,75 @@ class H3ApplicationService:
             ).fetchall()
             deferred_cnt = int(conn.execute(f"SELECT COUNT(*) FROM interventions WHERE {where_sql} AND status = 'deferred'", params).fetchone()[0])
 
+            # Also include latest operational worklist slot counts so StaffPage reflects live call-list workload
+            wl_row = None
+            if week:
+                wl_row = conn.execute(
+                    "SELECT payload_json FROM worklists WHERE discharge_week_start = ? AND mode = 'operational' ORDER BY created_at DESC LIMIT 1",
+                    (week,),
+                ).fetchone()
+
+        agg: dict[str, dict[str, Any]] = {}
+        for i in range(1, max(1, int(roles_cfg.get("nurse", {}).get("count", 2))) + 1):
+            slot = f"Nurse-{i}"
+            agg[slot] = {"staff_member": slot, "role": "nurse", "unique_patients": 0, "total_tasks": 0, "pending_tasks": 0, "completed_tasks": 0, "max_weekly_patients": nurse_cap}
+        for i in range(1, max(1, int(roles_cfg.get("pharmacist", {}).get("count", 1))) + 1):
+            slot = f"Pharmacist-{i}"
+            agg[slot] = {"staff_member": slot, "role": "pharmacist", "unique_patients": 0, "total_tasks": 0, "pending_tasks": 0, "completed_tasks": 0, "max_weekly_patients": pharm_cap}
+
+        if wl_row:
+            payload = json.loads(wl_row["payload_json"])
+            for s in payload.get("selected", []):
+                slot = str(s.get("assigned_staff_slot") or "Unassigned")
+                entry = agg.setdefault(slot, {
+                    "staff_member": slot,
+                    "role": str(s.get("assigned_role", "nurse")),
+                    "unique_patients": 0,
+                    "total_tasks": 0,
+                    "pending_tasks": 0,
+                    "completed_tasks": 0,
+                    "max_weekly_patients": pharm_cap if "Pharmacist" in slot else nurse_cap,
+                })
+                entry["unique_patients"] += 1
+                entry["total_tasks"] += 1 + len(s.get("secondary_interventions", []))
+                if "deferred" in slot.lower():
+                    entry["pending_tasks"] += 1
+                else:
+                    entry["pending_tasks"] += 1
+                if "DEFERRED" in slot:
+                    deferred_cnt = max(deferred_cnt, entry["unique_patients"])
+
+        for r in rows:
+            slot = str(r["assigned_staff"])
+            entry = agg.setdefault(slot, {
+                "staff_member": slot,
+                "role": "pharmacist" if "pharmacist" in slot.lower() else "nurse",
+                "unique_patients": 0,
+                "total_tasks": 0,
+                "pending_tasks": 0,
+                "completed_tasks": 0,
+                "max_weekly_patients": pharm_cap if "pharmacist" in slot.lower() else nurse_cap,
+            })
+            if not wl_row:
+                entry["unique_patients"] += int(r["unique_patients"])
+                entry["total_tasks"] += int(r["tasks"])
+            if r["status"] in ("pending_review", "approved", "assigned", "reassigned", "contact_attempted", "contact_unsuccessful"):
+                entry["pending_tasks"] += int(r["tasks"]) if not wl_row else 0
+            elif r["status"] in ("completed", "contact_completed", "follow_up_arranged"):
+                entry["completed_tasks"] += int(r["tasks"])
+
+        breakdown = []
+        for item in agg.values():
+            cap_val = max(1, int(item["max_weekly_patients"]))
+            item["utilization_pct"] = round(min(100.0, (item["unique_patients"] / cap_val) * 100.0), 1)
+            breakdown.append(item)
+
         return {
             "roles_config": roles_cfg,
-            "workload_limit_note": "Any per-staff workload limits are configurable prototype assumptions, not official hospital mandates.",
+            "enforce_staff_workload_limits": enforce_limits,
+            "workload_limit_note": "Per-staff weekly patient limits are configurable operational guardrails (no cross-role pharmacist-to-nurse reassignment).",
             "deferred_interventions_count": deferred_cnt,
+            "staff_breakdown": breakdown,
             "assignments": [dict(r) for r in rows],
         }
 
@@ -704,6 +794,7 @@ class H3ApplicationService:
                 "n_encounters": p2["locked_holdout_evaluation"]["n_encounters"],
                 "subgroups_cal": p2["locked_holdout_evaluation"]["subgroups_cal"],
                 "policy_comparison": p3["fairness_policy_comparison_holdout"],
+                "policy_summary": p3.get("fairness_policy_comparison_oos", {}).get("policy_summary", {}),
             },
             "unlabeled_test_demographic_and_prediction_summary": {
                 "cohort": "official_test_unlabeled_5486",
@@ -757,6 +848,32 @@ class H3ApplicationService:
         res["formula"] = "estimated_readmissions_averted = sum(calibrated_risk) * contact_success_prob * relative_risk_reduction"
         return res
 
+    def get_public_summary(self) -> dict[str, Any]:
+        """Non-PHI public model & validation summary for the unauthenticated landing page."""
+        import os
+
+        assert self.engine is not None
+        p2_path = self.paths.reports_dir / "phase2_final_evaluation_and_production.json"
+        p2 = json.loads(p2_path.read_text(encoding="utf-8")) if p2_path.exists() else {}
+        primary_eval = p2.get("primary_26w_first_stay_evaluation") or p2.get("locked_holdout_evaluation") or {}
+        selected_metrics = primary_eval.get("selected_v1_1_0_first_stay_oof_platt") or primary_eval.get("frozen_cb_d4_l2_10_cal") or {}
+        baseline_metrics = primary_eval.get("baseline_logreg") or {}
+        return {
+            "hospital_name": self.cfg.get("hospital_name", "Chandrapuri District Hospital"),
+            "model_version": self.engine.version,
+            "calibration_method": self.engine.manifest.get("calibration_method"),
+            "n_test_encounters": int(self.startup_stats.get("indexed_encounters", 5486)),
+            "n_features": int(self.engine.manifest.get("n_features", 95)),
+            "weekly_outreach_capacity": int(self.cfg.get("prioritization", {}).get("default_weekly_capacity", 50)),
+            "primary_eval_cohort": primary_eval.get("cohort", "org_26w_first_stay"),
+            "primary_score": selected_metrics.get("primary_score"),
+            "baseline_primary_score": baseline_metrics.get("primary_score"),
+            "ece": selected_metrics.get("ece"),
+            "baseline_ece": baseline_metrics.get("ece"),
+            "recall_at_50": selected_metrics.get("recall_at_50"),
+            "local_demo_mode_enabled": os.environ.get("H3_LOCAL_DEMO_MODE", "0").strip().lower() in ("1", "true", "yes"),
+        }
+
     def get_model_verification_report(self) -> dict[str, Any]:
         assert self.engine is not None
         p2 = json.loads((self.paths.reports_dir / "phase2_final_evaluation_and_production.json").read_text(encoding="utf-8"))
@@ -765,6 +882,7 @@ class H3ApplicationService:
         return {
             "manifest": self.engine.manifest,
             "verification_gate": p3_gate,
+            "primary_26w_first_stay_evaluation": p2.get("primary_26w_first_stay_evaluation", p2["locked_holdout_evaluation"]),
             "locked_holdout_evaluation": p2["locked_holdout_evaluation"],
             "phase1_leaderboard": p1_lb["leaderboard"],
             "reproduction_command": "python -m h3_readmission.phase2_finalize",
@@ -778,6 +896,9 @@ class H3ApplicationService:
         reserve_waitlist_size: int | None = None,
         pharmacist_available: bool | None = None,
         nurse_count: int | None = None,
+        nurse_max_weekly_patients: int | None = None,
+        pharmacist_max_weekly_patients: int | None = None,
+        enforce_staff_workload_limits: bool | None = None,
         preview_only: bool = False,
         reason: str = "Configuration update",
     ) -> dict[str, Any]:
@@ -791,6 +912,12 @@ class H3ApplicationService:
             proposed["staff"]["roles"]["pharmacist"]["available"] = pharmacist_available
         if nurse_count is not None:
             proposed["staff"]["roles"]["nurse"]["count"] = nurse_count
+        if nurse_max_weekly_patients is not None:
+            proposed["staff"]["roles"]["nurse"]["max_weekly_patients"] = nurse_max_weekly_patients
+        if pharmacist_max_weekly_patients is not None:
+            proposed["staff"]["roles"]["pharmacist"]["max_weekly_patients"] = pharmacist_max_weekly_patients
+        if enforce_staff_workload_limits is not None:
+            proposed["staff"]["enforce_staff_workload_limits"] = enforce_staff_workload_limits
 
         if preview_only:
             return {"preview_only": True, "proposed_config": proposed, "note": "Existing approved worklists remain unchanged."}
@@ -812,4 +939,14 @@ class H3ApplicationService:
                 prev_ver, new_ver, reason, new_ver, self.engine.version, conn=conn,
             )
             conn.commit()
-        return {"preview_only": False, "config": self.cfg}
+        replanned = []
+        if hasattr(self, "wearable_service") and self.wearable_service is not None:
+            try:
+                replanned = self.wearable_service.orchestrator.replan_for_environment_change(
+                    reason=f"Config updated ({reason}; pharmacist_available={proposed['staff']['roles']['pharmacist']['available']})",
+                    actor=actor,
+                    actor_role=actor_role,
+                )
+            except Exception as exc:  # Preserve core config flow if agent subsystem is unavailable
+                logging.getLogger(__name__).warning("Agent replanning skipped during config update: %s", exc)
+        return {"preview_only": False, "config": self.cfg, "agent_replanned": replanned}

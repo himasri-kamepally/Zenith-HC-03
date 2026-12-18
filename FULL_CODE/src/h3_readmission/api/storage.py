@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
 
 SCHEMA_VERSION = "1.0.0"
 
@@ -179,6 +177,9 @@ class CareAppDB:
                     created_at TEXT NOT NULL
                 );
             """)
+            from h3_readmission.wearables.storage_ext import init_wearable_schema
+
+            init_wearable_schema(conn)
             conn.execute("INSERT OR IGNORE INTO schema_meta(key, value) VALUES ('schema_version', ?)", (SCHEMA_VERSION,))
 
     def get_meta(self, key: str) -> str | None:

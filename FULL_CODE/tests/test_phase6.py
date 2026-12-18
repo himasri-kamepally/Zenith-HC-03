@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import io
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -196,3 +195,65 @@ def test_impact_edge_cases_and_rbac_security(tmp_path):
         # Path traversal attempt on static / API paths does not leak system files
         r_trav = client.get("/api/v1/worklists/../../etc/passwd/export/csv", headers=hdr_nurse)
         assert r_trav.status_code in (400, 403, 404)
+
+        # Empty password MUST NOT grant admin or staff access via /auth/login
+        assert client.post("/api/v1/auth/login", json={"username": "admin", "password": ""}).status_code == 401
+        assert client.post("/api/v1/auth/login", json={"username": "coordinator", "password": ""}).status_code == 401
+
+        # Passwordless demo-login MUST be rejected (403) when H3_LOCAL_DEMO_MODE != 1
+        assert client.post("/api/v1/auth/demo-login", json={"username": "admin", "password": ""}).status_code == 403
+
+
+def test_call_list_genuine_shap_explainability_and_staff_workload_limits(tmp_path):
+    """Verify Monday call list uses genuine model SHAP drivers and enforces per-staff weekly caps."""
+    app = create_app(db_path=tmp_path / "exp_workload.db")
+    with TestClient(app) as client:
+        hdr_coord = _login(client, "coordinator", "coord-demo-26")
+        hdr_admin = _login(client, "admin", "admin-demo-26")
+
+        # Tight per-nurse cap = 5 (2 nurses -> 10 nurse slots max) & pharmacist cap = 2
+        r_cfg = client.post(
+            "/api/v1/config/update",
+            headers=hdr_admin,
+            json={
+                "nurse_max_weekly_patients": 5,
+                "pharmacist_max_weekly_patients": 2,
+                "enforce_staff_workload_limits": True,
+                "reason": "Test strict staff workload caps",
+            },
+        )
+        assert r_cfg.status_code == 200
+
+        wl = client.post(
+            "/api/v1/worklists/generate",
+            headers=hdr_coord,
+            json={"discharge_week_start": "2025-11-24", "capacity": 50, "mode": "operational"},
+        )
+        assert wl.status_code == 200
+        data = wl.json()
+        selected = data["selected"]
+        assert len(selected) == 50
+
+        # Per-staff load cap respected (<=5 per nurse slot, <=2 per pharmacist slot)
+        slot_counts = data["staff_workload"]["by_staff_slot"]
+        assert slot_counts.get("Nurse-1", 0) <= 5
+        assert slot_counts.get("Nurse-2", 0) <= 5
+        assert slot_counts.get("Pharmacist-1", 0) <= 2
+        assert any(k.startswith("DEFERRED-") and k.endswith("CAPACITY") for k in slot_counts)
+
+        # Genuine actionable drivers + recorded facts populated on selected patients and CSV export
+        first = selected[0]
+        assert first["observed_clinical_facts"]
+        assert first["concise_risk_factors"] and not first["concise_risk_factors"].startswith("Primary diagnosis:")
+
+        # Staff summary returns structured staff_breakdown with limits
+        st = client.get("/api/v1/staff?week=2025-11-24", headers=hdr_coord)
+        assert st.status_code == 200
+        assert len(st.json()["staff_breakdown"]) >= 3
+
+        # CSV export separates observed_clinical_facts and model_risk_drivers_non_causal
+        csv_resp = client.get(f"/api/v1/exports/{data['worklist_id']}/csv", headers=hdr_coord)
+        assert csv_resp.status_code == 200
+        csv_text = csv_resp.text
+        assert "observed_clinical_facts" in csv_text and "model_risk_drivers_non_causal" in csv_text
+

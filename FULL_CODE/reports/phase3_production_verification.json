@@ -1,7 +1,7 @@
 {
-  "model_version": "h3_prod_v1.0.0",
+  "model_version": "h3_prod_v1.1.0",
   "checksum_verified": true,
-  "artifact_sha256": "0684f7f5f38fd3198e32f718fb006c382f9a0fbd4adaffce90659c4bf219ea7d",
+  "artifact_sha256": "305e9ceae6c50e142613f7fcacff69c810954e1bbde8e3a4f1cf920257adc986",
   "feature_schema_exact_match": true,
   "reload_determinism_ok": true,
   "submission_csv_matches_recomputed": true,

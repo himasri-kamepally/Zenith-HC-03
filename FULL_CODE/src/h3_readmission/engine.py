@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import platform
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -14,9 +13,8 @@ import numpy as np
 import pandas as pd
 import shap
 
-from h3_readmission import __version__ as pkg_version
 from h3_readmission.deduplication import detect_same_stay_duplicates
-from h3_readmission.features import CATEGORICAL_FEATURES, engineer_features
+from h3_readmission.features import engineer_features
 from h3_readmission.icd10 import ICD10Normalizer
 from h3_readmission.phase2_calibration import apply_calibrator
 from h3_readmission.preprocessing import LAB_COLS, preprocess_dataframe

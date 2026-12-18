@@ -87,15 +87,47 @@ def create_app(db_path: Path | None = None) -> FastAPI:
     # ---------------------------- Health & Auth ----------------------------
     @app.get("/api/v1/health", tags=["Health"])
     def health(svc: H3ApplicationService = Depends(get_svc)) -> dict[str, Any]:
-        return {"status": "ok", **svc.startup_stats}
+        import os
+
+        demo_enabled = os.environ.get("H3_LOCAL_DEMO_MODE", "0").strip().lower() in ("1", "true", "yes")
+        return {"status": "ok", "local_demo_mode_enabled": demo_enabled, **svc.startup_stats}
+
+    @app.get("/api/v1/public/summary", tags=["Public"])
+    def public_summary(svc: H3ApplicationService = Depends(get_svc)) -> dict[str, Any]:
+        return svc.get_public_summary()
 
     @app.post("/api/v1/auth/login", response_model=LoginResponse, tags=["Auth"])
     def login(body: LoginRequest) -> LoginResponse:
-        from h3_readmission.api.auth import DEMO_USERS
-
-        user = authenticate_user(body.username, body.password) if body.password else DEMO_USERS.get(body.username)
+        if not body.password:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Password is required for authentication.")
+        user = authenticate_user(body.username, body.password)
         if not user:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid username or password.")
+        token = create_access_token(user)
+        return LoginResponse(
+            access_token=token,
+            username=user.username,
+            display_name=user.display_name,
+            role=user.role,
+            permissions=sorted(ROLE_PERMISSIONS.get(user.role, set())),
+        )
+
+    @app.post("/api/v1/auth/demo-login", response_model=LoginResponse, tags=["Auth"])
+    def demo_login(body: LoginRequest, request: Request) -> LoginResponse:
+        import os
+        from h3_readmission.api.auth import DEMO_USERS
+
+        demo_enabled = os.environ.get("H3_LOCAL_DEMO_MODE", "0").strip().lower() in ("1", "true", "yes")
+        client_host = request.client.host if request.client else ""
+        is_local = client_host in ("127.0.0.1", "::1", "localhost", "testclient")
+        if not (demo_enabled and is_local):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Passwordless demo role switching is restricted to explicit local demo mode (H3_LOCAL_DEMO_MODE=1 on loopback).",
+            )
+        user = DEMO_USERS.get(body.username)
+        if not user:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unknown demo username.")
         token = create_access_token(user)
         return LoginResponse(
             access_token=token,
@@ -374,6 +406,9 @@ def create_app(db_path: Path | None = None) -> FastAPI:
             reserve_waitlist_size=body.reserve_waitlist_size,
             pharmacist_available=body.pharmacist_available,
             nurse_count=body.nurse_count,
+            nurse_max_weekly_patients=body.nurse_max_weekly_patients,
+            pharmacist_max_weekly_patients=body.pharmacist_max_weekly_patients,
+            enforce_staff_workload_limits=body.enforce_staff_workload_limits,
             preview_only=body.preview_only,
             reason=body.reason,
         )
@@ -389,6 +424,17 @@ def create_app(db_path: Path | None = None) -> FastAPI:
         assert svc.engine is not None
         svc.db.reset_demo_state(user["sub"], user["role"], str(svc.cfg.get("version", "1.0.0")), svc.engine.version)
         return {"status": "reset_complete"}
+
+    import logging
+    import os
+
+    if os.environ.get("H3_ENABLE_WEARABLES", "1").strip().lower() not in ("0", "false", "no"):
+        try:
+            from h3_readmission.wearables.routes import build_wearable_router
+
+            app.include_router(build_wearable_router(get_svc))
+        except Exception as exc:
+            logging.getLogger(__name__).warning("Wearable extension unavailable; core HC-03 remains active: %s", exc)
 
     # Same-origin static serving of production React build when present
     dist_dir = Path(__file__).resolve().parents[3] / "frontend" / "dist"
