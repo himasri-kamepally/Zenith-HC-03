@@ -1,13 +1,11 @@
 import React, { useEffect, useState } from "react";
-import { BrowserRouter, Link, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ArrowLeft, ArrowRight } from "lucide-react";
-import { apiRequest, ApiError } from "./api/client";
+import { apiRequest } from "./api/client";
 import type { WeekSummary } from "./api/types";
-import { AuthProvider, useAuth } from "./context/AuthContext";
+import { AuthProvider, isPathAllowedForRole, roleHomePath, useAuth } from "./context/AuthContext";
 import { ToastProvider } from "./context/ToastContext";
 import { AppShell } from "./components/AppShell";
-import { BrandLogo } from "./components/VisualWidgets";
 import { LoginPage } from "./pages/LoginPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { PatientsPage } from "./pages/PatientsPage";
@@ -30,102 +28,10 @@ const queryClient = new QueryClient({
   },
 });
 
-const GATE_ROLES = [
-  { username: "coordinator", label: "Maya — Care Coordinator" },
-  { username: "nurse1", label: "Nurse Priya — Ward Nurse" },
-  { username: "pharmacist1", label: "Dr. Arjun — Hospital Pharmacist" },
-  { username: "reviewer", label: "Dr. Rao — Clinical Reviewer" },
-  { username: "admin", label: "Hospital Admin — Operations" },
-];
-
-const DirectDashboardGate: React.FC = () => {
-  const { demoLogin, enterOfflineRole } = useAuth();
-  const [role, setRole] = useState("coordinator");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [backendDown, setBackendDown] = useState(false);
-
-  const handleSignIn = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setBackendDown(false);
-    setLoading(true);
-    try {
-      await demoLogin(role);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.detail : "Unable to reach local FastAPI backend.");
-      if (err instanceof ApiError && (err.status === 0 || err.status >= 500)) {
-        setBackendDown(true);
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <div
-      style={{
-        minHeight: "100vh",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 24,
-        background: "linear-gradient(145deg, #F2EFE2 0%, rgba(179, 201, 214, 0.45) 55%, rgba(152, 170, 157, 0.35) 100%)",
-      }}
-    >
-      <div className="panel" style={{ width: "100%", maxWidth: 480, padding: 28 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 18 }}>
-          <BrandLogo />
-          <div>
-            <div style={{ fontWeight: 600, fontSize: 15 }}>Lumera · Clinical Intelligence</div>
-            <div style={{ fontSize: 12, color: "var(--ink-muted)" }}>Select a clinical role to open this workspace route</div>
-          </div>
-        </div>
-
-        {error && (
-          <div className="banner banner-danger" role="alert" style={{ flexDirection: "column", gap: 10 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <AlertTriangle size={16} style={{ flexShrink: 0 }} />
-              <span>{error}</span>
-            </div>
-            {backendDown && (
-              <button type="button" className="btn btn-sm" onClick={() => enterOfflineRole(role)}>
-                Open Read-Only Offline Preview <ArrowRight size={13} />
-              </button>
-            )}
-          </div>
-        )}
-
-        <form onSubmit={handleSignIn} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          <div>
-            <label htmlFor="gate-role" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ink-secondary)", marginBottom: 6 }}>
-              Workspace Role
-            </label>
-            <select id="gate-role" className="select" style={{ width: "100%", height: 40 }} value={role} onChange={(e) => setRole(e.target.value)}>
-              {GATE_ROLES.map((r) => (
-                <option key={r.username} value={r.username}>
-                  {r.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div style={{ display: "flex", gap: 10, justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" }}>
-            <Link to="/landing" className="btn btn-sm">
-              <ArrowLeft size={13} /> Back to Landing
-            </Link>
-            <button type="submit" className="btn btn-primary" disabled={loading}>
-              {loading ? "Authenticating..." : "Enter Workspace"} <ArrowRight size={14} />
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-};
-
 const AuthenticatedApp: React.FC = () => {
   const { user, hasPermission } = useAuth();
   const [selectedWeek, setSelectedWeek] = useState("2025-11-24");
+  const didInitLatestWeek = React.useRef(false);
 
   const weeksQ = useQuery({
     queryKey: ["weeks"],
@@ -135,13 +41,19 @@ const AuthenticatedApp: React.FC = () => {
 
   useEffect(() => {
     const wks = weeksQ.data?.weeks;
-    if (wks && wks.length > 0 && !wks.some((w) => w.week === selectedWeek)) {
-      setSelectedWeek(wks[wks.length - 1].week);
+    if (wks && wks.length > 0) {
+      if (!didInitLatestWeek.current || !wks.some((w) => w.week === selectedWeek)) {
+        didInitLatestWeek.current = true;
+        setSelectedWeek(wks[wks.length - 1].week);
+      }
     }
   }, [weeksQ.data, selectedWeek]);
 
-  const wrap = (title: string, description: string, node: React.ReactNode) => {
-    if (!user) return <DirectDashboardGate />;
+  const wrap = (routePath: string, title: string, description: string, node: React.ReactNode, requiredPerm: string = "read") => {
+    if (!user) return <Navigate to="/signin" replace />;
+    if (!hasPermission(requiredPerm) || !isPathAllowedForRole(user.role, routePath)) {
+      return <Navigate to={roleHomePath(user.role)} replace />;
+    }
     return (
       <AppShell title={title} description={description} selectedWeek={selectedWeek} onWeekChange={setSelectedWeek}>
         {node}
@@ -158,25 +70,15 @@ const AuthenticatedApp: React.FC = () => {
       <Route
         path="/"
         element={
-          user ? (
-            <AppShell
-              title="Overview"
-              description="Discharge encounters, risk summary, and weekly 50-patient outreach capacity"
-              selectedWeek={selectedWeek}
-              onWeekChange={setSelectedWeek}
-            >
-              <OverviewPage selectedWeek={selectedWeek} />
-            </AppShell>
-          ) : (
-            <LoginPage />
-          )
+          user ? <Navigate to={roleHomePath(user.role)} replace /> : <LoginPage />
         }
       />
 
-      {/* 7 Primary Lumera Navigation Sections */}
+      {/* Primary Role-Scoped Lumera Routes */}
       <Route
         path="/dashboard"
         element={wrap(
+          "/dashboard",
           "Overview",
           "Discharge encounters, risk summary, and weekly 50-patient outreach capacity",
           <OverviewPage selectedWeek={selectedWeek} />
@@ -185,22 +87,26 @@ const AuthenticatedApp: React.FC = () => {
       <Route
         path="/registration"
         element={wrap(
+          "/registration",
           "Patient Registration & Intake",
-          "Upload discharge PDFs, review extracted clinical fields, import CSVs, and issue Android enrollment codes",
-          <RegistrationPage selectedWeek={selectedWeek} />
+          "Upload discharge CSV/PDF lists for a selected date, score new patients, and forward them to the weekly call list",
+          <RegistrationPage selectedWeek={selectedWeek} onWeekChange={setSelectedWeek} />,
+          "onboarding:write"
         )}
       />
       <Route
         path="/recovery"
         element={wrap(
-          "Recovery Monitoring",
-          "Post-discharge wearable telemetry, Fire-Boltt FB BSW052 device state, and recovery queue",
+          "/recovery",
+          "Recovery & Worsening Tracker",
+          "Who is coming, who is reporting, worsening post-discharge symptoms, and wearable sync state",
           <RecoveryMonitoringPage selectedWeek={selectedWeek} />
         )}
       />
       <Route
         path="/agent-activity"
         element={wrap(
+          "/agent-activity",
           "Clinical Proposals & Review",
           "Agentic care-coordination proposals, staff workload, and human clinician approval gates",
           <AgentActivityPage />
@@ -209,22 +115,25 @@ const AuthenticatedApp: React.FC = () => {
       <Route
         path="/patients"
         element={wrap(
-          "Patients",
-          "Searchable synthetic discharge encounters, calibrated risk scores, and CSV batch scoring",
+          "/patients",
+          "Patients & AI Analysis",
+          "Searchable synthetic discharge encounters, surgical/clinical risk categories, and grounded AI notes",
           <PatientsPage selectedWeek={selectedWeek} />
         )}
       />
       <Route
         path="/call-list"
         element={wrap(
-          "Priority Call List",
-          "Resource-constrained 50-patient weekly outreach worklist (Operational vs Official modes)",
+          "/call-list",
+          "Priority Call List (P1 / P2 / P3)",
+          "Resource-constrained 50-call weekly worklist with P1 urgent, P2 follow-up, and P3 standard-care tiers",
           <CallListPage selectedWeek={selectedWeek} initialTab="selected" />
         )}
       />
       <Route
         path="/risk-analytics"
         element={wrap(
+          "/risk-analytics",
           "Risk Analytics",
           "Scenario-based readmissions averted estimation and operational risk band exploration",
           <InsightsPage selectedWeek={selectedWeek} initialTab="impact" />
@@ -233,6 +142,7 @@ const AuthenticatedApp: React.FC = () => {
       <Route
         path="/fairness"
         element={wrap(
+          "/fairness",
           "Fairness & Validation",
           "Subgroup calibration, ranking, and allocation audit across age, sex, and payer type",
           <FairnessPage />
@@ -241,6 +151,7 @@ const AuthenticatedApp: React.FC = () => {
       <Route
         path="/model-info"
         element={wrap(
+          "/model-info",
           "Model Information",
           "Frozen CatBoost verification, 7-model benchmarks, checksums, and live synthetic playground",
           <ModelLabPage />
@@ -249,6 +160,7 @@ const AuthenticatedApp: React.FC = () => {
       <Route
         path="/connected-care"
         element={wrap(
+          "/connected-care",
           "Connected Care",
           "Planned future Android and wearable longitudinal monitoring integration (not yet active)",
           <ConnectedCarePage />
@@ -259,14 +171,16 @@ const AuthenticatedApp: React.FC = () => {
       <Route
         path="/care-journey"
         element={wrap(
-          "Care Journey",
-          "Guide each patient through review, staff assignment, outreach, and completion",
+          "/care-journey",
+          "Care Journey & Outcomes",
+          "Guide each patient through review, staff assignment, outreach, and +1 outcome completion",
           <WorkflowPage selectedWeek={selectedWeek} />
         )}
       />
       <Route
         path="/team-workload"
         element={wrap(
+          "/team-workload",
           "Team Workload",
           "Balance outreach across two nurses and one pharmacist while respecting role boundaries",
           <StaffPage selectedWeek={selectedWeek} />
@@ -275,29 +189,21 @@ const AuthenticatedApp: React.FC = () => {
       <Route
         path="/config"
         element={wrap(
-          "Configuration",
-          "Adjust weekly outreach capacity, reserve waitlist size, and team availability",
+          "/config",
+          "Configuration & +1 Retraining",
+          "Adjust weekly capacity, staff availability, and next-cohort shadow model retraining",
           <ConfigPage />
         )}
       />
       <Route
         path="/audit"
-        element={
-          !user ? (
-            <DirectDashboardGate />
-          ) : hasPermission("audit:read") ? (
-            <AppShell
-              title="Audit History"
-              description="Tamper-evident log of clinical reviews, assignments, and configuration updates"
-              selectedWeek={selectedWeek}
-              onWeekChange={setSelectedWeek}
-            >
-              <AuditPage />
-            </AppShell>
-          ) : (
-            <Navigate to="/dashboard" replace />
-          )
-        }
+        element={wrap(
+          "/audit",
+          "Audit History",
+          "Tamper-evident log of clinical reviews, assignments, outcomes, and configuration updates",
+          <AuditPage />,
+          "audit:read"
+        )}
       />
 
       {/* Backward-compatible aliases */}
@@ -308,7 +214,7 @@ const AuthenticatedApp: React.FC = () => {
       <Route path="/model-lab" element={<Navigate to="/model-info" replace />} />
       <Route path="/workflow" element={<Navigate to="/care-journey" replace />} />
       <Route path="/staff" element={<Navigate to="/team-workload" replace />} />
-      <Route path="*" element={<Navigate to={user ? "/dashboard" : "/"} replace />} />
+      <Route path="*" element={<Navigate to={user ? roleHomePath(user.role) : "/"} replace />} />
     </Routes>
   );
 };

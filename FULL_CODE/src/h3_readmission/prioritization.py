@@ -32,6 +32,9 @@ class OperationalCallEntry:
     call_tier: str = "P2"
     call_required: bool = True
     tier_reason: str = ""
+    clinical_risk_category: str = "Complex Medical / Organ Acuity"
+    clinical_risk_category_code: str = "ACUTE_COMPLEX_MEDICAL"
+    clinical_risk_category_rank: int = 2
     override_note: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -202,6 +205,7 @@ def build_operational_weekly_call_list(
             feat_proxy = pd.Series(rep.cleaned_values)
             driver_txt = format_actionable_driver_summary(feat_proxy, pos)
 
+        cat_meta = rep.explanations.get("clinical_risk_category") or rep.inferred_attributes.get("clinical_risk_category") or {}
         return OperationalCallEntry(
             rank=rank,
             entity_patient_id=item["entity_patient_id"],
@@ -223,6 +227,9 @@ def build_operational_weekly_call_list(
             call_tier=call_tier,
             call_required=call_required,
             tier_reason=tier_reason,
+            clinical_risk_category=str(cat_meta.get("category_label") or "Complex Medical / Organ Acuity"),
+            clinical_risk_category_code=str(cat_meta.get("category_code") or "ACUTE_COMPLEX_MEDICAL"),
+            clinical_risk_category_rank=int(cat_meta.get("category_rank") or 2),
             override_note=item["override_note"],
         )
 

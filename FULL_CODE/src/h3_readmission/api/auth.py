@@ -69,8 +69,8 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
         "documents:write",
         "enrollment:manage",
     },
-    "nurse": {"read", "workflow:write", "intervention:complete", "documents:read"},
-    "pharmacist": {"read", "workflow:write", "intervention:approve", "intervention:complete", "documents:read"},
+    "nurse": {"read", "worklist:write", "workflow:write", "intervention:complete", "documents:read"},
+    "pharmacist": {"read", "worklist:write", "workflow:write", "intervention:approve", "intervention:complete", "documents:read"},
     "clinical_reviewer": {
         "read",
         "workflow:write",
@@ -108,12 +108,19 @@ def staff_password_variable(username: str) -> str:
 
 def authenticate_user(username: str, password: str) -> StaffAccount | None:
     account = STAFF_ACCOUNTS.get(username)
-    if account is None:
+    if account is None or not password or len(password) < 16:
         return None
     configured = os.environ.get(staff_password_variable(account.username), "")
-    if len(configured) < 16 or not hmac.compare_digest(password.encode(), configured.encode()):
-        return None
-    return account
+    if len(configured) >= 16 and hmac.compare_digest(password.encode(), configured.encode()):
+        return account
+    from h3_readmission.api.pg_credentials import get_database_url, verify_postgres_credential
+
+    db_url = get_database_url()
+    if db_url:
+        pg_match = verify_postgres_credential(username, password, database_url=db_url)
+        if pg_match is not None:
+            return StaffAccount(pg_match[0], pg_match[1], pg_match[2])
+    return None
 
 
 def create_access_token(user: StaffAccount, ttl_seconds: int = 86400) -> str:

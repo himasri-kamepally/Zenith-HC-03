@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Link, NavLink, useNavigate } from "react-router-dom";
+import { NavLink, Link, useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import { apiRequest } from "../api/client";
 import type { HealthResponse, WeekSummary } from "../api/types";
-import { roleHomePath, useAuth } from "../context/AuthContext";
+import { isPathAllowedForRole, useAuth } from "../context/AuthContext";
 import { BrandLogo } from "./VisualWidgets";
 
 interface AppShellProps {
@@ -44,10 +44,42 @@ export const AppShell: React.FC<AppShellProps> = ({
   actions,
   children,
 }) => {
-  const { user, demoLogin, enterOfflineRole, logout, hasPermission } = useAuth();
+  const { user, logout, hasPermission } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [navOpen, setNavOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+
+  const flowStages = [
+    {
+      step: "1",
+      label: "Intake & Sync",
+      to: "/registration",
+      activePaths: ["/registration"],
+      allowed: hasPermission("onboarding:write") && isPathAllowedForRole(user?.role, "/registration"),
+    },
+    {
+      step: "2",
+      label: "AI Risk & Surgical Tier",
+      to: "/patients",
+      activePaths: ["/patients", "/dashboard"],
+      allowed: isPathAllowedForRole(user?.role, "/patients") || isPathAllowedForRole(user?.role, "/dashboard"),
+    },
+    {
+      step: "3",
+      label: "Top-50 Call List (P1/P2/P3)",
+      to: "/call-list",
+      activePaths: ["/call-list"],
+      allowed: isPathAllowedForRole(user?.role, "/call-list"),
+    },
+    {
+      step: "4",
+      label: "Call Remarks & Recovery",
+      to: "/recovery",
+      activePaths: ["/recovery", "/care-journey", "/agent-activity", "/config"],
+      allowed: isPathAllowedForRole(user?.role, "/recovery") || isPathAllowedForRole(user?.role, "/care-journey"),
+    },
+  ];
 
   const healthQ = useQuery({
     queryKey: ["health"],
@@ -64,23 +96,23 @@ export const AppShell: React.FC<AppShellProps> = ({
 
   const primaryNav = [
     { to: "/dashboard", label: "Overview", icon: Home, perm: "read" },
-    { to: "/registration", label: "Registration & PDF", icon: UserPlus, perm: "workflow:write" },
-    { to: "/patients", label: "Patients", icon: Users, perm: "read" },
+    { to: "/registration", label: "Registration & PDF", icon: UserPlus, perm: "onboarding:write" },
+    { to: "/patients", label: "Patients & AI Notes", icon: Users, perm: "read" },
     { to: "/call-list", label: "Priority Call List", icon: ClipboardList, perm: "read" },
-    { to: "/recovery", label: "Recovery Monitoring", icon: Activity, perm: "read" },
+    { to: "/recovery", label: "Recovery & Worsening", icon: Activity, perm: "read" },
     { to: "/agent-activity", label: "Clinical Proposals", icon: Bot, perm: "read" },
     { to: "/risk-analytics", label: "Risk Analytics", icon: BarChart3, perm: "read" },
     { to: "/fairness", label: "Fairness & Validation", icon: Scale, perm: "read" },
     { to: "/model-info", label: "Model Information", icon: Cpu, perm: "read" },
     { to: "/connected-care", label: "Connected Care", icon: Smartphone, perm: "read" },
-  ].filter((item) => hasPermission(item.perm));
+  ].filter((item) => hasPermission(item.perm) && isPathAllowedForRole(user?.role, item.to));
 
   const secondaryNav = [
-    { to: "/care-journey", label: "Care Journey", icon: HeartHandshake, perm: "read" },
+    { to: "/care-journey", label: "Care Journey & +1", icon: HeartHandshake, perm: "read" },
     { to: "/team-workload", label: "Team Workload", icon: UserCheck, perm: "read" },
-    { to: "/config", label: "Configuration", icon: Settings, perm: "read" },
+    { to: "/config", label: "Config & +1 Retrain", icon: Settings, perm: "read" },
     { to: "/audit", label: "Audit History", icon: ShieldCheck, perm: "audit:read" },
-  ].filter((item) => hasPermission(item.perm));
+  ].filter((item) => hasPermission(item.perm) && isPathAllowedForRole(user?.role, item.to));
 
   return (
     <div className="app-shell">
@@ -134,6 +166,29 @@ export const AppShell: React.FC<AppShellProps> = ({
               </NavLink>
             );
           })}
+          {secondaryNav.length > 0 && (
+            <>
+              <div className="nav-section-label" style={{ marginTop: 10 }}>
+                {collapsed ? "Ops" : "Role Operations"}
+              </div>
+              {secondaryNav.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    className={({ isActive }) => `nav-link ${isActive ? "active" : ""}`}
+                    onClick={() => setNavOpen(false)}
+                    title={collapsed ? item.label : undefined}
+                    aria-label={item.label}
+                  >
+                    <Icon size={17} strokeWidth={1.7} aria-hidden="true" />
+                    {!collapsed && <span>{item.label}</span>}
+                  </NavLink>
+                );
+              })}
+            </>
+          )}
         </nav>
 
         <div className="sidebar-footer">
@@ -186,7 +241,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               value={selectedWeek}
               onChange={(e) => onWeekChange(e.target.value)}
             >
-              {(weeksQ.data?.weeks || []).map((w) => (
+              {(weeksQ.data?.weeks || []).slice().reverse().map((w) => (
                 <option key={w.week} value={w.week}>
                   {w.week} ({w.n_unique_entities} pts)
                 </option>
@@ -210,41 +265,69 @@ export const AppShell: React.FC<AppShellProps> = ({
                 ? "Backend offline"
                 : `${healthQ.data?.indexed_encounters ?? "..."} discharges indexed`}
             </span>
-            <select
-              aria-label="Switch workspace role"
-              className="select"
-              style={{ fontSize: 12.5, height: 32 }}
-              value={user?.username || "coordinator"}
-              onChange={async (e) => {
-                const nextUsername = e.target.value;
-                if (user?.offlineMode) {
-                  enterOfflineRole(nextUsername);
-                  return;
-                }
-                try {
-                  const nextUser = await demoLogin(nextUsername);
-                  navigate(roleHomePath(nextUser.role));
-                } catch {
-                  // Ignore if backend unavailable
-                }
+            <span
+              className="badge badge-neutral mono"
+              title={`Signed in as ${user?.display_name || "Staff"} (${user?.role || "unknown"})`}
+              style={{ fontSize: 12, padding: "5px 10px" }}
+            >
+              {user?.display_name || user?.username} · {user?.role?.replace("_", " ")}
+            </span>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => {
+                logout();
+                navigate("/signin");
               }}
             >
-              <option value="coordinator">Maya (Coordinator / Reg)</option>
-              <option value="nurse1">Nurse Priya (Nurse)</option>
-              <option value="pharmacist1">Dr. Arjun (Pharmacist)</option>
-              <option value="reviewer">Dr. Rao (Reviewer)</option>
-              <option value="admin">System Admin</option>
-            </select>
-            <button type="button" className="btn btn-sm" onClick={logout}>
               <LogOut size={13} /> Sign out
             </button>
           </div>
         </header>
 
-        <div className="page-header">
-          <div>
-            <h1 className="page-title">{title}</h1>
-            <p className="page-desc">{description}</p>
+        <div className="page-header" style={{ paddingBottom: 6 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6, flex: "1 1 420px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+              {flowStages.map((st, i) => {
+                const active = st.activePaths.includes(location.pathname);
+                const pill = (
+                  <span
+                    key={st.step}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 5,
+                      padding: "3px 9px",
+                      borderRadius: 99,
+                      fontSize: 11,
+                      fontWeight: active ? 700 : 500,
+                      background: active ? "var(--moss)" : st.allowed ? "rgba(255,255,255,0.75)" : "transparent",
+                      color: active ? "#fff" : st.allowed ? "var(--ink-secondary)" : "var(--ink-muted)",
+                      border: active ? "1px solid var(--moss)" : "1px solid var(--hairline)",
+                    }}
+                  >
+                    <span className="mono" style={{ fontSize: 10 }}>{st.step}.</span>
+                    {st.label}
+                  </span>
+                );
+                return (
+                  <React.Fragment key={st.step}>
+                    {i > 0 && <span style={{ color: "var(--ink-muted)", fontSize: 11 }}>→</span>}
+                    {st.allowed && !active ? (
+                      <Link to={st.to} style={{ textDecoration: "none" }}>
+                        {pill}
+                      </Link>
+                    ) : (
+                      pill
+                    )}
+                  </React.Fragment>
+                );
+              })}
+            </div>
+            <div>
+              <h1 className="page-title">{title}</h1>
+              <p className="page-desc">{description}</p>
+            </div>
           </div>
           {actions && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{actions}</div>}
         </div>

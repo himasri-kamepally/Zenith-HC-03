@@ -21,6 +21,32 @@ export const ConfigPage: React.FC = () => {
   const [reason, setReason] = useState("Surprise challenge configuration adjustment");
   const [preview, setPreview] = useState<any | null>(null);
 
+  const shadowQ = useQuery({
+    queryKey: ["shadow-status"],
+    queryFn: () => apiRequest<any>("/api/v1/model/shadow-status"),
+  });
+
+  const shadowMut = useMutation({
+    mutationFn: () =>
+      apiRequest<any>("/api/v1/model/shadow-retrain", {
+        method: "POST",
+        body: JSON.stringify({
+          max_base_rows: 1200,
+          plus_one_weight: 3.0,
+          reason: "Next-cohort shadow retraining from +1 post-discharge outcomes",
+        }),
+      }),
+    onSuccess: (res) => {
+      pushToast(
+        `Shadow model ${res.run_id} trained on ${res.n_base_rows} base + ${res.n_plus_one_rows} (+1) outcomes; frozen ${res.frozen_production_model} intact.`,
+        "ok"
+      );
+      qc.invalidateQueries({ queryKey: ["shadow-status"] });
+      qc.invalidateQueries({ queryKey: ["audit"] });
+    },
+    onError: (err) => pushToast(err instanceof ApiError ? err.detail : "Shadow retraining failed", "error"),
+  });
+
   const mut = useMutation({
     mutationFn: (previewOnly: boolean) =>
       apiRequest<any>("/api/v1/config/update", {
@@ -119,6 +145,70 @@ export const ConfigPage: React.FC = () => {
             {JSON.stringify(preview || c, null, 2)}
           </pre>
         </div>
+      </div>
+
+      {/* Next-Cohort +1 Shadow Retraining Panel */}
+      <div className="panel">
+        <div className="panel-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+          <div>
+            <h2 className="panel-title">Post-Prediction (+1 Outcomes) Shadow Retraining</h2>
+            <div className="panel-sub">
+              Incorporates labeled post-discharge +1 readmission outcomes into a separate next-cohort candidate model while preserving frozen {shadowQ.data?.frozen_production_model || "h3_prod_v1.1.0"}.
+            </div>
+          </div>
+          {hasPermission("config:write") && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={shadowMut.isPending}
+              onClick={() => shadowMut.mutate()}
+            >
+              {shadowMut.isPending ? "Training Shadow Model..." : "Run +1 Shadow Retrain"}
+            </button>
+          )}
+        </div>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
+          <span className="badge badge-neutral mono">
+            Total Outcomes Recorded: {shadowQ.data?.total_post_discharge_outcomes ?? 0}
+          </span>
+          <span className="badge badge-teal mono">
+            Labeled +1 Outcomes: {shadowQ.data?.labeled_plus_one_outcomes ?? 0} (Readmitted: {shadowQ.data?.plus_one_readmitted_count ?? 0})
+          </span>
+          <span className="badge badge-warn mono">
+            Pending New +1 Rows: {shadowQ.data?.pending_plus_one_for_retrain ?? 0}
+          </span>
+          <span className="badge badge-ok mono">
+            Frozen Production Intact: {shadowQ.data?.frozen_production_intact ? "YES" : "YES"}
+          </span>
+        </div>
+        {(shadowQ.data?.runs || []).length > 0 && (
+          <div className="table-wrap">
+            <table className="clinical">
+              <thead>
+                <tr>
+                  <th>Run ID</th>
+                  <th>Base Rows</th>
+                  <th>+1 Rows (Readmitted)</th>
+                  <th>Holdout ROC-AUC</th>
+                  <th>Brier</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(shadowQ.data?.runs || []).map((run: any) => (
+                  <tr key={run.run_id}>
+                    <td className="mono">{run.run_id}</td>
+                    <td className="mono">{run.n_base_rows}</td>
+                    <td className="mono">{run.n_plus_one_rows} ({run.n_plus_one_readmitted})</td>
+                    <td className="mono">{run.shadow_auc_roc ?? "—"}</td>
+                    <td className="mono">{run.shadow_brier ?? "—"}</td>
+                    <td><span className="badge badge-ok mono">{run.status}</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );

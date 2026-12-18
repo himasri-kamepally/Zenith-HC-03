@@ -16,6 +16,12 @@ export const PatientIntelligenceDrawer: React.FC<DrawerProps> = ({ encounterId, 
   const qc = useQueryClient();
   const [actionNote, setActionNote] = useState("");
   const [assignSlot, setAssignSlot] = useState("Nurse-1");
+  const [arrivalStatus, setArrivalStatus] = useState("expected_followup");
+  const [reportingStatus, setReportingStatus] = useState("manual_checkin");
+  const [symptomTraj, setSymptomTraj] = useState("stable");
+  const [obsReadmit, setObsReadmit] = useState<string>("");
+  const [surgComp, setSurgComp] = useState(false);
+  const [outcomeNote, setOutcomeNote] = useState("");
 
   useEffect(() => {
     if (!encounterId) return;
@@ -56,6 +62,31 @@ export const PatientIntelligenceDrawer: React.FC<DrawerProps> = ({ encounterId, 
     },
   });
 
+  const outcomeMut = useMutation({
+    mutationFn: () =>
+      apiRequest(`/api/v1/outcomes/${encodeURIComponent(encounterId!)}`, {
+        method: "POST",
+        body: JSON.stringify({
+          arrival_status: arrivalStatus,
+          reporting_status: reportingStatus,
+          symptom_trajectory: symptomTraj,
+          surgical_complication_flag: surgComp,
+          observed_readmitted_30d: obsReadmit === "" ? null : Number(obsReadmit),
+          clinical_notes: outcomeNote,
+        }),
+      }),
+    onSuccess: () => {
+      pushToast("Post-discharge +1 outcome recorded for follow-up & shadow retraining.", "ok");
+      qc.invalidateQueries({ queryKey: ["patient-detail", encounterId] });
+      qc.invalidateQueries({ queryKey: ["patient-exp", encounterId] });
+      qc.invalidateQueries({ queryKey: ["cohort-pulse"] });
+      qc.invalidateQueries({ queryKey: ["shadow-status"] });
+    },
+    onError: (err) => {
+      pushToast(err instanceof ApiError ? err.detail : "Outcome save failed", "error");
+    },
+  });
+
   if (!encounterId) return null;
 
   const d = detailQ.data;
@@ -74,6 +105,10 @@ export const PatientIntelligenceDrawer: React.FC<DrawerProps> = ({ encounterId, 
   const cleaned = d?.cleaned_values || {};
   const calRisk = ex?.calibrated_risk_score ?? d?.model_predictions?.calibrated_risk_score ?? 0;
   const rawRisk = ex?.raw_risk_score ?? d?.model_predictions?.raw_risk_score ?? 0;
+  const clinCat = ex?.explanations?.clinical_risk_category || d?.inferred_attributes?.clinical_risk_category;
+  const aiNotes = ex?.explanations?.ai_clinical_notes;
+  const aiSynth = ex?.explanations?.ai_synthesis;
+  const existingOutcome = d?.post_discharge_outcome;
 
   return (
     <div className="drawer-backdrop" role="dialog" aria-modal="true" aria-label="Patient Care Summary">
@@ -136,14 +171,73 @@ export const PatientIntelligenceDrawer: React.FC<DrawerProps> = ({ encounterId, 
 
             {/* Question 2: Why has this patient been prioritized? */}
             <section className="panel" style={{ padding: "14px 16px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 8 }}>
-                <h3 className="panel-title">2. Why has this patient been prioritized?</h3>
-                <span className="badge badge-teal mono" style={{ fontSize: 13 }}>
-                  {(calRisk * 100).toFixed(1)}% 30-day risk
-                </span>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 8, flexWrap: "wrap" }}>
+                <h3 className="panel-title">2. Why this risk was assigned (AI &amp; Surgical Analysis)</h3>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  {clinCat && (
+                    <span
+                      className={`badge ${
+                        clinCat.category_code === "SURGICAL_OPERATION"
+                          ? "badge-danger"
+                          : clinCat.category_code === "ACUTE_COMPLEX_MEDICAL"
+                          ? "badge-warn"
+                          : "badge-ok"
+                      }`}
+                    >
+                      {clinCat.category_label}
+                    </span>
+                  )}
+                  <span className="badge badge-teal mono" style={{ fontSize: 13 }}>
+                    {(calRisk * 100).toFixed(1)}% 30-day risk
+                  </span>
+                </div>
               </div>
+
+              {clinCat?.category_reason && (
+                <div className="glass-subtle" style={{ padding: "8px 12px", fontSize: 12.5, marginBottom: 10 }}>
+                  <strong>Clinical Discrimination:</strong> {clinCat.category_reason}
+                </div>
+              )}
+
+              {aiSynth && (
+                <div className="glass-accent" style={{ padding: "10px 12px", marginBottom: 10, fontSize: 12.5 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6, gap: 8 }}>
+                    <strong>AI Clinical Synthesis</strong>
+                    <span className="badge badge-neutral mono" style={{ fontSize: 10 }}>
+                      {aiSynth.analysis_source === "groq_llm_grounded" ? `Groq · ${aiSynth.model}` : "Deterministic SHAP"}
+                    </span>
+                  </div>
+                  <div style={{ marginBottom: 4 }}>{aiSynth.why_high_risk}</div>
+                  {aiSynth.recommended_watchpoints && (
+                    <div style={{ color: "var(--ink-secondary)" }}>
+                      <strong>Watchpoints:</strong> {aiSynth.recommended_watchpoints}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {aiNotes && (
+                <div style={{ marginBottom: 10, fontSize: 12.5 }}>
+                  <div style={{ fontWeight: 600, marginBottom: 4 }}>AI Points — Why Risk Occurred &amp; Pipeline Steps</div>
+                  <ul style={{ margin: "0 0 6px 18px", padding: 0, color: "var(--ink-secondary)" }}>
+                    {(aiNotes.risk_factor_points || []).map((pt: string, i: number) => (
+                      <li key={i}>{pt}</li>
+                    ))}
+                  </ul>
+                  <details style={{ fontSize: 12, color: "var(--ink-muted)" }}>
+                    <summary style={{ cursor: "pointer", fontWeight: 600 }}>How the ML pipeline processed this encounter (5 steps + bias guardrail)</summary>
+                    <ul style={{ margin: "6px 0 0 18px", padding: 0 }}>
+                      {(aiNotes.processing_pipeline_points || []).map((step: string, i: number) => (
+                        <li key={i}>{step}</li>
+                      ))}
+                    </ul>
+                    <div style={{ marginTop: 4 }}>{aiNotes.demographic_bias_guardrail}</div>
+                  </details>
+                </div>
+              )}
+
               <p style={{ margin: "0 0 10px", fontSize: 12.5, color: "var(--text-secondary)" }}>
-                These patient characteristics were most strongly associated with higher or lower readmission risk in the model (statistical association, not medical proof of cause):
+                Top statistical risk contributors from CatBoost TreeSHAP (statistical association, not medical proof of cause):
               </p>
 
               <div className="grid-2" style={{ gap: 12 }}>
@@ -260,6 +354,75 @@ export const PatientIntelligenceDrawer: React.FC<DrawerProps> = ({ encounterId, 
                 value={actionNote}
                 onChange={(e) => setActionNote(e.target.value)}
               />
+            </section>
+
+            {/* Post-Prediction +1 Outcome & Worsening Symptom Tracking */}
+            <section className="panel" style={{ padding: "14px 16px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, gap: 8 }}>
+                <h3 className="panel-title">5. Post-Prediction Tracking &amp; +1 Outcome Feedback</h3>
+                {existingOutcome && (
+                  <span className={`badge ${existingOutcome.symptom_trajectory === "worsening" ? "badge-danger" : "badge-teal"}`}>
+                    {existingOutcome.symptom_trajectory} · {existingOutcome.arrival_status}
+                  </span>
+                )}
+              </div>
+              {hasPermission("workflow:write") ? (
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, fontSize: 12.5 }}>
+                  <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                    <span>Who is coming (Arrival Status)</span>
+                    <select className="select" value={arrivalStatus} onChange={(e) => setArrivalStatus(e.target.value)}>
+                      <option value="expected_followup">Expected Follow-up</option>
+                      <option value="arrived_clinic">Arrived at Clinic</option>
+                      <option value="readmitted_unplanned">Unplanned Readmission (+1)</option>
+                      <option value="completed_home">Completed Safely at Home (0)</option>
+                    </select>
+                  </label>
+                  <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                    <span>Who is reporting</span>
+                    <select className="select" value={reportingStatus} onChange={(e) => setReportingStatus(e.target.value)}>
+                      <option value="reporting_active">Active Wearable Reporting</option>
+                      <option value="manual_checkin">Manual Nurse / Phone Check-in</option>
+                      <option value="silent_nonreporting">Non-Reporting (Silent)</option>
+                    </select>
+                  </label>
+                  <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                    <span>Symptom Trajectory</span>
+                    <select className="select" value={symptomTraj} onChange={(e) => setSymptomTraj(e.target.value)}>
+                      <option value="improving">Improving</option>
+                      <option value="stable">Stable</option>
+                      <option value="worsening">Worsening Symptoms</option>
+                    </select>
+                  </label>
+                  <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                    <span>+1 Training Label (Next Dataset)</span>
+                    <select className="select" value={obsReadmit} onChange={(e) => setObsReadmit(e.target.value)}>
+                      <option value="">Still under observation</option>
+                      <option value="1">1 — Readmitted within 30d (+1)</option>
+                      <option value="0">0 — No 30d readmission (0)</option>
+                    </select>
+                  </label>
+                  <label style={{ gridColumn: "1 / -1", display: "flex", alignItems: "center", gap: 8 }}>
+                    <input type="checkbox" checked={surgComp} onChange={(e) => setSurgComp(e.target.checked)} />
+                    <span>Surgical wound / post-operative complication observed</span>
+                  </label>
+                  <input
+                    className="input"
+                    style={{ gridColumn: "1 / -1" }}
+                    placeholder="Follow-up or worsening symptom note..."
+                    value={outcomeNote}
+                    onChange={(e) => setOutcomeNote(e.target.value)}
+                  />
+                  <div style={{ gridColumn: "1 / -1" }}>
+                    <button type="button" className="btn btn-primary btn-sm" disabled={outcomeMut.isPending} onClick={() => outcomeMut.mutate()}>
+                      {outcomeMut.isPending ? "Saving..." : "Save Post-Prediction Status & +1 Label"}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div style={{ fontSize: 12, color: "var(--ink-muted)" }}>
+                  {existingOutcome ? `Notes: ${existingOutcome.clinical_notes || "Recorded"}` : "No post-prediction outcome recorded yet."}
+                </div>
+              )}
             </section>
 
             {/* Expandable Technical Details */}

@@ -196,3 +196,169 @@ def test_p1_p2_p3_call_tiering_ai_notes_and_demographic_neutrality(tmp_path: Pat
         uplift_m = round(sc_m["agent_result"]["proposal"]["priority_indicator"] - risk_m_pct, 2)
         assert abs(uplift_f - uplift_m) <= 0.05
         assert sc_f["agent_result"]["proposal"]["recommended_action"] == sc_m["agent_result"]["proposal"]["recommended_action"]
+
+
+def test_surgical_risk_categorization_post_outcomes_and_shadow_retrain(tmp_path: Path) -> None:
+    """Verify Operation/Surgical vs Mild/Febrile discrimination, +1 tracking, and non-destructive shadow retraining."""
+    import hashlib
+
+    from h3_readmission.config import get_paths
+
+    paths = get_paths()
+    prod_model_file = paths.project_root / "models" / "production" / "production_model.joblib"
+    prod_sha_before = hashlib.sha256(prod_model_file.read_bytes()).hexdigest()
+    sub_sha_before = hashlib.sha256(paths.submission_csv.read_bytes()).hexdigest()
+
+    app = create_app(db_path=tmp_path / "surgical_shadow.db")
+    with TestClient(app) as client:
+        reg_hdr = _login(client, "registrar1", os.environ["H3_STAFF_PASSWORD_REGISTRAR1"])
+        nurse_hdr = _login(client, "nurse1", os.environ["H3_STAFF_PASSWORD_NURSE1"])
+        admin_hdr = _login(client, "admin", os.environ["H3_STAFF_PASSWORD_ADMIN"])
+
+        surg_res = client.post(
+            "/api/v1/onboarding/register",
+            headers=reg_hdr,
+            json={
+                "encounter_id": "IPD-SURG-01",
+                "patient_id": "UHID-SURG-01",
+                "admit_date": "2025-12-01",
+                "discharge_date": "2025-12-07",
+                "age": 64,
+                "sex": "M",
+                "payer_type": "PM-JAY (Ayushman Bharat)",
+                "admission_type": "Emergency",
+                "department": "Surgery",
+                "primary_dx_code": "T81.3",
+                "procedures": "Emergency laparotomy and surgical debridement",
+                "prior_admissions_6m": 1,
+                "prior_admissions_12m": 1,
+                "discharge_disposition": "Home",
+                "n_discharge_medications": 7,
+                "followup_scheduled": "N",
+            },
+        )
+        assert surg_res.status_code == 200, surg_res.text
+
+        fever_res = client.post(
+            "/api/v1/onboarding/register",
+            headers=reg_hdr,
+            json={
+                "encounter_id": "IPD-FEVER-01",
+                "patient_id": "UHID-FEVER-01",
+                "admit_date": "2025-12-02",
+                "discharge_date": "2025-12-04",
+                "age": 29,
+                "sex": "F",
+                "payer_type": "Self-Pay",
+                "admission_type": "Emergency",
+                "department": "General Medicine",
+                "primary_dx_code": "B34.9",
+                "procedures": "Antipyretic supportive care",
+                "prior_admissions_6m": 0,
+                "prior_admissions_12m": 0,
+                "discharge_disposition": "Home",
+                "n_discharge_medications": 2,
+                "followup_scheduled": "Y",
+            },
+        )
+        assert fever_res.status_code == 200, fever_res.text
+
+        exp_surg = client.get("/api/v1/patients/IPD-SURG-01/explanation", headers=nurse_hdr).json()
+        exp_fever = client.get("/api/v1/patients/IPD-FEVER-01/explanation", headers=nurse_hdr).json()
+        cat_surg = exp_surg["explanations"]["clinical_risk_category"]
+        cat_fever = exp_fever["explanations"]["clinical_risk_category"]
+        assert cat_surg["category_code"] == "SURGICAL_OPERATION"
+        assert cat_fever["category_code"] == "MILD_FEBRILE_LOW_ACUITY"
+        assert cat_surg["category_rank"] < cat_fever["category_rank"]
+        assert exp_surg["explanations"]["ai_synthesis"]["why_high_risk"]
+
+        # Nurse records +1 outcome with worsening surgical symptoms; registrar is denied (403)
+        denied = client.post(
+            "/api/v1/outcomes/IPD-SURG-01",
+            headers=reg_hdr,
+            json={"arrival_status": "readmitted_unplanned", "symptom_trajectory": "worsening", "observed_readmitted_30d": 1},
+        )
+        assert denied.status_code == 403
+
+        ok_surg = client.post(
+            "/api/v1/outcomes/IPD-SURG-01",
+            headers=nurse_hdr,
+            json={
+                "arrival_status": "readmitted_unplanned",
+                "reporting_status": "manual_checkin",
+                "symptom_trajectory": "worsening",
+                "surgical_complication_flag": True,
+                "observed_readmitted_30d": 1,
+                "clinical_notes": "Surgical wound redness and worsening pain reported",
+            },
+        )
+        assert ok_surg.status_code == 200, ok_surg.text
+
+        ok_fever = client.post(
+            "/api/v1/outcomes/IPD-FEVER-01",
+            headers=nurse_hdr,
+            json={
+                "arrival_status": "completed_home",
+                "reporting_status": "manual_checkin",
+                "symptom_trajectory": "improving",
+                "observed_readmitted_30d": 0,
+                "clinical_notes": "Afebrile and recovered",
+            },
+        )
+        assert ok_fever.status_code == 200, ok_fever.text
+
+        pulse = client.get("/api/v1/monitoring/cohort-pulse?week=2025-12-01", headers=nurse_hdr).json()
+        assert pulse["worsening_count"] >= 1
+        assert pulse["coming_summary"]["readmitted_unplanned"] >= 1
+        assert any(p["encounter_id"] == "IPD-SURG-01" for p in pulse["worsening_patients"])
+
+        # Nurse cannot trigger shadow retraining (403); Admin triggers shadow retraining safely
+        assert client.post("/api/v1/model/shadow-retrain", headers=nurse_hdr, json={}).status_code == 403
+        shadow_res = client.post(
+            "/api/v1/model/shadow-retrain",
+            headers=admin_hdr,
+            json={"max_base_rows": 300, "plus_one_weight": 3.0},
+        )
+        assert shadow_res.status_code == 200, shadow_res.text
+        sbody = shadow_res.json()
+        assert sbody["frozen_production_intact"] is True
+        assert sbody["n_plus_one_rows"] == 2
+        assert sbody["n_plus_one_readmitted"] == 1
+        assert Path(sbody["model_path"]).exists()
+
+        status_res = client.get("/api/v1/model/shadow-status", headers=admin_hdr).json()
+        assert status_res["pending_plus_one_for_retrain"] == 0
+        assert len(status_res["runs"]) >= 1
+
+    assert hashlib.sha256(prod_model_file.read_bytes()).hexdigest() == prod_sha_before
+    assert hashlib.sha256(paths.submission_csv.read_bytes()).hexdigest() == sub_sha_before
+
+
+def test_pg_credential_hashing_and_auth_fallback(monkeypatch) -> None:
+    """Verify salted PBKDF2 hashing and fail-closed empty/short password rejection."""
+    from h3_readmission.api import auth
+    from h3_readmission.api.pg_credentials import hash_password, verify_password_hash
+
+    salt, digest = hash_password("Lumera-Test-Role-2026!")
+    assert verify_password_hash("Lumera-Test-Role-2026!", salt, digest) is True
+    assert verify_password_hash("Wrong-Password-2026!!", salt, digest) is False
+    assert verify_password_hash("", salt, digest) is False
+
+    # Empty or short passwords fail closed even if DB fallback is active
+    assert auth.authenticate_user("nurse1", "") is None
+    assert auth.authenticate_user("nurse1", "short") is None
+
+    # Mocked Postgres fallback verifies account when H3_STAFF_PASSWORD_NURSE1 is absent
+    monkeypatch.delenv("H3_STAFF_PASSWORD_NURSE1", raising=False)
+    monkeypatch.setenv("H3_DATABASE_URL", "postgresql://mock:mock@localhost:5432/mock")
+    monkeypatch.setattr(
+        "h3_readmission.api.pg_credentials.verify_postgres_credential",
+        lambda username, password, database_url=None: (
+            ("nurse1", "Nurse Priya (Nurse-1)", "nurse")
+            if username == "nurse1" and password == "Mock-Unit-Test-Password-123!"
+            else None
+        ),
+    )
+    authed = auth.authenticate_user("nurse1", "Mock-Unit-Test-Password-123!")
+    assert authed is not None and authed.role == "nurse"
+    assert auth.authenticate_user("nurse1", "Wrong-Nurse-Password!!") is None

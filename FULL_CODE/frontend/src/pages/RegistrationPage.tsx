@@ -177,7 +177,10 @@ function DeterministicQrMatrix({ payload }: { payload: string }) {
   );
 }
 
-export const RegistrationPage: React.FC<{ selectedWeek: string }> = ({ selectedWeek }) => {
+export const RegistrationPage: React.FC<{ selectedWeek: string; onWeekChange?: (wk: string) => void }> = ({
+  selectedWeek,
+  onWeekChange,
+}) => {
   const { pushToast } = useToast();
   const qc = useQueryClient();
 
@@ -214,6 +217,7 @@ export const RegistrationPage: React.FC<{ selectedWeek: string }> = ({ selectedW
 
   // CSV batch upload state
   const [csvFile, setCsvFile] = useState<File | null>(null);
+  const [targetDischargeDate, setTargetDischargeDate] = useState<string>("2025-12-22");
   const [csvResult, setCsvResult] = useState<any | null>(null);
   const [csvError, setCsvError] = useState<string | null>(null);
 
@@ -345,16 +349,15 @@ export const RegistrationPage: React.FC<{ selectedWeek: string }> = ({ selectedW
     if (!csvFile) return;
     setCsvError(null);
     setCsvResult(null);
-    if (csvFile.name.toLowerCase().endsWith(".xlsx") || csvFile.name.toLowerCase().endsWith(".xls")) {
-      const msg = "Excel (.xlsx/.xls) server parsing is not yet enabled on the backend. Export your sheet as .csv using the template above.";
-      setCsvError(msg);
-      return;
-    }
     try {
       const form = new FormData();
       form.append("file", csvFile);
+      form.append("skip_invalid", "true");
+      if (targetDischargeDate.trim()) {
+        form.append("target_discharge_date", targetDischargeDate.trim());
+      }
       const token = getStoredToken();
-      const resp = await fetch("/api/v1/predictions/upload", {
+      const resp = await fetch("/api/v1/onboarding/commit", {
         method: "POST",
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
         body: form,
@@ -364,8 +367,15 @@ export const RegistrationPage: React.FC<{ selectedWeek: string }> = ({ selectedW
         throw new Error(json?.detail || `Upload failed (${resp.status})`);
       }
       setCsvResult(json);
+      const weeksTouched: string[] = json.weeks_touched || [];
+      if (weeksTouched.length > 0 && onWeekChange) {
+        onWeekChange(weeksTouched[0]);
+      }
+      qc.invalidateQueries({ queryKey: ["weeks"] });
       qc.invalidateQueries({ queryKey: ["dashboard"] });
       qc.invalidateQueries({ queryKey: ["patients"] });
+      qc.invalidateQueries({ queryKey: ["worklists"] });
+      qc.invalidateQueries({ queryKey: ["reg-patient-search"] });
       setUploadHistory((prev) => [
         {
           id: `csv-${Date.now()}`,
@@ -373,11 +383,14 @@ export const RegistrationPage: React.FC<{ selectedWeek: string }> = ({ selectedW
           timestamp: new Date().toLocaleTimeString(),
           mode: "CSV Batch",
           status: "scored",
-          detail: `${json.scored_count ?? json.rows_scored ?? "Batch"} rows scored`,
+          detail: `${json.persisted_count ?? json.patients?.length ?? 0} patients added to week ${weeksTouched[0] || targetDischargeDate}`,
         },
         ...prev,
       ]);
-      pushToast(`Batch file ${csvFile.name} scored successfully`, "ok");
+      pushToast(
+        `${json.persisted_count ?? json.patients?.length ?? 0} patients extracted, scored, and sent to Call List (${weeksTouched[0] || targetDischargeDate})`,
+        "ok"
+      );
     } catch (err) {
       const msg = (err as Error).message;
       setCsvError(msg);
@@ -419,7 +432,7 @@ export const RegistrationPage: React.FC<{ selectedWeek: string }> = ({ selectedW
           {[
             { id: "pdf", label: "PDF Intake", icon: FileText },
             { id: "manual", label: "Manual & Search", icon: UserPlus },
-            { id: "csv", label: "CSV / Batch", icon: FileSpreadsheet },
+            { id: "csv", label: "CSV Upload & Sync", icon: FileSpreadsheet },
             { id: "enrollment", label: "Enrollment & QR", icon: QrCode },
           ].map((item) => {
             const Icon = item.icon;
@@ -495,16 +508,44 @@ export const RegistrationPage: React.FC<{ selectedWeek: string }> = ({ selectedW
 
             {scoredResult && (
               <div className="glass-accent" style={{ padding: 16 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, gap: 8, flexWrap: "wrap" }}>
                   <span style={{ fontSize: 13.5, fontWeight: 600, display: "flex", alignItems: "center", gap: 6 }}>
-                    <CheckCircle2 size={16} style={{ color: "var(--moss)" }} /> Encounter Registered & Scored
+                    <CheckCircle2 size={16} style={{ color: "var(--moss)" }} /> Encounter Registered &amp; Scored
                   </span>
-                  <span className="badge badge-teal mono">
-                    {((scoredResult.calibrated_risk ?? 0) * 100).toFixed(1)}% · {scoredResult.risk_band}
-                  </span>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    {scoredResult.clinical_risk_category && (
+                      <span
+                        className={`badge ${
+                          scoredResult.clinical_risk_category.category_code === "SURGICAL_OPERATION"
+                            ? "badge-danger"
+                            : scoredResult.clinical_risk_category.category_code === "MILD_FEBRILE_LOW_ACUITY"
+                            ? "badge-ok"
+                            : "badge-warn"
+                        }`}
+                      >
+                        {scoredResult.clinical_risk_category.category_label}
+                      </span>
+                    )}
+                    <span className="badge badge-teal mono">
+                      {((scoredResult.calibrated_risk ?? 0) * 100).toFixed(1)}% · {scoredResult.risk_band}
+                    </span>
+                  </div>
                 </div>
+                {scoredResult.ai_synthesis?.why_high_risk && (
+                  <div style={{ fontSize: 12.5, color: "var(--soot)", marginBottom: 6 }}>
+                    <strong>Why rated ({scoredResult.ai_synthesis.analysis_source === "groq_llm_grounded" ? "Groq AI" : "AI SHAP"}):</strong>{" "}
+                    {scoredResult.ai_synthesis.why_high_risk}
+                  </div>
+                )}
+                {scoredResult.ai_clinical_notes?.risk_factor_points?.length > 0 && (
+                  <ul style={{ margin: "0 0 8px 18px", padding: 0, fontSize: 12, color: "var(--ink-secondary)" }}>
+                    {scoredResult.ai_clinical_notes.risk_factor_points.slice(0, 3).map((pt: string, idx: number) => (
+                      <li key={idx}>{pt}</li>
+                    ))}
+                  </ul>
+                )}
                 <div style={{ fontSize: 12, color: "var(--ink-secondary)", marginBottom: 10 }}>
-                  Saved directly to the shared backend cohort. Ready to issue an Android enrollment code.
+                  {scoredResult.ai_clinical_notes?.demographic_bias_guardrail || "Scored without demographic bias. Ready to issue an Android enrollment code."}
                 </div>
                 <button type="button" className="btn btn-primary btn-sm" onClick={() => setTab("enrollment")}>
                   <QrCode size={13} /> Generate Enrollment Code
@@ -689,22 +730,39 @@ export const RegistrationPage: React.FC<{ selectedWeek: string }> = ({ selectedW
         <div className="grid-2" style={{ gap: 18, alignItems: "start" }}>
           <div className="panel" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-              <h3 className="panel-title">Batch CSV / Excel Import</h3>
+              <h3 className="panel-title">Upload &amp; Sync Weekly Discharge CSV</h3>
               <button type="button" className="btn btn-sm" onClick={downloadCsvTemplate}>
-                <Download size={13} /> Download CSV Template
+                <Download size={13} /> Sample CSV
               </button>
             </div>
-            <p className="panel-sub">
-              Upload a discharge batch CSV directly to <code>/api/v1/predictions/upload</code>. Validation errors and scored row counts appear below.
+            <p className="panel-sub" style={{ margin: 0 }}>
+              Patients uploaded here are scored by ML and immediately forwarded to the caller team&apos;s Top-50 Call List for that week.
             </p>
 
-            <input
-              type="file"
-              accept=".csv,.xlsx,.xls"
-              onChange={(e) => setCsvFile(e.target.files?.[0] || null)}
-            />
+            <div className="glass-subtle" style={{ padding: "12px 14px", display: "flex", flexDirection: "column", gap: 10 }}>
+              <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                <span style={{ fontSize: 12, fontWeight: 600 }}>1. Select Target Discharge Date</span>
+                <input
+                  type="date"
+                  className="input mono"
+                  value={targetDischargeDate}
+                  onChange={(e) => setTargetDischargeDate(e.target.value)}
+                  aria-label="Target Discharge Date"
+                />
+              </label>
+
+              <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                <span style={{ fontSize: 12, fontWeight: 600 }}>2. Choose Discharge CSV File</span>
+                <input
+                  type="file"
+                  accept=".csv,.xlsx,.xls"
+                  onChange={(e) => setCsvFile(e.target.files?.[0] || null)}
+                />
+              </label>
+            </div>
+
             <button type="button" className="btn btn-primary" disabled={!csvFile} onClick={handleCsvUpload}>
-              <Upload size={14} /> Upload & Score Batch
+              <Upload size={14} /> 3. Sync CSV to Call List
             </button>
 
             {csvError && (
@@ -715,8 +773,42 @@ export const RegistrationPage: React.FC<{ selectedWeek: string }> = ({ selectedW
             )}
 
             {csvResult && (
-              <div className="glass-accent" style={{ padding: 12, fontSize: 12.5 }}>
-                <strong>Batch scored:</strong> {JSON.stringify(csvResult)}
+              <div className="glass-accent" style={{ padding: 14, fontSize: 12.5, display: "flex", flexDirection: "column", gap: 8 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
+                  <strong>Added {csvResult.persisted_count ?? csvResult.patients?.length ?? 0} Patients to Cohort</strong>
+                  <span className="badge badge-teal mono">
+                    Week: {(csvResult.weeks_touched || [targetDischargeDate]).join(", ")}
+                  </span>
+                </div>
+                {csvResult.patients?.length > 0 && (
+                  <div className="table-wrap" style={{ maxHeight: 220, overflowY: "auto" }}>
+                    <table className="clinical" style={{ fontSize: 12 }}>
+                      <thead>
+                        <tr>
+                          <th>Encounter</th>
+                          <th>Dx</th>
+                          <th>Risk %</th>
+                          <th>Primary Intervention</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {csvResult.patients.slice(0, 15).map((pt: any) => (
+                          <tr key={pt.encounter_id}>
+                            <td className="mono">{pt.encounter_id}</td>
+                            <td className="mono">{pt.primary_dx_norm}</td>
+                            <td className="mono"><strong>{((pt.calibrated_risk_score ?? 0) * 100).toFixed(1)}%</strong></td>
+                            <td>{pt.primary_intervention}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                {csvResult.invalid_rows > 0 && (
+                  <div style={{ color: "var(--warn)", fontSize: 11.5 }}>
+                    Skipped {csvResult.invalid_rows} invalid/duplicate rows.
+                  </div>
+                )}
               </div>
             )}
           </div>

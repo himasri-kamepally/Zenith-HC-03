@@ -11,6 +11,11 @@ export const PatientsPage: React.FC<{ selectedWeek: string; embedded?: boolean }
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [weekFilter, setWeekFilter] = useState<string>(selectedWeek);
+
+  React.useEffect(() => {
+    setWeekFilter(selectedWeek);
+    setPage(1);
+  }, [selectedWeek]);
   const [dept, setDept] = useState("");
   const [riskBand, setRiskBand] = useState("");
   const [selectedEnc, setSelectedEnc] = useState<string | null>(null);
@@ -150,7 +155,23 @@ export const PatientsPage: React.FC<{ selectedWeek: string; embedded?: boolean }
                     <td>{p.department}</td>
                     <td className="mono">{p.primary_dx_norm}</td>
                     <td className="mono" style={{ fontWeight: 700 }}>{(p.calibrated_risk_score * 100).toFixed(1)}%</td>
-                    <td>{p.primary_intervention}</td>
+                    <td>
+                      <div style={{ fontWeight: 500 }}>{p.primary_intervention}</div>
+                      {p.clinical_risk_category?.category_label && (
+                        <span
+                          className={`badge ${
+                            p.clinical_risk_category.category_code === "SURGICAL_OPERATION"
+                              ? "badge-danger"
+                              : p.clinical_risk_category.category_code === "MILD_FEBRILE_LOW_ACUITY"
+                              ? "badge-ok"
+                              : "badge-neutral"
+                          }`}
+                          style={{ fontSize: 10, marginTop: 3 }}
+                        >
+                          {p.clinical_risk_category.category_label}
+                        </span>
+                      )}
+                    </td>
                     <td>
                       {p.requires_escalation === 1 && <span className="badge badge-danger">Esc</span>}{" "}
                       {p.duplicate_confidence !== "NONE" && <span className="badge badge-teal">{p.duplicate_confidence} DUP</span>}
