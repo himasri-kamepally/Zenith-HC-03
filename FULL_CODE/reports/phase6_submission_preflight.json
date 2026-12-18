@@ -29,7 +29,11 @@
     "max_abs_diff_vs_frozen_engine": 0.0,
     "submission_sha256": "6467c9a42d27ae3cab3b959647f4817ed71b5f54ee4d8bf6ba15d6bad700dab2",
     "model_sha256": "305e9ceae6c50e142613f7fcacff69c810954e1bbde8e3a4f1cf920257adc986",
-    "evaluate_sha256": "85aa5ffbd6c48e58c98b146f2dd62085fc8eca5f35473b1ae707a49c84ffbe63"
+    "evaluate_sha256": "85aa5ffbd6c48e58c98b146f2dd62085fc8eca5f35473b1ae707a49c84ffbe63",
+    "submission_matches_frozen_sha256": true,
+    "submission_content_matches_frozen": true,
+    "model_matches_frozen_sha256": true,
+    "official_evaluator_matches_sha256": true
   },
   "git_initialized": true,
   "git_note": "Git repository active",

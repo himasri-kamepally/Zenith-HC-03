@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import time
 from pathlib import Path
@@ -31,7 +32,7 @@ def main() -> None:
                 json.dump(openapi_spec, f, indent=2)
 
             # Authenticate as admin (and verify other roles)
-            tok_admin = client.post("/api/v1/auth/login", json={"username": "admin", "password": "admin-demo-26"}).json()["access_token"]
+            tok_admin = client.post("/api/v1/auth/login", json={"username": "admin", "password": os.environ["H3_STAFF_PASSWORD_ADMIN"]}).json()["access_token"]
             hdr = {"Authorization": f"Bearer {tok_admin}"}
 
             # Measure key endpoint latencies

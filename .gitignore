@@ -31,6 +31,7 @@ models/
 # Secrets & environment files
 .env
 .env.*
+!FULL_CODE/infra/aws/.env.aws.example
 *.pem
 *.key
 
@@ -70,3 +71,24 @@ FULL_CODE/patient_app/local.properties
 # Keep submission/H3_predictions.csv tracked in Git!
 !submission/
 !submission/H3_predictions.csv
+
+# Local credentials, signing material and generated submission exclusions
+!FULL_CODE/.env.example
+*.pfx
+*.p12
+*.jks
+*.keystore
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.tsbuildinfo
+*.apk
+*.aab
+/.dockerignore
+/hardware_investigation/
+/FULL_CODE/reports/exports/
+/FULL_CODE/reports/wearable_screenshots/
+/FULL_CODE/frontend/src/assets/hospital_hero.jpg

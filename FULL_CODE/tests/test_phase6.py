@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import os
 
 import numpy as np
 import pandas as pd
@@ -82,7 +83,7 @@ def test_input_validation_rejects_malformed_dates_and_negative_counts(tmp_path):
     # FastAPI endpoints reject malformed single JSON (422) and malformed CSV batch (400)
     app = create_app(db_path=tmp_path / "val.db")
     with TestClient(app) as client:
-        hdr = _login(client, "coordinator", "coord-demo-26")
+        hdr = _login(client, "coordinator", os.environ["H3_STAFF_PASSWORD_COORDINATOR"])
         bad_single = _sample_row(discharge_date="invalid-date")
         assert client.post("/api/v1/predictions/single", headers=hdr, json=bad_single).status_code == 422
 
@@ -128,9 +129,9 @@ def test_fairness_allocation_recall_recalculates_from_selected_patients():
 def test_prioritization_capacity_edge_cases_and_approved_worklist_immutability(tmp_path):
     app = create_app(db_path=tmp_path / "prio.db")
     with TestClient(app) as client:
-        hdr_coord = _login(client, "coordinator", "coord-demo-26")
-        hdr_rev = _login(client, "reviewer", "review-demo-26")
-        hdr_admin = _login(client, "admin", "admin-demo-26")
+        hdr_coord = _login(client, "coordinator", os.environ["H3_STAFF_PASSWORD_COORDINATOR"])
+        hdr_rev = _login(client, "reviewer", os.environ["H3_STAFF_PASSWORD_REVIEWER"])
+        hdr_admin = _login(client, "admin", os.environ["H3_STAFF_PASSWORD_ADMIN"])
 
         # Invalid capacity -> 422
         assert client.post(
@@ -176,8 +177,8 @@ def test_impact_edge_cases_and_rbac_security(tmp_path):
         # Invalid / tampered token rejected
         assert client.get("/api/v1/dashboard", headers={"Authorization": "Bearer tampered.token.xyz"}).status_code == 401
 
-        hdr_nurse = _login(client, "nurse1", "nurse-demo-26")
-        hdr_pharm = _login(client, "pharmacist1", "pharm-demo-26")
+        hdr_nurse = _login(client, "nurse1", os.environ["H3_STAFF_PASSWORD_NURSE1"])
+        hdr_pharm = _login(client, "pharmacist1", os.environ["H3_STAFF_PASSWORD_PHARMACIST1"])
 
         # Privilege escalation blocked
         assert client.post("/api/v1/config/update", headers=hdr_nurse, json={"default_weekly_capacity": 10}).status_code == 403
@@ -185,7 +186,7 @@ def test_impact_edge_cases_and_rbac_security(tmp_path):
         assert client.post("/api/v1/demo/reset", headers=hdr_pharm, json={"confirm": True, "confirmation_phrase": "RESET_DEMO_WORKFLOW"}).status_code == 403
 
         # Invalid impact inputs (> 1.0) -> 422 (using coordinator who has impact:run)
-        hdr_coord = _login(client, "coordinator", "coord-demo-26")
+        hdr_coord = _login(client, "coordinator", os.environ["H3_STAFF_PASSWORD_COORDINATOR"])
         assert client.post(
             "/api/v1/impact/simulate",
             headers=hdr_coord,
@@ -208,8 +209,8 @@ def test_call_list_genuine_shap_explainability_and_staff_workload_limits(tmp_pat
     """Verify Monday call list uses genuine model SHAP drivers and enforces per-staff weekly caps."""
     app = create_app(db_path=tmp_path / "exp_workload.db")
     with TestClient(app) as client:
-        hdr_coord = _login(client, "coordinator", "coord-demo-26")
-        hdr_admin = _login(client, "admin", "admin-demo-26")
+        hdr_coord = _login(client, "coordinator", os.environ["H3_STAFF_PASSWORD_COORDINATOR"])
+        hdr_admin = _login(client, "admin", os.environ["H3_STAFF_PASSWORD_ADMIN"])
 
         # Tight per-nurse cap = 5 (2 nurses -> 10 nurse slots max) & pharmacist cap = 2
         r_cfg = client.post(

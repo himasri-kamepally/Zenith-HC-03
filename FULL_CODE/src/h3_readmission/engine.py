@@ -109,18 +109,18 @@ class ProductionReadmissionEngine:
     def load(cls, artifact_dir: Path, icd10_csv: Path | None = None) -> "ProductionReadmissionEngine":
         model_path = artifact_dir / "production_model.joblib"
         manifest_path = artifact_dir / "manifest.json"
-        file_manifest = None
-        if manifest_path.exists():
-            file_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            expected_sha = file_manifest.get("artifact_sha256")
-            if expected_sha and sha256_file(model_path) != expected_sha:
-                raise ValueError("Model artifact SHA-256 checksum mismatch!")
+        if not manifest_path.is_file():
+            raise ValueError("A trusted model manifest is required before loading the artifact.")
+        file_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        expected_sha = file_manifest.get("artifact_sha256")
+        if not isinstance(expected_sha, str) or sha256_file(model_path) != expected_sha:
+            raise ValueError("Model artifact SHA-256 checksum mismatch.")
         bundle = joblib.load(model_path)
         norm = ICD10Normalizer(icd10_csv) if icd10_csv else ICD10Normalizer()
         return cls(
             components=bundle["components"],
             version=bundle["version"],
-            manifest=file_manifest or bundle["manifest"],
+            manifest=file_manifest,
             normalizer=norm,
         )
 

@@ -176,7 +176,43 @@ class CareAppDB:
                     config_json TEXT NOT NULL,
                     created_at TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS onboarding_batches (
+                    batch_id TEXT PRIMARY KEY,
+                    source_pathway TEXT NOT NULL,
+                    filename TEXT NOT NULL,
+                    submitted_by TEXT NOT NULL,
+                    submitted_role TEXT NOT NULL,
+                    total_rows INTEGER NOT NULL,
+                    valid_rows INTEGER NOT NULL,
+                    invalid_rows INTEGER NOT NULL,
+                    duplicates_detected INTEGER NOT NULL DEFAULT 0,
+                    model_version TEXT NOT NULL,
+                    summary_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS onboarded_raw_encounters (
+                    encounter_id TEXT PRIMARY KEY,
+                    batch_id TEXT NOT NULL,
+                    source_pathway TEXT NOT NULL,
+                    prediction_timestamp TEXT NOT NULL,
+                    raw_row_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
             """)
+            # Safe idempotent migration for existing databases
+            existing_cols = {
+                str(r[1]) for r in conn.execute("PRAGMA table_info(encounters_index)").fetchall()
+            }
+            if "source_pathway" not in existing_cols:
+                conn.execute("ALTER TABLE encounters_index ADD COLUMN source_pathway TEXT NOT NULL DEFAULT 'official_test_dataset'")
+            if "prediction_timestamp" not in existing_cols:
+                conn.execute("ALTER TABLE encounters_index ADD COLUMN prediction_timestamp TEXT")
+            if "onboarding_batch_id" not in existing_cols:
+                conn.execute("ALTER TABLE encounters_index ADD COLUMN onboarding_batch_id TEXT")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_enc_pathway ON encounters_index(source_pathway)")
+
             from h3_readmission.wearables.storage_ext import init_wearable_schema
 
             init_wearable_schema(conn)
