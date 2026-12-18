@@ -6,6 +6,7 @@ import type { WorklistResponse } from "../api/types";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { PatientIntelligenceDrawer } from "../components/PatientIntelligenceDrawer";
+import { AnatomyFocusViewer } from "../components/AnatomyFocusViewer";
 import { PatientsPage } from "./PatientsPage";
 
 function riskBadge(prob: number): { label: string; cls: string } {
@@ -605,6 +606,16 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
                 {reviewDetailQ.data?.cleaned_values?.followup_scheduled_clean || "—"}
               </div>
             </div>
+
+            <AnatomyFocusViewer
+              dxCode={reviewDetailQ.data?.cleaned_values?.primary_dx_norm || reviewDetailQ.data?.source_observations?.primary_dx_code_raw}
+              department={reviewDetailQ.data?.source_observations?.department}
+              procedures={reviewDetailQ.data?.source_observations?.procedures}
+              categoryCode={callReviewRow.clinical_risk_category_code}
+              categoryLabel={callReviewRow.clinical_risk_category}
+              riskScore={Number(callReviewRow.calibrated_risk_score || 0)}
+              compact
+            />
 
             <div className="glass-accent" style={{ padding: "12px 14px", fontSize: 12.5, display: "flex", flexDirection: "column", gap: 6 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>

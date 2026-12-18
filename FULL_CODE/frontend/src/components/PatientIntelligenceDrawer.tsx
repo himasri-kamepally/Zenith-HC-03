@@ -4,6 +4,7 @@ import { X, AlertTriangle, CheckCircle2, Info, ChevronDown } from "lucide-react"
 import { apiRequest, ApiError } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
+import { AnatomyFocusViewer } from "./AnatomyFocusViewer";
 
 interface DrawerProps {
   encounterId: string | null;
@@ -168,6 +169,16 @@ export const PatientIntelligenceDrawer: React.FC<DrawerProps> = ({ encounterId, 
                 </ul>
               )}
             </section>
+
+            <AnatomyFocusViewer
+              dxCode={cleaned.primary_dx_norm || obs.primary_dx_code_raw}
+              department={obs.department}
+              procedures={obs.procedures}
+              categoryCode={clinCat?.category_code}
+              categoryLabel={clinCat?.category_label}
+              riskScore={Number(calRisk || 0)}
+              compact
+            />
 
             {/* Question 2: Why has this patient been prioritized? */}
             <section className="panel" style={{ padding: "14px 16px" }}>
