@@ -1,6 +1,6 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Upload, RotateCcw } from "lucide-react";
+import { ChevronRight, Upload, RotateCcw } from "lucide-react";
 import { apiRequest, ApiError } from "../api/client";
 import type { PatientListItem } from "../api/types";
 import { useToast } from "../context/ToastContext";
@@ -15,6 +15,11 @@ export const PatientsPage: React.FC<{ selectedWeek: string; embedded?: boolean }
   const [riskBand, setRiskBand] = useState("");
   const [selectedEnc, setSelectedEnc] = useState<string | null>(null);
   const [uploadRes, setUploadRes] = useState<any | null>(null);
+
+  useEffect(() => {
+    setWeekFilter(selectedWeek);
+    setPage(1);
+  }, [selectedWeek]);
 
   const qParams = new URLSearchParams({
     page: String(page),
@@ -138,12 +143,13 @@ export const PatientsPage: React.FC<{ selectedWeek: string; embedded?: boolean }
                   <th>Risk</th>
                   <th>Primary Intervention</th>
                   <th>Flags</th>
+                  <th style={{ textAlign: "right" }}>Details</th>
                 </tr>
               </thead>
               <tbody>
                 {ptsQ.data.items.map((p) => (
-                  <tr key={p.encounter_id} onClick={() => setSelectedEnc(p.encounter_id)} style={{ cursor: "pointer" }}>
-                    <td className="mono" style={{ fontWeight: 600, color: "var(--teal-700)" }}>{p.encounter_id}</td>
+                  <tr key={p.encounter_id} className="clickable" onClick={() => setSelectedEnc(p.encounter_id)}>
+                    <td className="mono" style={{ fontWeight: 600, color: "var(--moss)" }}>{p.encounter_id}</td>
                     <td className="mono" style={{ fontSize: 11.5 }}>{p.patient_id}</td>
                     <td className="mono">{p.discharge_week_start}</td>
                     <td>{p.age} / {p.sex}</td>
@@ -154,6 +160,11 @@ export const PatientsPage: React.FC<{ selectedWeek: string; embedded?: boolean }
                     <td>
                       {p.requires_escalation === 1 && <span className="badge badge-danger">Esc</span>}{" "}
                       {p.duplicate_confidence !== "NONE" && <span className="badge badge-teal">{p.duplicate_confidence} DUP</span>}
+                    </td>
+                    <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                      <span className="mono" style={{ fontSize: 11.5, color: "var(--moss)", display: "inline-flex", alignItems: "center", gap: 3 }}>
+                        View <ChevronRight size={13} />
+                      </span>
                     </td>
                   </tr>
                 ))}

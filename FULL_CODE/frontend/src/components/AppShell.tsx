@@ -5,7 +5,6 @@ import {
   Activity,
   ArrowUpRight,
   BarChart3,
-  Bot,
   ClipboardList,
   Cpu,
   HeartHandshake,
@@ -68,7 +67,6 @@ export const AppShell: React.FC<AppShellProps> = ({
     { to: "/patients", label: "Patients", icon: Users, perm: "read" },
     { to: "/call-list", label: "Priority Call List", icon: ClipboardList, perm: "read" },
     { to: "/recovery", label: "Recovery Monitoring", icon: Activity, perm: "read" },
-    { to: "/agent-activity", label: "Clinical Proposals", icon: Bot, perm: "read" },
     { to: "/risk-analytics", label: "Risk Analytics", icon: BarChart3, perm: "read" },
     { to: "/fairness", label: "Fairness & Validation", icon: Scale, perm: "read" },
     { to: "/model-info", label: "Model Information", icon: Cpu, perm: "read" },
@@ -183,19 +181,20 @@ export const AppShell: React.FC<AppShellProps> = ({
             <select
               id="global-week-select"
               className="select mono"
+              style={{ height: 34 }}
               value={selectedWeek}
               onChange={(e) => onWeekChange(e.target.value)}
             >
               {(weeksQ.data?.weeks || []).map((w) => (
                 <option key={w.week} value={w.week}>
-                  {w.week} ({w.n_unique_entities} pts)
+                  {w.week} ({w.n_encounters} enc · {w.n_unique_entities} pts)
                 </option>
               ))}
             </select>
           </div>
 
-          <div className="topbar-right">
-            <span className={`badge ${user?.offlineMode || healthQ.isError ? "badge-warn" : "badge-teal"}`} style={{ fontWeight: 500 }}>
+          <div className="topbar-right" style={{ alignItems: "center" }}>
+            <span className={`badge ${user?.offlineMode || healthQ.isError ? "badge-warn" : "badge-teal"}`} style={{ fontWeight: 500, height: 34, display: "inline-flex", alignItems: "center" }}>
               <span
                 style={{
                   width: 6,
@@ -213,7 +212,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             <select
               aria-label="Switch workspace role"
               className="select"
-              style={{ fontSize: 12.5, height: 32 }}
+              style={{ fontSize: 12.5, height: 34 }}
               value={user?.username || "coordinator"}
               onChange={async (e) => {
                 const nextUsername = e.target.value;

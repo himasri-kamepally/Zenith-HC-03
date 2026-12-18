@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { X, AlertTriangle, CheckCircle2, Info, ChevronDown } from "lucide-react";
 import { apiRequest, ApiError } from "../api/client";
@@ -75,15 +76,23 @@ export const PatientIntelligenceDrawer: React.FC<DrawerProps> = ({ encounterId, 
   const calRisk = ex?.calibrated_risk_score ?? d?.model_predictions?.calibrated_risk_score ?? 0;
   const rawRisk = ex?.raw_risk_score ?? d?.model_predictions?.raw_risk_score ?? 0;
 
-  return (
-    <div className="drawer-backdrop" role="dialog" aria-modal="true" aria-label="Patient Care Summary">
+  const modalNode = (
+    <div
+      className="drawer-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Patient Care Summary"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div className="drawer">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", borderBottom: "1px solid var(--border)", paddingBottom: 12 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid var(--hairline)", paddingBottom: 10 }}>
           <div>
-            <div className="mono" style={{ fontSize: 12, color: "var(--teal-700)", fontWeight: 700 }}>
+            <div className="mono" style={{ fontSize: 12.5, color: "var(--moss)", fontWeight: 700 }}>
               {encounterId} · Patient {d?.patient_id || "..."}
             </div>
-            <h2 style={{ margin: "2px 0 0", fontSize: 18 }}>Patient Care Summary</h2>
+            <h2 style={{ margin: "2px 0 0", fontSize: 21 }}>Patient Care Summary</h2>
           </div>
           <button type="button" className="btn btn-sm" onClick={onClose} aria-label="Close patient panel">
             <X size={15} /> Close
@@ -91,196 +100,164 @@ export const PatientIntelligenceDrawer: React.FC<DrawerProps> = ({ encounterId, 
         </div>
 
         {detailQ.isLoading || expQ.isLoading ? (
-          <div>Loading patient story...</div>
+          <div style={{ padding: "24px 0", textAlign: "center", color: "var(--ink-muted)" }}>Loading patient summary...</div>
         ) : !d || !ex ? (
           <div className="banner banner-danger">Unable to load patient details.</div>
         ) : (
           <>
-            {/* Clinical Safety Banner (Always Visible) */}
+            {/* Compact Safety Alert if triggered */}
             {safetyWarnings.length > 0 && (
-              <div className="banner banner-danger" role="alert" style={{ marginBottom: 0 }}>
-                <AlertTriangle size={17} style={{ flexShrink: 0, marginTop: 2 }} />
+              <div className="banner banner-danger" role="alert" style={{ padding: "8px 12px", fontSize: 12 }}>
+                <AlertTriangle size={15} style={{ flexShrink: 0 }} />
                 <div>
-                  <strong>Clinical Safety Review Required</strong>
-                  <ul style={{ margin: "4px 0 0 16px", padding: 0, fontSize: 12.5 }}>
-                    {safetyWarnings.map((w: any, i: number) => (
-                      <li key={i}>{w.message}</li>
-                    ))}
-                  </ul>
-                  <div style={{ fontSize: 11.5, marginTop: 4 }}>
-                    Readmission risk does not measure emergency severity; standard clinical judgment takes precedence.
-                  </div>
+                  <strong>Clinical Safety Review:</strong> {safetyWarnings.map((w: any) => w.message).join(" · ")}
                 </div>
               </div>
             )}
 
-            {/* Question 1: What do we know about this patient? */}
+            {/* SECTION 1 — Compact Patient Overview Strip */}
             <section className="panel" style={{ padding: "14px 16px" }}>
-              <h3 className="panel-title" style={{ marginBottom: 8 }}>1. What do we know about this patient?</h3>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, fontSize: 13 }}>
-                <div><strong>Age / Sex:</strong> {obs.age ?? "—"} yrs · {obs.sex ?? "—"}</div>
-                <div><strong>Payer:</strong> {obs.payer_type ?? "—"}</div>
-                <div><strong>Stay Dates:</strong> {d.admit_date} to {d.discharge_date}</div>
-                <div><strong>Primary Dx:</strong> <span className="mono">{cleaned.primary_dx_norm || obs.primary_dx_code_raw || "—"}</span></div>
-                <div><strong>Follow-up:</strong> {cleaned.followup_scheduled_clean || obs.followup_scheduled_raw || "Not recorded"}</div>
-                <div><strong>Duplicate Status:</strong> {d.inferred_attributes?.duplicate_confidence || "NONE"}</div>
+              <div className="mono" style={{ fontSize: 11.5, fontWeight: 600, color: "var(--ink-muted)", marginBottom: 8 }}>
+                1. PATIENT OVERVIEW
               </div>
-              {observedFacts.length > 0 && (
-                <ul style={{ margin: "10px 0 0 18px", padding: 0, fontSize: 12.5, color: "var(--text-secondary)" }}>
-                  {observedFacts.slice(0, 4).map((f: string, i: number) => (
-                    <li key={i}>{f}</li>
-                  ))}
-                </ul>
-              )}
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "8px 16px", fontSize: 14 }}>
+                <div><span style={{ color: "var(--ink-muted)" }}>Patient ID:</span> <strong className="mono">{d.patient_id || "—"}</strong></div>
+                <div><span style={{ color: "var(--ink-muted)" }}>Age / Sex:</span> <strong>{obs.age ?? "—"}y · {obs.sex ?? "—"}</strong></div>
+                <div><span style={{ color: "var(--ink-muted)" }}>Department:</span> <strong>{obs.department || "—"}</strong></div>
+                <div><span style={{ color: "var(--ink-muted)" }}>Discharge:</span> <strong className="mono">{d.discharge_date || "—"}</strong></div>
+                <div><span style={{ color: "var(--ink-muted)" }}>Primary Dx:</span> <strong className="mono">{cleaned.primary_dx_norm || obs.primary_dx_code_raw || "—"}</strong></div>
+                <div><span style={{ color: "var(--ink-muted)" }}>Length of Stay:</span> <strong>{obs.length_of_stay_days ?? "—"} days</strong></div>
+              </div>
             </section>
 
-            {/* Question 2: Why has this patient been prioritized? */}
-            <section className="panel" style={{ padding: "14px 16px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 8 }}>
-                <h3 className="panel-title">2. Why has this patient been prioritized?</h3>
-                <span className="badge badge-teal mono" style={{ fontSize: 13 }}>
-                  {(calRisk * 100).toFixed(1)}% 30-day risk
-                </span>
-              </div>
-              <p style={{ margin: "0 0 10px", fontSize: 12.5, color: "var(--text-secondary)" }}>
-                These patient characteristics were most strongly associated with higher or lower readmission risk in the model (statistical association, not medical proof of cause):
-              </p>
-
-              <div className="grid-2" style={{ gap: 12 }}>
+            {/* SECTION 2 & 3 Side-by-Side for Zero-Scroll Visibility */}
+            <div className="grid-2" style={{ gap: 12, alignItems: "stretch" }}>
+              {/* SECTION 2 — Risk Assessment */}
+              <section className="panel" style={{ padding: "12px 14px", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 8 }}>
                 <div>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: "var(--danger-700)", marginBottom: 5 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8 }}>
+                    <span className="mono" style={{ fontSize: 11.5, fontWeight: 600, color: "var(--ink-muted)" }}>2. RISK ASSESSMENT</span>
+                    <div style={{ display: "flex", gap: 6 }}>
+                      <span className="badge badge-teal mono" style={{ fontSize: 13.5 }}>
+                        {(calRisk * 100).toFixed(1)}%
+                      </span>
+                      <span className="badge badge-neutral mono" style={{ fontSize: 12 }}>
+                        {calRisk >= 0.25 ? "High" : calRisk >= 0.12 ? "Moderate" : "Lower"}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div style={{ fontSize: 13, fontWeight: 700, color: "var(--danger)", marginBottom: 5 }}>
                     Factors Increasing Risk
                   </div>
-                  {posContribs.slice(0, 4).map((c: any) => (
-                    <div key={c.feature} style={{ fontSize: 12.5, marginBottom: 6 }}>
-                      <div style={{ fontWeight: 500 }}>{c.readable}</div>
-                      <div style={{ height: 5, background: "#f1f5f9", borderRadius: 3, marginTop: 2 }}>
-                        <div style={{ width: `${(Math.abs(c.shap_log_odds_raw_model) / maxShap) * 100}%`, height: "100%", background: "var(--danger-700)", borderRadius: 3 }} />
+                  {posContribs.slice(0, 3).map((c: any) => (
+                    <div key={c.feature} style={{ fontSize: 13.5, marginBottom: 6 }}>
+                      <div style={{ fontWeight: 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title={c.readable}>
+                        {c.readable}
+                      </div>
+                      <div style={{ height: 5, background: "rgba(45, 53, 54, 0.08)", borderRadius: 3, marginTop: 3 }}>
+                        <div style={{ width: `${(Math.abs(c.shap_log_odds_raw_model) / maxShap) * 100}%`, height: "100%", background: "var(--danger)", borderRadius: 3 }} />
                       </div>
                     </div>
                   ))}
+
+                  {negContribs.length > 0 && (
+                    <>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: "var(--moss)", marginTop: 10, marginBottom: 5 }}>
+                        Protective Associations
+                      </div>
+                      {negContribs.slice(0, 2).map((c: any) => (
+                        <div key={c.feature} style={{ fontSize: 13.5, marginBottom: 6 }}>
+                          <div style={{ fontWeight: 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title={c.readable}>
+                            {c.readable}
+                          </div>
+                          <div style={{ height: 5, background: "rgba(45, 53, 54, 0.08)", borderRadius: 3, marginTop: 3 }}>
+                            <div style={{ width: `${(Math.abs(c.shap_log_odds_raw_model) / maxShap) * 100}%`, height: "100%", background: "var(--moss)", borderRadius: 3 }} />
+                          </div>
+                        </div>
+                      ))}
+                    </>
+                  )}
                 </div>
+
+                <div style={{ fontSize: 12.5, color: "var(--ink-muted)", borderTop: "1px solid var(--hairline)", paddingTop: 8 }}>
+                  Statistical associations in the model, not proof of causation.
+                </div>
+              </section>
+
+              {/* SECTION 3 — Care Recommendations */}
+              <section className="panel" style={{ padding: "14px 16px", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 10 }}>
                 <div>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: "var(--ok-700)", marginBottom: 5 }}>
-                    Protective Factors
+                  <div className="mono" style={{ fontSize: 11.5, fontWeight: 600, color: "var(--ink-muted)", marginBottom: 8 }}>
+                    3. CARE RECOMMENDATIONS
                   </div>
-                  {negContribs.slice(0, 4).map((c: any) => (
-                    <div key={c.feature} style={{ fontSize: 12.5, marginBottom: 6 }}>
-                      <div style={{ fontWeight: 500 }}>{c.readable}</div>
-                      <div style={{ height: 5, background: "#f1f5f9", borderRadius: 3, marginTop: 2 }}>
-                        <div style={{ width: `${(Math.abs(c.shap_log_odds_raw_model) / maxShap) * 100}%`, height: "100%", background: "var(--ok-700)", borderRadius: 3 }} />
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                    {(d.persisted_interventions || d.interventions || []).slice(0, 2).map((inv: any) => (
+                      <div key={inv.recommendation_id} style={{ border: "1px solid var(--hairline)", borderRadius: 8, padding: "10px 12px", background: "rgba(255,255,255,0.56)" }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                          <strong style={{ fontSize: 14 }}>{inv.category}</strong>
+                          <span className="badge badge-neutral" style={{ fontSize: 11.5 }}>{inv.responsible_role}</span>
+                        </div>
+                        <p style={{ margin: "5px 0 8px", fontSize: 13, color: "var(--ink-secondary)", lineHeight: 1.45 }}>{inv.reason}</p>
+
+                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                          {hasPermission("intervention:approve") && (
+                            <button type="button" className="btn btn-primary btn-sm" style={{ padding: "4px 10px", fontSize: 12.5 }} onClick={() => actMut.mutate({ recId: inv.recommendation_id, action: "approve" })}>
+                              <CheckCircle2 size={13} /> Approve
+                            </button>
+                          )}
+                          {hasPermission("staff:assign") && (
+                            <>
+                              <select className="select" style={{ padding: "4px 8px", fontSize: 12.5, height: 30 }} value={assignSlot} onChange={(e) => setAssignSlot(e.target.value)} aria-label="Staff member">
+                                <option value="Nurse-1">Nurse-1</option>
+                                <option value="Nurse-2">Nurse-2</option>
+                                <option value="Pharmacist-1">Pharmacist-1</option>
+                              </select>
+                              <button type="button" className="btn btn-sm" style={{ padding: "4px 10px", fontSize: 12.5 }} onClick={() => actMut.mutate({ recId: inv.recommendation_id, action: "assign", staff: assignSlot })}>
+                                Assign
+                              </button>
+                            </>
+                          )}
+                          {hasPermission("workflow:write") && (
+                            <button type="button" className="btn btn-sm" style={{ padding: "4px 10px", fontSize: 12.5 }} onClick={() => actMut.mutate({ recId: inv.recommendation_id, action: "complete" })}>
+                              Complete
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </section>
-
-            {/* Question 3: What information is missing or uncertain? */}
-            <section className="panel" style={{ padding: "14px 16px" }}>
-              <h3 className="panel-title" style={{ marginBottom: 6 }}>3. What information is missing or uncertain?</h3>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 6 }}>
-                <span className="badge badge-neutral">
-                  Duplicate check: {d.inferred_attributes?.duplicate_confidence || "NONE"}
-                </span>
-                {Number(ex?.harmonization_delta || 0) !== 0 && (
-                  <span className="badge badge-teal">Duplicate risk harmonized across stays</span>
-                )}
-              </div>
-              {missingList.length === 0 ? (
-                <div style={{ fontSize: 12.5, color: "var(--ok-700)", display: "flex", alignItems: "center", gap: 6 }}>
-                  <CheckCircle2 size={14} /> No critical missing labs or data-quality flags detected.
-                </div>
-              ) : (
-                <ul style={{ margin: "4px 0 0 18px", padding: 0, fontSize: 12.5, color: "var(--warn-700)" }}>
-                  {missingList.map((m: string, i: number) => (
-                    <li key={i}>{m}</li>
-                  ))}
-                </ul>
-              )}
-            </section>
-
-            {/* Question 4: What should the care team consider doing next? */}
-            <section className="panel" style={{ padding: "14px 16px" }}>
-              <h3 className="panel-title" style={{ marginBottom: 8 }}>4. What should the care team consider doing next?</h3>
-              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                {(d.persisted_interventions || d.interventions || []).map((inv: any) => (
-                  <div key={inv.recommendation_id} style={{ border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", padding: 12, background: "var(--bg-subtle)" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                      <strong>{inv.category}</strong>
-                      <div style={{ display: "flex", gap: 6 }}>
-                        <span className="badge badge-teal">{inv.is_primary ? "Primary Action" : "Secondary"}</span>
-                        <span className="badge badge-neutral">Role: {inv.responsible_role}</span>
-                      </div>
-                    </div>
-                    <p style={{ margin: "6px 0", fontSize: 12.5, color: "var(--text-secondary)" }}>{inv.reason}</p>
-                    <div style={{ fontSize: 11.5, color: "var(--text-muted)", marginBottom: 8 }}>
-                      Clinician review required · Simulated prototype action
-                    </div>
-
-                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                      {hasPermission("intervention:approve") && (
-                        <button type="button" className="btn btn-primary btn-sm" onClick={() => actMut.mutate({ recId: inv.recommendation_id, action: "approve" })}>
-                          <CheckCircle2 size={13} /> Approve
-                        </button>
-                      )}
-                      {hasPermission("staff:assign") && (
-                        <>
-                          <select className="select" style={{ padding: "4px 8px", fontSize: 12 }} value={assignSlot} onChange={(e) => setAssignSlot(e.target.value)} aria-label="Staff member">
-                            <option value="Nurse-1">Nurse-1</option>
-                            <option value="Nurse-2">Nurse-2</option>
-                            <option value="Pharmacist-1">Pharmacist-1</option>
-                          </select>
-                          <button type="button" className="btn btn-sm" onClick={() => actMut.mutate({ recId: inv.recommendation_id, action: "assign", staff: assignSlot })}>
-                            Assign
-                          </button>
-                        </>
-                      )}
-                      {hasPermission("workflow:write") && (
-                        <>
-                          <button type="button" className="btn btn-sm" onClick={() => actMut.mutate({ recId: inv.recommendation_id, action: "contact_attempted" })}>
-                            Log Contact Attempt
-                          </button>
-                          <button type="button" className="btn btn-sm" onClick={() => actMut.mutate({ recId: inv.recommendation_id, action: "complete" })}>
-                            Mark Completed
-                          </button>
-                          <button type="button" className="btn btn-sm" onClick={() => actMut.mutate({ recId: inv.recommendation_id, action: "escalate", reason: "Clinician safety review" })}>
-                            Escalate
-                          </button>
-                        </>
-                      )}
-                    </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-              <input
-                className="input"
-                style={{ width: "100%", marginTop: 10 }}
-                placeholder="Optional care team note (saved to simulated audit log)..."
-                value={actionNote}
-                onChange={(e) => setActionNote(e.target.value)}
-              />
-            </section>
+                </div>
 
-            {/* Expandable Technical Details */}
-            <details className="panel" style={{ padding: "12px 16px" }}>
-              <summary style={{ cursor: "pointer", fontWeight: 600, fontSize: 13, display: "flex", alignItems: "center", gap: 6 }}>
-                <ChevronDown size={14} /> Technical Details (Model Probabilities, TreeSHAP Log-Odds &amp; Rules)
+                <input
+                  className="input"
+                  style={{ width: "100%", padding: "7px 10px", fontSize: 13 }}
+                  placeholder="Optional care team note..."
+                  value={actionNote}
+                  onChange={(e) => setActionNote(e.target.value)}
+                />
+              </section>
+            </div>
+
+            {/* Collapsible Additional Information */}
+            <details style={{ fontSize: 13, color: "var(--ink-secondary)" }}>
+              <summary style={{ cursor: "pointer", fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 5 }}>
+                <ChevronDown size={14} /> Additional information (duplicate check, missing labs &amp; model metadata)
               </summary>
-              <div style={{ marginTop: 10, fontSize: 12, color: "var(--text-secondary)", display: "flex", flexDirection: "column", gap: 6 }}>
+              <div className="panel" style={{ marginTop: 8, padding: "10px 12px", display: "flex", flexDirection: "column", gap: 4 }}>
+                <div>
+                  <strong>Duplicate Status:</strong> {d.inferred_attributes?.duplicate_confidence || "NONE"} ·{" "}
+                  <strong>Payer:</strong> {obs.payer_type ?? "—"} ·{" "}
+                  <strong>Follow-up:</strong> {cleaned.followup_scheduled_clean || obs.followup_scheduled_raw || "Not recorded"}
+                </div>
+                {missingList.length > 0 && <div><strong>Missing / Uncertain:</strong> {missingList.join("; ")}</div>}
                 <div>
                   <strong>Model:</strong> <span className="mono">{ex.model_version}</span> ·{" "}
-                  <strong>Calibrated Risk:</strong> <span className="mono">{(calRisk * 100).toFixed(2)}%</span> ·{" "}
-                  <strong>Raw Model Score:</strong> <span className="mono">{(rawRisk * 100).toFixed(2)}%</span>
-                </div>
-                <div>
-                  <strong>Top TreeSHAP (raw log-odds):</strong>{" "}
-                  <span className="mono">
-                    {posContribs.slice(0, 3).map((c: any) => `${c.feature}: +${Number(c.shap_log_odds_raw_model).toFixed(3)}`).join(", ")}
-                  </span>
+                  <strong>Calibrated:</strong> <span className="mono">{(calRisk * 100).toFixed(2)}%</span> ·{" "}
+                  <strong>Raw:</strong> <span className="mono">{(rawRisk * 100).toFixed(2)}%</span>
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-                  <Info size={13} /> {ex.explanation_method_and_limitations}
+                  <Info size={12} /> {ex.explanation_method_and_limitations}
                 </div>
               </div>
             </details>
@@ -289,4 +266,6 @@ export const PatientIntelligenceDrawer: React.FC<DrawerProps> = ({ encounterId, 
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(modalNode, document.body) : modalNode;
 };

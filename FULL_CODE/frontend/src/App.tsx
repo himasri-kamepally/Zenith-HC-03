@@ -22,7 +22,6 @@ import { AuditPage, ConfigPage } from "./pages/ConfigAndAuditPages";
 import { SignInPage } from "./pages/SignInPage";
 import { RegistrationPage } from "./pages/RegistrationPage";
 import { RecoveryMonitoringPage } from "./pages/RecoveryMonitoringPage";
-import { AgentActivityPage } from "./pages/AgentActivityPage";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -194,16 +193,8 @@ const AuthenticatedApp: React.FC = () => {
         path="/recovery"
         element={wrap(
           "Recovery Monitoring",
-          "Post-discharge wearable telemetry, Fire-Boltt FB BSW052 device state, and recovery queue",
+          "Post-discharge tracking readiness, planned wearable integration, and recovery queue",
           <RecoveryMonitoringPage selectedWeek={selectedWeek} />
-        )}
-      />
-      <Route
-        path="/agent-activity"
-        element={wrap(
-          "Clinical Proposals & Review",
-          "Agentic care-coordination proposals, staff workload, and human clinician approval gates",
-          <AgentActivityPage />
         )}
       />
       <Route

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileDown, CheckCircle2, RefreshCw, AlertTriangle, Search, Info } from "lucide-react";
+import { FileDown, CheckCircle2, ChevronRight, RefreshCw, AlertTriangle, Search, Info } from "lucide-react";
 import { apiRequest, ApiError, downloadBlob } from "../api/client";
 import type { WorklistResponse } from "../api/types";
 import { useAuth } from "../context/AuthContext";
@@ -341,12 +341,13 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
                 <th>Recommended Action</th>
                 <th>Assigned To</th>
                 <th>Review &amp; Safety</th>
+                <th style={{ textAlign: "right" }}>Details</th>
               </tr>
             </thead>
             <tbody>
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={7} style={{ textAlign: "center", padding: 24, color: "var(--text-muted)" }}>
+                  <td colSpan={8} style={{ textAlign: "center", padding: 24, color: "var(--text-muted)" }}>
                     No patients match your search filter.
                   </td>
                 </tr>
@@ -408,6 +409,11 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
                             {r.review_status}
                           </span>
                         </div>
+                      </td>
+                      <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                        <span className="mono" style={{ fontSize: 11.5, color: "var(--moss)", display: "inline-flex", alignItems: "center", gap: 3 }}>
+                          View <ChevronRight size={13} />
+                        </span>
                       </td>
                     </tr>
                   );

@@ -49,8 +49,8 @@ const OFFLINE_ROLE_DIRECTORY: Record<string, Omit<AuthUser, "offlineMode">> = {
 export const ROLE_HOME_PATH: Record<string, string> = {
   care_coordinator: "/dashboard",
   nurse: "/call-list",
-  pharmacist: "/staff",
-  clinical_reviewer: "/agent-activity",
+  pharmacist: "/team-workload",
+  clinical_reviewer: "/call-list",
   admin: "/config",
 };
 
