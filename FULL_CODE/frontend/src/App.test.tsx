@@ -1,59 +1,27 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { render, screen, cleanup } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import App from "./App";
 import { SimpleBars } from "./components/SimpleBars";
-import { RecoveryMonitoringPage } from "./pages/RecoveryMonitoringPage";
-import { AgentActivityPage } from "./pages/AgentActivityPage";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { AuthProvider } from "./context/AuthContext";
-import { ToastProvider } from "./context/ToastContext";
+import { ConnectedCarePage } from "./pages/ConnectedCarePage";
 
-if (!globalThis.ResizeObserver) {
-  globalThis.ResizeObserver = class ResizeObserver {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  };
-}
-if (!globalThis.IntersectionObserver) {
-  globalThis.IntersectionObserver = class IntersectionObserver {
-    root = null;
-    rootMargin = "";
-    thresholds = [];
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-    takeRecords() { return []; }
-  } as unknown as typeof IntersectionObserver;
-}
-if (!window.matchMedia) {
-  window.matchMedia = (() => ({
-    matches: false,
-    media: "",
-    onchange: null,
-    addListener: () => {},
-    removeListener: () => {},
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    dispatchEvent: () => false,
-  })) as unknown as typeof window.matchMedia;
-}
-
-describe("HC-03 Frontend Unit Tests", () => {
+describe("Lumera HC-03 Frontend Unit Tests", () => {
   beforeEach(() => {
     sessionStorage.clear();
     vi.restoreAllMocks();
   });
+
   afterEach(() => {
     cleanup();
   });
 
-  it("renders synthetic-data login screen when unauthenticated", () => {
+  it("renders Lumera Botanical Light landing page without staff role cards", () => {
     render(<App />);
-    expect(screen.getByRole("heading", { name: /Predict risk earlier/i })).toBeInTheDocument();
-    expect(screen.getAllByText(/Chandrapuri District Hospital/i).length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: /Open care workbench/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Explore post-discharge risk through calibrated clinical intelligence/i })).toBeInTheDocument();
+    expect(screen.getAllByText(/LUM/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: /Workspace|Enter Lumera/i }).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Nurse Priya/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Enter Workbench as Role/i)).not.toBeInTheDocument();
   });
 
   it("renders SimpleBars with accessible list items and handles empty state", () => {
@@ -65,26 +33,11 @@ describe("HC-03 Frontend Unit Tests", () => {
     expect(screen.getByText(/No records for selected cohort/i)).toBeInTheDocument();
   });
 
-  it("allows changing demo role on login form", () => {
-    render(<App />);
-    const select = screen.getByLabelText(/Enter Workbench as Role/i) as HTMLSelectElement;
-    fireEvent.change(select, { target: { value: "admin" } });
-    expect(select.value).toBe("admin");
-  });
-
-  it("renders RecoveryMonitoringPage and AgentActivityPage cleanly", () => {
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={qc}>
-        <AuthProvider>
-          <ToastProvider>
-            <RecoveryMonitoringPage selectedWeek="2025-11-24" />
-            <AgentActivityPage />
-          </ToastProvider>
-        </AuthProvider>
-      </QueryClientProvider>
-    );
-    expect(screen.getAllByText(/Enrolled patients/i).length).toBeGreaterThan(0);
-    expect(screen.getByText(/Care Coordination Agent Execution Log/i)).toBeInTheDocument();
+  it("renders ConnectedCarePage as Planned Integration without fabricated live readings", () => {
+    render(<ConnectedCarePage />);
+    expect(screen.getByText(/Planned Integration — Hardware Not Implemented Yet/i)).toBeInTheDocument();
+    expect(screen.getByText(/Heart Rate/i)).toBeInTheDocument();
+    expect(screen.getByText(/Blood Pressure/i)).toBeInTheDocument();
+    expect(screen.getByText(/No Live Hardware Connected/i)).toBeInTheDocument();
   });
 });

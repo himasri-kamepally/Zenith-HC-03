@@ -9,10 +9,60 @@ import {
 } from "../api/client";
 import type { AuthUser, LoginResponse } from "../api/types";
 
+const OFFLINE_ROLE_DIRECTORY: Record<string, Omit<AuthUser, "offlineMode">> = {
+  coordinator: {
+    username: "coordinator",
+    display_name: "Maya (Care Coordinator)",
+    role: "care_coordinator",
+    permissions: ["read", "worklist:write", "workflow:write", "staff:assign", "impact:run"],
+  },
+  nurse1: {
+    username: "nurse1",
+    display_name: "Nurse Priya (Nurse-1)",
+    role: "nurse",
+    permissions: ["read", "workflow:write", "intervention:complete"],
+  },
+  pharmacist1: {
+    username: "pharmacist1",
+    display_name: "Dr. Arjun (Pharmacist-1)",
+    role: "pharmacist",
+    permissions: ["read", "workflow:write", "intervention:approve", "intervention:complete"],
+  },
+  reviewer: {
+    username: "reviewer",
+    display_name: "Dr. Rao (Clinical Reviewer)",
+    role: "clinical_reviewer",
+    permissions: ["read", "workflow:write", "intervention:approve", "worklist:approve", "audit:read"],
+  },
+  admin: {
+    username: "admin",
+    display_name: "Hospital Admin",
+    role: "admin",
+    permissions: [
+      "read", "worklist:write", "worklist:approve", "workflow:write",
+      "staff:assign", "intervention:approve", "intervention:complete",
+      "config:write", "audit:read", "demo:reset", "impact:run",
+    ],
+  },
+};
+
+export const ROLE_HOME_PATH: Record<string, string> = {
+  care_coordinator: "/dashboard",
+  nurse: "/call-list",
+  pharmacist: "/staff",
+  clinical_reviewer: "/agent-activity",
+  admin: "/config",
+};
+
+export function roleHomePath(role?: string | null): string {
+  return (role && ROLE_HOME_PATH[role]) || "/dashboard";
+}
+
 interface AuthCtx {
   user: AuthUser | null;
-  login: (username: string, password: string) => Promise<void>;
-  demoLogin: (username: string) => Promise<void>;
+  login: (username: string, password: string) => Promise<AuthUser>;
+  demoLogin: (username: string) => Promise<AuthUser>;
+  enterOfflineRole: (username: string) => void;
   logout: () => void;
   hasPermission: (perm: string) => boolean;
 }
@@ -39,31 +89,45 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     registerUnauthorizedHandler(logout);
   }, [logout]);
 
-  const _storeSessionFromResponse = (res: LoginResponse) => {
-    const u: AuthUser = {
-      username: res.username,
-      display_name: res.display_name,
-      role: res.role,
-      permissions: res.permissions,
-    };
-    setStoredSession(res.access_token, JSON.stringify(u));
-    setUser(u);
-  };
-
   const login = useCallback(async (username: string, password: string) => {
     const res = await apiRequest<LoginResponse>("/api/v1/auth/login", {
       method: "POST",
       body: JSON.stringify({ username, password }),
     });
-    _storeSessionFromResponse(res);
+    const u: AuthUser = {
+      username: res.username,
+      display_name: res.display_name,
+      role: res.role,
+      permissions: res.permissions,
+      offlineMode: false,
+    };
+    setStoredSession(res.access_token, JSON.stringify(u));
+    setUser(u);
+    return u;
   }, []);
 
   const demoLogin = useCallback(async (username: string) => {
     const res = await apiRequest<LoginResponse>("/api/v1/auth/demo-login", {
       method: "POST",
-      body: JSON.stringify({ username, password: "" }),
+      body: JSON.stringify({ username }),
     });
-    _storeSessionFromResponse(res);
+    const u: AuthUser = {
+      username: res.username,
+      display_name: res.display_name,
+      role: res.role,
+      permissions: res.permissions,
+      offlineMode: false,
+    };
+    setStoredSession(res.access_token, JSON.stringify(u));
+    setUser(u);
+    return u;
+  }, []);
+
+  const enterOfflineRole = useCallback((username: string) => {
+    const base = OFFLINE_ROLE_DIRECTORY[username] || OFFLINE_ROLE_DIRECTORY.coordinator;
+    const u: AuthUser = { ...base, offlineMode: true };
+    setStoredSession("offline-readonly-session", JSON.stringify(u));
+    setUser(u);
   }, []);
 
   const hasPermission = useCallback(
@@ -72,7 +136,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   return (
-    <AuthContext.Provider value={{ user, login, demoLogin, logout, hasPermission }}>
+    <AuthContext.Provider value={{ user, login, demoLogin, enterOfflineRole, logout, hasPermission }}>
       {children}
     </AuthContext.Provider>
   );

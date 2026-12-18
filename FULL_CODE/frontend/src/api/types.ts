@@ -3,6 +3,7 @@ export interface AuthUser {
   display_name: string;
   role: string;
   permissions: string[];
+  offlineMode?: boolean;
 }
 
 export interface LoginResponse extends AuthUser {
