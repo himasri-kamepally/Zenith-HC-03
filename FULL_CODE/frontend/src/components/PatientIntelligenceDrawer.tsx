@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { X, AlertTriangle, CheckCircle2, Info, ChevronDown } from "lucide-react";
 import { apiRequest, ApiError } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
+import { AnatomyFocusViewer } from "./AnatomyFocusViewer";
 
 interface DrawerProps {
   encounterId: string | null;
@@ -110,9 +112,15 @@ export const PatientIntelligenceDrawer: React.FC<DrawerProps> = ({ encounterId, 
   const aiSynth = ex?.explanations?.ai_synthesis;
   const existingOutcome = d?.post_discharge_outcome;
 
-  return (
-    <div className="drawer-backdrop" role="dialog" aria-modal="true" aria-label="Patient Care Summary">
-      <div className="drawer">
+  return createPortal(
+    <div
+      className="modal-center-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Patient Care Summary"
+      onClick={onClose}
+    >
+      <div className="modal-center" onClick={(e) => e.stopPropagation()}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", borderBottom: "1px solid var(--border)", paddingBottom: 12 }}>
           <div>
             <div className="mono" style={{ fontSize: 12, color: "var(--teal-700)", fontWeight: 700 }}>
@@ -168,6 +176,16 @@ export const PatientIntelligenceDrawer: React.FC<DrawerProps> = ({ encounterId, 
                 </ul>
               )}
             </section>
+
+            <AnatomyFocusViewer
+              dxCode={cleaned.primary_dx_norm || obs.primary_dx_code_raw}
+              department={obs.department}
+              procedures={obs.procedures}
+              categoryCode={clinCat?.category_code}
+              categoryLabel={clinCat?.category_label}
+              riskScore={Number(calRisk || 0)}
+              compact
+            />
 
             {/* Question 2: Why has this patient been prioritized? */}
             <section className="panel" style={{ padding: "14px 16px" }}>
@@ -450,6 +468,7 @@ export const PatientIntelligenceDrawer: React.FC<DrawerProps> = ({ encounterId, 
           </>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import App from "./App";
 import { SimpleBars } from "./components/SimpleBars";
+import { AnatomyFocusViewer, resolveAnatomyFocus } from "./components/AnatomyFocusViewer";
 import { ConnectedCarePage } from "./pages/ConnectedCarePage";
 import { isPathAllowedForRole, roleHomePath } from "./context/AuthContext";
 
@@ -60,5 +61,26 @@ describe("Lumera HC-03 Frontend Unit Tests", () => {
 
     expect(isPathAllowedForRole("admin", "/config")).toBe(true);
     expect(isPathAllowedForRole("admin", "/audit")).toBe(true);
+  });
+
+  it("maps ICD-10 diagnosis and surgical procedures to the correct human anatomy site", () => {
+    expect(resolveAnatomyFocus({ dxCode: "T81.3", department: "Surgery", procedures: "Laparotomy" }).id).toBe("abdomen_surgical");
+    expect(resolveAnatomyFocus({ dxCode: "I50.0", department: "Cardiology" }).id).toBe("cardiac");
+    expect(resolveAnatomyFocus({ dxCode: "S72.0", department: "Orthopaedics" }).id).toBe("ortho_hip");
+
+    render(
+      <AnatomyFocusViewer
+        dxCode="T81.3"
+        department="Surgery"
+        procedures="Emergency laparotomy"
+        categoryCode="SURGICAL_OPERATION"
+        categoryLabel="Operation / Surgical Care"
+        riskScore={0.39}
+        compact
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "2D body map" }));
+    expect(screen.getByRole("img", { name: /Abdomen & Operative Site/i })).toBeInTheDocument();
+    expect(screen.getByText(/Operative \/ High Attention/i)).toBeInTheDocument();
   });
 });
