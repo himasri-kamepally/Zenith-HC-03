@@ -566,14 +566,20 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
       )}
 
       {callReviewRow && (
-        <div className="drawer-backdrop" role="dialog" aria-modal="true" aria-label="Call Review and AI Analysis">
-          <div className="drawer" style={{ maxWidth: 560 }}>
+        <div
+          className="modal-center-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Call Review and AI Analysis"
+          onClick={() => setCallReviewRow(null)}
+        >
+          <div className="modal-center" onClick={(e) => e.stopPropagation()}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", borderBottom: "1px solid var(--border)", paddingBottom: 12 }}>
               <div>
                 <div className="mono" style={{ fontSize: 12, color: "var(--teal-700)", fontWeight: 700 }}>
                   {callReviewRow.primary_encounter_id} · {callReviewRow.call_tier || "P2"} · {(callReviewRow.calibrated_risk_score * 100).toFixed(1)}% Risk
                 </div>
-                <h2 style={{ margin: "2px 0 0", fontSize: 18 }}>AI Selection Rationale &amp; Call Log</h2>
+                <h2 style={{ margin: "2px 0 0", fontSize: 20 }}>AI Selection Rationale &amp; Call Log</h2>
               </div>
               <button type="button" className="btn btn-sm" onClick={() => setCallReviewRow(null)}>
                 <X size={14} /> Close
@@ -607,89 +613,93 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
               </div>
             </div>
 
-            <AnatomyFocusViewer
-              dxCode={reviewDetailQ.data?.cleaned_values?.primary_dx_norm || reviewDetailQ.data?.source_observations?.primary_dx_code_raw}
-              department={reviewDetailQ.data?.source_observations?.department}
-              procedures={reviewDetailQ.data?.source_observations?.procedures}
-              categoryCode={callReviewRow.clinical_risk_category_code}
-              categoryLabel={callReviewRow.clinical_risk_category}
-              riskScore={Number(callReviewRow.calibrated_risk_score || 0)}
-              compact
-            />
+            <div className="grid-2" style={{ gap: 16, alignItems: "start" }}>
+              <AnatomyFocusViewer
+                dxCode={reviewDetailQ.data?.cleaned_values?.primary_dx_norm || reviewDetailQ.data?.source_observations?.primary_dx_code_raw}
+                department={reviewDetailQ.data?.source_observations?.department}
+                procedures={reviewDetailQ.data?.source_observations?.procedures}
+                categoryCode={callReviewRow.clinical_risk_category_code}
+                categoryLabel={callReviewRow.clinical_risk_category}
+                riskScore={Number(callReviewRow.calibrated_risk_score || 0)}
+                compact
+              />
 
-            <div className="glass-accent" style={{ padding: "12px 14px", fontSize: 12.5, display: "flex", flexDirection: "column", gap: 6 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <strong>Why Selected (AI Clinical Analysis)</strong>
-                <span className="badge badge-neutral mono" style={{ fontSize: 10 }}>
-                  {reviewExpQ.data?.explanations?.ai_synthesis?.analysis_source === "groq_llm_grounded"
-                    ? `Groq · ${reviewExpQ.data.explanations.ai_synthesis.model}`
-                    : "TreeSHAP Grounded"}
-                </span>
-              </div>
-              {(reviewExpQ.isLoading || !reviewExpQ.data) ? (
-                <div style={{ color: "var(--ink-muted)" }}>{callReviewRow.concise_risk_factors || "Loading explanation..."}</div>
-              ) : (
-                <>
-                  <div style={{ fontWeight: 500, color: "var(--soot)" }}>
-                    {reviewExpQ.data?.explanations?.ai_synthesis?.why_high_risk || callReviewRow.concise_risk_factors}
+              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                <div className="glass-accent" style={{ padding: "12px 14px", fontSize: 12.5, display: "flex", flexDirection: "column", gap: 6 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <strong>Why Selected (AI Clinical Analysis)</strong>
+                    <span className="badge badge-neutral mono" style={{ fontSize: 10 }}>
+                      {reviewExpQ.data?.explanations?.ai_synthesis?.analysis_source === "groq_llm_grounded"
+                        ? `Groq · ${reviewExpQ.data.explanations.ai_synthesis.model}`
+                        : "TreeSHAP Grounded"}
+                    </span>
                   </div>
-                  {(reviewExpQ.data?.explanations?.ai_clinical_notes?.risk_factor_points || []).length > 0 && (
-                    <ul style={{ margin: "2px 0 0 16px", padding: 0, fontSize: 12, color: "var(--ink-secondary)" }}>
-                      {reviewExpQ.data.explanations.ai_clinical_notes.risk_factor_points.slice(0, 3).map((pt: string, i: number) => (
-                        <li key={i}>{pt}</li>
-                      ))}
-                    </ul>
+                  {(reviewExpQ.isLoading || !reviewExpQ.data) ? (
+                    <div style={{ color: "var(--ink-muted)" }}>{callReviewRow.concise_risk_factors || "Loading explanation..."}</div>
+                  ) : (
+                    <>
+                      <div style={{ fontWeight: 500, color: "var(--soot)" }}>
+                        {reviewExpQ.data?.explanations?.ai_synthesis?.why_high_risk || callReviewRow.concise_risk_factors}
+                      </div>
+                      {(reviewExpQ.data?.explanations?.ai_clinical_notes?.risk_factor_points || []).length > 0 && (
+                        <ul style={{ margin: "2px 0 0 16px", padding: 0, fontSize: 12, color: "var(--ink-secondary)" }}>
+                          {reviewExpQ.data.explanations.ai_clinical_notes.risk_factor_points.slice(0, 3).map((pt: string, i: number) => (
+                            <li key={i}>{pt}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </>
                   )}
-                </>
-              )}
-            </div>
-
-            <div className="panel" style={{ padding: "14px 16px", display: "flex", flexDirection: "column", gap: 10 }}>
-              <h3 className="panel-title">Write Call Remark (For Follow-Up)</h3>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, fontSize: 12.5 }}>
-                <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                  <span>Follow-Up Call Status</span>
-                  <select className="select" value={callStatus} onChange={(e) => setCallStatus(e.target.value)}>
-                    <option value="follow_up_arranged">Follow-Up Arranged</option>
-                    <option value="contact_completed">Contact Completed</option>
-                    <option value="contact_attempted">No Answer / Retry Needed</option>
-                    <option value="escalate">Worsening Symptoms — Escalate</option>
-                    <option value="readmitted">Readmitted Unplanned (+1)</option>
-                  </select>
-                </label>
-                <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                  <span>Reported Symptom Status</span>
-                  <select className="select" value={symptomState} onChange={(e) => setSymptomState(e.target.value)}>
-                    <option value="improving">Improving</option>
-                    <option value="stable">Stable</option>
-                    <option value="worsening">Worsening</option>
-                  </select>
-                </label>
-              </div>
-              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5 }}>
-                <span>What the Patient / Family Spoke About (Follow-Up Review Note)</span>
-                <textarea
-                  className="input"
-                  rows={4}
-                  style={{ padding: 10, resize: "vertical" }}
-                  placeholder="Example: Spoke with patient son — mild wound tenderness but taking antibiotics; clinic wound check scheduled Friday 10 AM."
-                  value={spokenSummary}
-                  onChange={(e) => setSpokenSummary(e.target.value)}
-                />
-              </label>
-              {interventionByEnc[callReviewRow.primary_encounter_id]?.notes && (
-                <div className="glass-subtle" style={{ padding: "8px 10px", fontSize: 12 }}>
-                  <strong>Previous Call Notes:</strong> {interventionByEnc[callReviewRow.primary_encounter_id].notes}
                 </div>
-              )}
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={saveCallReviewMut.isPending}
-                onClick={() => saveCallReviewMut.mutate()}
-              >
-                {saveCallReviewMut.isPending ? "Saving..." : "Save Remark & Follow-Up"}
-              </button>
+
+                <div className="panel" style={{ padding: "14px 16px", display: "flex", flexDirection: "column", gap: 10 }}>
+                  <h3 className="panel-title">Write Call Remark (For Follow-Up)</h3>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, fontSize: 12.5 }}>
+                    <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                      <span>Follow-Up Call Status</span>
+                      <select className="select" value={callStatus} onChange={(e) => setCallStatus(e.target.value)}>
+                        <option value="follow_up_arranged">Follow-Up Arranged</option>
+                        <option value="contact_completed">Contact Completed</option>
+                        <option value="contact_attempted">No Answer / Retry Needed</option>
+                        <option value="escalate">Worsening Symptoms — Escalate</option>
+                        <option value="readmitted">Readmitted Unplanned (+1)</option>
+                      </select>
+                    </label>
+                    <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                      <span>Reported Symptom Status</span>
+                      <select className="select" value={symptomState} onChange={(e) => setSymptomState(e.target.value)}>
+                        <option value="improving">Improving</option>
+                        <option value="stable">Stable</option>
+                        <option value="worsening">Worsening</option>
+                      </select>
+                    </label>
+                  </div>
+                  <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5 }}>
+                    <span>What the Patient / Family Spoke About (Follow-Up Review Note)</span>
+                    <textarea
+                      className="input"
+                      rows={3}
+                      style={{ padding: 10, resize: "vertical" }}
+                      placeholder="Example: Spoke with patient son — mild wound tenderness but taking antibiotics; clinic wound check scheduled Friday 10 AM."
+                      value={spokenSummary}
+                      onChange={(e) => setSpokenSummary(e.target.value)}
+                    />
+                  </label>
+                  {interventionByEnc[callReviewRow.primary_encounter_id]?.notes && (
+                    <div className="glass-subtle" style={{ padding: "8px 10px", fontSize: 12 }}>
+                      <strong>Previous Call Notes:</strong> {interventionByEnc[callReviewRow.primary_encounter_id].notes}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={saveCallReviewMut.isPending}
+                    onClick={() => saveCallReviewMut.mutate()}
+                  >
+                    {saveCallReviewMut.isPending ? "Saving..." : "Save Remark & Follow-Up"}
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </div>

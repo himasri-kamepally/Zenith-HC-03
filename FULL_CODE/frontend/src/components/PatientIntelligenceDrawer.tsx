@@ -112,8 +112,14 @@ export const PatientIntelligenceDrawer: React.FC<DrawerProps> = ({ encounterId, 
   const existingOutcome = d?.post_discharge_outcome;
 
   return (
-    <div className="drawer-backdrop" role="dialog" aria-modal="true" aria-label="Patient Care Summary">
-      <div className="drawer">
+    <div
+      className="modal-center-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Patient Care Summary"
+      onClick={onClose}
+    >
+      <div className="modal-center" onClick={(e) => e.stopPropagation()}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", borderBottom: "1px solid var(--border)", paddingBottom: 12 }}>
           <div>
             <div className="mono" style={{ fontSize: 12, color: "var(--teal-700)", fontWeight: 700 }}>
