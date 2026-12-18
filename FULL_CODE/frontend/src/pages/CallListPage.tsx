@@ -337,7 +337,7 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
                 <th>Priority</th>
                 <th>Patient &amp; Stay</th>
                 <th>30-Day Risk</th>
-                <th>Recorded Facts &amp; Model Drivers (Non-Causal)</th>
+                <th>Why Prioritized</th>
                 <th>Recommended Action</th>
                 <th>Assigned To</th>
                 <th>Review &amp; Safety</th>
@@ -383,14 +383,9 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
                           </div>
                         </div>
                       </td>
-                      <td style={{ maxWidth: 290, fontSize: 12.5, color: "var(--ink-secondary)" }}>
-                        {r.observed_clinical_facts && (
-                          <div style={{ fontSize: 11.5, color: "var(--ink-muted)", marginBottom: 2 }}>
-                            <strong>Facts:</strong> {r.observed_clinical_facts}
-                          </div>
-                        )}
+                      <td style={{ maxWidth: 270, fontSize: 12.5, color: "var(--ink-secondary)" }}>
                         <div style={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
-                          <strong>Drivers:</strong> {r.concise_risk_factors}
+                          {r.concise_risk_factors}
                         </div>
                       </td>
                       <td style={{ fontWeight: 600, fontSize: 12.5 }}>
@@ -398,7 +393,7 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
                       </td>
                       <td>
                         <span className={`badge ${deferred ? "badge-warn" : "badge-neutral"}`}>
-                          {deferred ? (String(r.assigned_staff_slot).includes("CAPACITY") ? "Deferred (Staff Cap)" : "Deferred (No Pharmacist)") : r.assigned_staff_slot}
+                          {deferred ? "Deferred (No Pharmacist)" : r.assigned_staff_slot}
                         </span>
                       </td>
                       <td>

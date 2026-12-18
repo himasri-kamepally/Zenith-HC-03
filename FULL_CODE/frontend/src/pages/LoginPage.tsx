@@ -1,510 +1,572 @@
-import React, { Suspense, lazy, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { motion, useInView, useReducedMotion, useScroll, useSpring, useTransform } from "framer-motion";
-import { ArrowRight, Check, Activity, ShieldCheck, Cpu, Watch, GitBranch, Smartphone, Lock } from "lucide-react";
-import { useAuth } from "../context/AuthContext";
-import { apiRequest, ApiError } from "../api/client";
+import React, { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { motion, useScroll, useSpring, useTransform } from "framer-motion";
+import {
+  Activity,
+  AlertTriangle,
+  ArrowDown,
+  ArrowRight,
+  Bell,
+  HeartPulse,
+  Lightbulb,
+  PhoneCall,
+  Smartphone,
+  UserCheck,
+  Watch,
+} from "lucide-react";
+import { roleHomePath, useAuth } from "../context/AuthContext";
 import { BrandLogo } from "../components/VisualWidgets";
-
-const Scene3D = lazy(() => import("../components/Scene3D"));
-
-const DEMO_ROLES = [
-  { username: "coordinator", title: "Maya", role: "Care coordinator", desc: "Builds Monday call lists, resolves duplicates, and balances nurse/pharmacist assignments." },
-  { username: "nurse1", title: "Nurse Priya", role: "Ward nurse", desc: "Reviews discharge summaries, conducts outreach calls, and schedules outpatient follow-ups." },
-  { username: "pharmacist1", title: "Dr. Arjun", role: "Hospital pharmacist", desc: "Performs medication reconciliation for polypharmacy discharges and high-risk regimens." },
-  { username: "reviewer", title: "Dr. Rao", role: "Clinical reviewer", desc: "Reviews safety escalations, signs off on weekly call lists, and inspects audit records." },
-  { username: "admin", title: "Hospital admin", role: "Operations administrator", desc: "Adjusts weekly outreach capacity, team availability, and configuration snapshots." },
-];
+import Grainient from "../components/reactbits/Grainient";
+import { BlurReveal, prefersReducedMotion, SplitTextReveal } from "../components/reactbits/MotionPrimitives";
+import {
+  HeroForecastVisual,
+  ScrollDriverBars,
+  ScrollFairnessBars,
+  ScrollFlowBackdrop,
+  ScrollRiskHistogram,
+} from "../components/ScrollVisuals";
 
 export const LoginPage: React.FC = () => {
-  const { login } = useAuth();
-  const [username, setUsername] = useState("coordinator");
-  const [password, setPassword] = useState("");
+  const { user, enterOfflineRole } = useAuth();
+  const navigate = useNavigate();
+  const pathwayRef = useRef<HTMLDivElement>(null);
+
   const [error, setError] = useState<string | null>(null);
+  const [backendDown, setBackendDown] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const reduced = prefersReducedMotion();
+  const canObserve = typeof IntersectionObserver !== "undefined";
 
-  const summaryQ = useQuery({
-    queryKey: ["public-summary"],
-    queryFn: () => apiRequest<any>("/api/v1/public/summary"),
-    retry: false,
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 24);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  const { scrollYProgress } = useScroll({
+    target: pathwayRef,
+    offset: ["start end", "center center"],
   });
+  const smoothPathway = useSpring(scrollYProgress, { stiffness: 120, damping: 24, restDelta: 0.001 });
+  const pathwayScale = useTransform(smoothPathway, [0, 1], reduced ? [1, 1] : [0.95, 1]);
+  const pathwayY = useTransform(smoothPathway, [0, 1], reduced ? [0, 0] : [24, 0]);
 
-  const pub = summaryQ.data;
-  const modelVersion = pub?.model_version || "Pending backend sync";
-  const capVal = pub?.weekly_outreach_capacity ?? 50;
-  const primaryScoreStr = typeof pub?.primary_score === "number" ? pub.primary_score.toFixed(4) : "—";
-  const baseScoreStr = typeof pub?.baseline_primary_score === "number" ? pub.baseline_primary_score.toFixed(4) : "—";
-  const eceStr = typeof pub?.ece === "number" ? pub.ece.toFixed(4) : "—";
-  const cohortCountStr = typeof pub?.n_test_encounters === "number" ? pub.n_test_encounters.toLocaleString() : "—";
-
-  const capabilities = [
-    {
-      num: "01",
-      title: "Calibrated Discharge Prediction",
-      desc: `CatBoostClassifier (${modelVersion}) trained on 20,044 synthetic discharges with ${pub?.n_features ?? 95} discharge-only features and zero target leakage.`,
-      stat: typeof pub?.primary_score === "number" ? `${primaryScoreStr} vs ${baseScoreStr} base` : "Verified offline",
-      bars: [68, 78, 86, 94],
-      accent: false,
-    },
-    {
-      num: "02",
-      title: "Out-of-Fold Platt Calibration",
-      desc: "5-fold patient-disjoint grouped Platt scaling on index stays aligns predicted risk to observed prevalence without altering patient rank order.",
-      stat: typeof pub?.ece === "number" ? `ECE ${eceStr} (26w OOS)` : "10-bin ECE calibrated",
-      bars: [88, 62, 41, 24],
-      accent: true,
-    },
-    {
-      num: "03",
-      title: "Nurse-Actionable TreeSHAP",
-      desc: "Raw log-odds attributions paired with original discharge values (medications, prior visits, follow-up status) and statistical-only caveats.",
-      stat: `${cohortCountStr} encounters`,
-      bars: [54, 72, 61, 83],
-      accent: false,
-    },
-    {
-      num: "04",
-      title: "Wearable & Check-in Continuity",
-      desc: "Native Android companion app verified on Fire-Boltt FB BSW052 BLE and Health Connect; feeds a separate operational priority layer.",
-      stat: "Frozen risk unchanged",
-      bars: [44, 58, 77, 90],
-      accent: true,
-    },
-    {
-      num: "05",
-      title: "Staff-Aware Agentic Replanning",
-      desc: `Deterministic 13-tool orchestrator enforces nurse/pharmacist weekly limits (${capVal}/wk cap) and defers safely when staff availability changes.`,
-      stat: "SHA-256 audit logged",
-      bars: [70, 64, 85, 96],
-      accent: false,
-    },
-  ];
-
-  const reducedMotion = Boolean(useReducedMotion());
-  const heroRef = useRef<HTMLElement>(null);
-  const heroInView = useInView(heroRef, { amount: 0.1 });
-
-  const previewRef = useRef<HTMLElement>(null);
-  const { scrollYProgress } = useScroll({ target: previewRef, offset: ["start end", "end start"] });
-  const smoothScroll = useSpring(scrollYProgress, { stiffness: 120, damping: 24, restDelta: 0.001 });
-  const previewRotateX = useTransform(smoothScroll, [0, 0.5, 1], reducedMotion ? [0, 0, 0] : [10, 0, -4]);
-  const previewScale = useTransform(smoothScroll, [0, 0.5, 1], reducedMotion ? [1, 1, 1] : [0.94, 1, 0.98]);
-  const previewY = useTransform(smoothScroll, [0, 0.5, 1], reducedMotion ? [0, 0, 0] : [28, 0, -14]);
-
-  const handlePasswordLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setLoading(true);
-    try {
-      await login(username, password);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.detail : "Unable to connect to local hospital backend.");
-    } finally {
-      setLoading(false);
+  const handleEnterDashboard = async () => {
+    if (user) {
+      navigate(roleHomePath(user.role));
+      return;
     }
+    navigate("/signin");
   };
 
-  const handleRoleShortcut = (selectedUser: string) => {
-    setUsername(selectedUser);
-    setPassword("");
-    setError(null);
-    document.getElementById("login-password")?.focus();
+  const handleOfflinePreview = () => {
+    enterOfflineRole("coordinator");
+    navigate("/dashboard");
   };
+
+  const reveal = (delay = 0) =>
+    reduced || !canObserve
+      ? {}
+      : {
+          initial: { opacity: 0, y: 28, scale: 0.94 },
+          whileInView: { opacity: 1, y: 0, scale: 1 },
+          viewport: { once: true, amount: 0.14 },
+          transition: { type: "spring" as const, stiffness: 220, damping: 22, delay },
+        };
 
   return (
-    <div className="bg-page bg-grain min-h-screen text-[#18324A] relative overflow-x-clip">
-      {/* 1. Floating Pill Navigation (glass-nav) */}
-      <div className="sticky top-4 z-30 px-4 sm:px-8 pt-4">
-        <header className="glass-nav max-w-6xl mx-auto rounded-full px-5 py-2.5 flex items-center justify-between gap-4 flex-wrap">
-          <div className="flex items-center gap-3">
-            <BrandLogo size={30} />
-            <div>
-              <div className="font-semibold text-[14px] leading-tight text-[#18324A]">
-                {pub?.hospital_name || "Chandrapuri District Hospital"}
-              </div>
-              <div className="text-[11.5px] text-[#526575]">HC-03 Readmission &amp; Continuity Workbench</div>
-            </div>
-          </div>
+    <div
+      id="top"
+      className="bg-dot-grain"
+      style={{
+        minHeight: "100vh",
+        position: "relative",
+        color: "var(--soot)",
+        backgroundColor: "#F2EFE2",
+        backgroundImage:
+          "radial-gradient(rgba(45, 53, 54, 0.045) 1px, transparent 0), linear-gradient(180deg, #F2EFE2 0%, #E7EFEA 28%, #E5EFF1 58%, #EAEFE8 82%, #F2EFE2 100%)",
+        backgroundSize: "24px 24px, 100% 100%",
+        overflowX: "clip",
+      }}
+    >
+      {/* Scroll-Driven Botanical Flow Lines & Gradient Blooms */}
+      <ScrollFlowBackdrop />
 
-          <nav aria-label="Landing sections" className="hidden md:flex items-center gap-6 text-[13.5px] font-medium text-[#526575]">
-            <a href="#capabilities" className="hover:text-[#18324A] transition-colors">Capabilities</a>
-            <a href="#preview" className="hover:text-[#18324A] transition-colors">Platform</a>
-            <a href="#roadmap" className="hover:text-[#18324A] transition-colors">Roadmap</a>
-            <a href="#roles" className="hover:text-[#18324A] transition-colors">Staff roles</a>
+      {/* Floating Top Navigation (2nd image alignment) */}
+      <header
+        className="glass-nav"
+        style={{
+          position: "fixed",
+          top: 14,
+          left: "50%",
+          transform: "translateX(-50%)",
+          width: "min(1200px, calc(100% - 32px))",
+          borderRadius: 999,
+          zIndex: 50,
+          boxShadow: scrolled ? "0 16px 38px -18px rgba(45, 53, 54, 0.16), inset 0 1px 0 rgba(255,255,255,0.92)" : undefined,
+        }}
+      >
+        <div style={{ padding: "8px 10px 8px 20px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
+          <a href="#top" style={{ display: "flex", alignItems: "center", gap: 10, textDecoration: "none" }}>
+            <BrandLogo size={26} />
+            <span className="mono" style={{ fontWeight: 700, fontSize: 13.5, color: "var(--soot)", letterSpacing: "0.14em" }}>
+              LUMERA
+            </span>
+          </a>
+
+          <nav className="botanical-nav-links mono" aria-label="Landing navigation" style={{ fontSize: 11.5, letterSpacing: "0.08em" }}>
+            <a href="#top" className="botanical-nav-link">HOME</a>
+            <a href="#intelligence" className="botanical-nav-link">INTELLIGENCE</a>
+            <a href="#platform" className="botanical-nav-link">PLATFORM</a>
+            <a href="#connected-care" className="botanical-nav-link">CONNECTED CARE</a>
           </nav>
 
-          <a href="#signin-form" className="btn btn-primary rounded-full px-5 py-2 text-[13px]">
-            Sign In <ArrowRight size={14} />
-          </a>
-        </header>
-      </div>
-
-      {/* 2. Hero Section with Lazy R3F Core */}
-      <section ref={heroRef} className="relative min-h-[88vh] flex items-center px-5 sm:px-8 py-12 overflow-hidden">
-        <Suspense fallback={null}>
-          <Scene3D inView={heroInView} reducedMotion={reducedMotion} />
-        </Suspense>
-
-        <div className="relative z-10 max-w-6xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-          {/* Left Hero Editorial Copy */}
-          <motion.div
-            initial={reducedMotion ? false : { opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45 }}
-            className="lg:col-span-7 flex flex-col gap-5"
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={handleEnterDashboard}
+            disabled={loading}
+            style={{ padding: "7px 16px" }}
           >
-            <div className="inline-flex items-center gap-2 self-start rounded-full glass-subtle px-3.5 py-1.5 text-[12px] font-medium text-[#287C78]">
-              <span className="w-2 h-2 rounded-full bg-[#287C78]" />
-              ZENITH&apos;26 HC-03 · Offline Synthetic Clinical Prototype
-            </div>
+            <ArrowRight size={13} />
+            <span>{loading ? "Opening..." : "Workspace"}</span>
+          </button>
+        </div>
+      </header>
 
-            <h1 className="font-editorial text-[clamp(44px,6vw,70px)] leading-[0.98] font-normal text-[#18324A] m-0">
-              Predict risk earlier.{" "}
-              <span className="italic text-terracotta-gradient">Make every call count.</span>
-            </h1>
+      {/* SCREEN 1: HERO (Seamless Botanical greenish-sage/mist Grainient background matching lower sections) */}
+      <section
+        style={{
+          minHeight: "100vh",
+          display: "flex",
+          flexDirection: "column",
+          justifyContent: "space-between",
+          padding: "88px 28px 18px",
+          position: "relative",
+          zIndex: 2,
+          overflow: "hidden",
+          background: "transparent",
+          color: "var(--soot)",
+        }}
+      >
+        {/* Live ReactBits Grainient WebGL2 Background using existing Botanical Palette (Plaster, Mist, Eucalyptus, Moss) */}
+        <div
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            inset: 0,
+            zIndex: 0,
+            pointerEvents: "none",
+            opacity: 0.78,
+            WebkitMaskImage: "linear-gradient(to bottom, black 82%, transparent 100%)",
+            maskImage: "linear-gradient(to bottom, black 82%, transparent 100%)",
+          }}
+        >
+          <Grainient
+            colors={["#F2EFE2", "#DCE6DF", "#B3C9D6", "#98AA9D", "#697C70"]}
+            angle={55}
+            flow={0.85}
+            silk={0.35}
+            grainAmount={0.07}
+            contrast={0.95}
+            saturation={0.92}
+          />
+        </div>
 
-            <p className="text-[16px] leading-relaxed text-[#526575] max-w-xl m-0">
-              Fifty outreach calls a week across two ward nurses and one pharmacist. We turn calibrated discharge predictions and post-discharge recovery signals into one clinician-reviewed Monday morning call list.
-            </p>
+        <div className="botanical-container" style={{ position: "relative", zIndex: 2, marginTop: "auto", marginBottom: "auto", width: "100%" }}>
+          <div className="grid-2" style={{ gap: 40, alignItems: "center" }}>
+            {/* Left: Clean editorial headline + Dual CTA pills */}
+            <div>
+              <h1
+                style={{
+                  margin: "0 0 28px",
+                  fontFamily: "'Instrument Serif', Georgia, serif",
+                  fontSize: "clamp(36px, 4.4vw, 58px)",
+                  fontWeight: 400,
+                  lineHeight: 1.06,
+                  letterSpacing: "-0.02em",
+                  color: "var(--soot)",
+                  maxWidth: 540,
+                }}
+              >
+                <SplitTextReveal text="Explore post-discharge risk through calibrated clinical intelligence." delay={0.05} />
+              </h1>
 
-            {error && (
-              <div className="banner banner-danger mb-0" role="alert">
-                {error}
-              </div>
-            )}
-
-            <form
-              id="signin-form"
-              onSubmit={handlePasswordLogin}
-              className="glass-panel rounded-[18px] p-4 flex flex-col gap-3 max-w-xl"
-            >
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <span className="text-[12.5px] font-semibold text-[#18324A] inline-flex items-center gap-1.5">
-                  <Lock size={13} className="text-[#287C78]" /> Staff Authentication Required
-                </span>
-                <span className="badge badge-neutral text-[11px]">
-                  Password required
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-end gap-2.5">
-                <label className="flex flex-col gap-1 text-[12px] font-medium text-[#526575] flex-1 min-w-[200px]">
-                  Enter Workbench as Role
-                  <select
-                    id="login-user"
-                    aria-label="Enter Workbench as Role"
-                    className="select"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
+              <BlurReveal delayMs={220}>
+                <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+                  <a
+                    href="#intelligence"
+                    className="btn btn-primary"
+                    style={{
+                      padding: "12px 22px",
+                      fontSize: 12,
+                      letterSpacing: "0.08em",
+                    }}
                   >
-                    {DEMO_ROLES.map((r) => (
-                      <option key={r.username} value={r.username}>
-                        {r.title} — {r.role}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    <ArrowDown size={14} />
+                    <span className="mono" style={{ fontWeight: 600 }}>EXPLORE INTELLIGENCE</span>
+                  </a>
+                  <button
+                    type="button"
+                    className="glass-panel"
+                    onClick={handleEnterDashboard}
+                    disabled={loading}
+                    style={{
+                      padding: "10px 18px",
+                      borderRadius: 999,
+                      cursor: "pointer",
+                      display: "inline-flex",
+                      flexDirection: "column",
+                      alignItems: "flex-start",
+                      textAlign: "left",
+                    }}
+                  >
+                    <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--soot)" }}>5,486 Encounters</span>
+                    <span className="mono" style={{ fontSize: 10.5, color: "var(--ink-muted)" }}>95 Signals · 50/wk Cap</span>
+                  </button>
+                </div>
+              </BlurReveal>
 
-                <label className="flex flex-col gap-1 text-[12px] font-medium text-[#526575] flex-1 min-w-[160px]">
-                  Role Password
-                  <input
-                    type="password"
-                    id="login-password"
-                    autoComplete="current-password"
-                    aria-label="Role Password"
-                    className="input"
-                    placeholder="Enter password..."
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
-                </label>
-
-                <button type="submit" className="btn btn-primary h-[39px] px-5" disabled={loading}>
-                  {loading ? "Signing in..." : "Open care workbench"} <ArrowRight size={14} />
-                </button>
-              </div>
-
-            </form>
-          </motion.div>
-
-          {/* Right Snapshot Brief Card (Strictly Backend-Fetched Non-PHI Metrics) */}
-          <motion.div
-            initial={reducedMotion ? false : { opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.08 }}
-            className="lg:col-span-5"
-          >
-            <div className="glass-panel rounded-[22px] p-6 flex flex-col gap-5">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <div className="text-[12px] font-medium text-[#526575]">Chandrapuri Snapshot Brief</div>
-                  <div className="font-editorial text-[26px] leading-tight text-[#18324A] mt-0.5">
-                    Monday Outreach Envelope
+              {error && (
+                <div className="banner banner-danger" role="alert" style={{ marginTop: 18, justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <AlertTriangle size={16} style={{ flexShrink: 0 }} />
+                    <span>{error}</span>
                   </div>
+                  {backendDown && (
+                    <button type="button" className="btn btn-sm" onClick={handleOfflinePreview}>
+                      Open Read-Only Offline Preview <ArrowRight size={13} />
+                    </button>
+                  )}
                 </div>
-                <span className="badge badge-teal">{modelVersion}</span>
-              </div>
-
-              <div className="flex items-center gap-5">
-                <svg width="96" height="96" viewBox="0 0 96 96" aria-hidden="true" className="shrink-0">
-                  <circle cx="48" cy="48" r="38" fill="none" stroke="rgba(24, 50, 74, 0.09)" strokeWidth="8" />
-                  <circle
-                    cx="48"
-                    cy="48"
-                    r="38"
-                    fill="none"
-                    stroke="#287C78"
-                    strokeWidth="8"
-                    strokeLinecap="round"
-                    strokeDasharray={2 * Math.PI * 38}
-                    strokeDashoffset={2 * Math.PI * 38 * 0.24}
-                    transform="rotate(-90 48 48)"
-                  />
-                  <text x="48" y="47" textAnchor="middle" fontSize="20" fontWeight="700" fill="#18324A" className="num">
-                    {capVal}
-                  </text>
-                  <text x="48" y="62" textAnchor="middle" fontSize="11" fill="#526575">
-                    calls/wk
-                  </text>
-                </svg>
-
-                <div className="flex-1 min-w-0">
-                  <div className="text-[12px] font-medium text-[#526575] mb-1.5">
-                    Post-discharge continuity layer
-                  </div>
-                  <svg viewBox="0 0 220 46" className="w-full h-[46px]" aria-hidden="true">
-                    <path
-                      d="M4 28 L34 28 L46 28 L55 11 L66 39 L77 18 L86 28 L128 28 L138 19 L147 34 L158 14 L168 28 L216 28"
-                      fill="none"
-                      stroke="#287C78"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                    <circle cx="158" cy="14" r="3.5" fill="#C96A52" />
-                  </svg>
-                  <div className="text-[11.5px] text-[#526575] mt-1">
-                    Live backend summary · {pub ? "Connected" : "Checking backend..."}
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2.5">
-                <div className="glass-subtle rounded-[12px] p-3">
-                  <div className="text-[11px] text-[#526575]">Test Cohort</div>
-                  <div className="text-[18px] font-semibold num text-[#18324A] mt-0.5">{cohortCountStr}</div>
-                </div>
-                <div className="glass-subtle rounded-[12px] p-3">
-                  <div className="text-[11px] text-[#526575]">26w OOS Score</div>
-                  <div className="text-[18px] font-semibold num text-[#287C78] mt-0.5">{primaryScoreStr}</div>
-                </div>
-                <div className="glass-subtle rounded-[12px] p-3">
-                  <div className="text-[11px] text-[#526575]">OOS ECE Error</div>
-                  <div className="text-[18px] font-semibold num text-[#C96A52] mt-0.5">{eceStr}</div>
-                </div>
-              </div>
+              )}
             </div>
-          </motion.div>
+
+            {/* Right: 30-Day Risk Trajectory & Uncertainty Fan Visual */}
+            <HeroForecastVisual />
+          </div>
+        </div>
+
+        {/* Giant Full-Width Display Wordmark aligned with container (PlayIQ scale) */}
+        <div className="botanical-container" style={{ position: "relative", zIndex: 2, marginTop: 12, width: "100%" }}>
+          <div
+            style={{
+              fontSize: "clamp(78px, 19.5vw, 268px)",
+              fontWeight: 800,
+              lineHeight: 0.78,
+              letterSpacing: "-0.048em",
+              textAlign: "left",
+              userSelect: "none",
+              width: "100%",
+              whiteSpace: "nowrap",
+            }}
+          >
+            <span style={{ color: "var(--soot)" }}>LUM</span>
+            <span style={{ color: "#B85D43" }}>ERA</span>
+          </div>
+          <div
+            className="mono"
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              gap: 16,
+              flexWrap: "wrap",
+              fontSize: 10.5,
+              letterSpacing: "0.14em",
+              color: "var(--ink-secondary)",
+              marginTop: 18,
+              paddingTop: 12,
+              borderTop: "1px solid var(--hairline)",
+            }}
+          >
+            <span>DISCHARGE ANALYSIS</span>
+            <span>FEATURE ENGINEERING</span>
+            <span>MODEL EVALUATION</span>
+            <span>50-PATIENT PRIORITY</span>
+          </div>
         </div>
       </section>
 
-      {/* 3. Capabilities / Intelligence Section */}
-      <section id="capabilities" className="max-w-6xl mx-auto px-5 sm:px-8 py-14">
-        <div className="mb-8 max-w-2xl">
-          <div className="text-[12px] font-semibold uppercase tracking-wider text-[#287C78]">
-            Clinical Intelligence Pipeline
-          </div>
-          <h2 className="font-editorial text-[36px] leading-tight text-[#18324A] mt-1 mb-2 font-normal">
-            Built for transparent scoring, calibrated priorities, and <span className="italic text-[#287C78]">human oversight.</span>
-          </h2>
-        </div>
+      {/* SCREEN 2 & 3: INTELLIGENCE (01 Predictive + 02 Explainable) */}
+      <section id="intelligence" style={{ padding: "88px 28px 40px", position: "relative", zIndex: 2 }}>
+        <div className="botanical-container">
+          <motion.div {...reveal(0)} style={{ marginBottom: 48 }}>
+            <div className="mono" style={{ fontSize: 11, fontWeight: 600, letterSpacing: "0.12em", color: "var(--ink-muted)", marginBottom: 8 }}>
+              INTELLIGENCE
+            </div>
+            <h2 className="font-display" style={{ margin: 0, fontSize: "clamp(36px, 4.5vw, 56px)", fontWeight: 400, lineHeight: 1.04 }}>
+              Five quiet capabilities,{" "}
+              <span style={{ fontStyle: "italic", color: "var(--moss)" }}>one clearer view.</span>
+            </h2>
+          </motion.div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {capabilities.map((cap) => (
-            <div
-              key={cap.num}
-              className={`${cap.accent ? "glass-accent" : "glass-panel"} rounded-[18px] p-5 flex flex-col justify-between gap-4`}
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  <span className="mono text-[12px] font-semibold text-[#C96A52]">{cap.num}</span>
-                  <span className="badge badge-neutral mono text-[11px]">{cap.stat}</span>
-                </div>
-                <h3 className="text-[16px] font-semibold text-[#18324A] mb-1.5 mt-0">{cap.title}</h3>
-                <p className="text-[13px] text-[#526575] m-0 leading-relaxed">{cap.desc}</p>
+          {/* 01 PREDICTIVE INTELLIGENCE */}
+          <div className="grid-2" style={{ gap: 48, alignItems: "center", marginBottom: 84 }}>
+            <motion.div {...reveal(0)}>
+              <div className="mono" style={{ fontSize: 11, fontWeight: 600, letterSpacing: "0.1em", color: "var(--ink-muted)", marginBottom: 10 }}>
+                01 &nbsp; PREDICTIVE INTELLIGENCE
               </div>
-              <div className="flex items-end gap-1.5 h-8 pt-2 border-t border-[#DCE5E8]" aria-hidden="true">
-                {cap.bars.map((val, idx) => (
-                  <div
-                    key={idx}
-                    className="flex-1 rounded-t"
-                    style={{
-                      height: `${Math.max(20, val)}%`,
-                      background: idx === cap.bars.length - 1 ? "#287C78" : "#B9D7E8",
-                    }}
-                  />
+              <h3 className="font-display" style={{ margin: "0 0 14px", fontSize: "clamp(28px, 3.4vw, 42px)", fontWeight: 400, lineHeight: 1.08 }}>
+                An estimate of 30-day unplanned readmission risk for every discharge.
+              </h3>
+              <p style={{ margin: 0, fontSize: 14.5, color: "var(--ink-secondary)", lineHeight: 1.65 }}>
+                A calibrated model reads each encounter and returns a probability a care team can reason about, not a black-box score.
+              </p>
+            </motion.div>
+
+            <motion.div className="glass-panel" {...reveal(0.1)} style={{ padding: 26, position: "relative" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 18 }}>
+                <span style={{ fontSize: 13.5, fontWeight: 600 }}>Risk distribution</span>
+                <span className="badge badge-neutral mono" style={{ fontSize: 10 }}>ILLUSTRATIVE</span>
+              </div>
+              <ScrollRiskHistogram />
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11.5, color: "var(--ink-muted)", marginTop: 6 }}>
+                <span>Lower</span>
+                <span>Predicted probability</span>
+                <span>Higher</span>
+              </div>
+
+              <div className="glass-panel" style={{ position: "absolute", left: -14, bottom: -16, padding: "10px 16px" }}>
+                <div style={{ fontSize: 10.5, color: "var(--ink-muted)" }}>Horizon</div>
+                <div className="font-display" style={{ fontSize: 20, color: "var(--moss)" }}>30 days</div>
+              </div>
+            </motion.div>
+          </div>
+
+          {/* 02 EXPLAINABLE RISK */}
+          <div className="grid-2" style={{ gap: 48, alignItems: "center", marginBottom: 84 }}>
+            <motion.div className="glass-panel" {...reveal(0)} style={{ padding: 26 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 18 }}>
+                <span style={{ fontSize: 13.5, fontWeight: 600 }}>Why this estimate</span>
+                <span className="badge badge-neutral mono" style={{ fontSize: 10 }}>ILLUSTRATIVE</span>
+              </div>
+              <ScrollDriverBars />
+              <div style={{ marginTop: 16, paddingTop: 12, borderTop: "1px solid var(--hairline)", fontSize: 11.5, color: "var(--ink-muted)" }}>
+                Drivers describe statistical associations, not proof of causation.
+              </div>
+            </motion.div>
+
+            <motion.div {...reveal(0.1)}>
+              <div className="mono" style={{ fontSize: 11, fontWeight: 600, letterSpacing: "0.1em", color: "var(--ink-muted)", marginBottom: 10 }}>
+                02 &nbsp; EXPLAINABLE RISK
+              </div>
+              <h3 className="font-display" style={{ margin: "0 0 14px", fontSize: "clamp(28px, 3.4vw, 42px)", fontWeight: 400, lineHeight: 1.08 }}>
+                Each number arrives with its reasons.
+              </h3>
+              <p style={{ margin: 0, fontSize: 14.5, color: "var(--ink-secondary)", lineHeight: 1.65 }}>
+                Individual risk drivers show which features moved an estimate up or down, so care teams can question a prediction rather than simply accept it.
+              </p>
+            </motion.div>
+          </div>
+
+          {/* SCREEN 4: 03 (50) + 04 FAIRNESS + 05 CARE COORDINATION */}
+          <motion.div className="glass-panel" {...reveal(0)} style={{ padding: "28px 34px", marginBottom: 20, display: "flex", alignItems: "center", gap: 36, flexWrap: "wrap" }}>
+            <div className="font-display" style={{ fontSize: "clamp(56px, 7vw, 84px)", lineHeight: 0.9, color: "var(--moss)" }}>
+              50
+            </div>
+            <div style={{ flex: "1 1 320px" }}>
+              <div className="mono" style={{ fontSize: 11, fontWeight: 600, color: "var(--ink-muted)", marginBottom: 6 }}>
+                03 &nbsp; WEEKLY PRIORITIZATION
+              </div>
+              <h3 className="font-display" style={{ margin: "0 0 8px", fontSize: "clamp(24px, 3vw, 34px)", fontWeight: 400 }}>
+                A weekly outreach list sized to your team.
+              </h3>
+              <p style={{ margin: 0, fontSize: 14, color: "var(--ink-secondary)", lineHeight: 1.6 }}>
+                Each week the fifty highest-priority unique patients are surfaced in order, matching the calls a coordination team can actually make.
+              </p>
+            </div>
+          </motion.div>
+
+          <div className="grid-2" style={{ gap: 20 }}>
+            <motion.div className="glass-panel" {...reveal(0.05)} style={{ padding: 28 }}>
+              <div className="mono" style={{ fontSize: 11, fontWeight: 600, color: "var(--ink-muted)", marginBottom: 10 }}>
+                04 &nbsp; FAIRNESS MONITORING
+              </div>
+              <h3 className="font-display" style={{ margin: "0 0 10px", fontSize: 28, fontWeight: 400, lineHeight: 1.1 }}>
+                Performance checked across the people it serves.
+              </h3>
+              <p style={{ margin: "0 0 18px", fontSize: 13.5, color: "var(--ink-secondary)", lineHeight: 1.6 }}>
+                Model behaviour is evaluated across age, sex and payer groups so gaps are seen rather than assumed away.
+              </p>
+              <ScrollFairnessBars />
+            </motion.div>
+
+            <motion.div className="glass-panel" {...reveal(0.1)} style={{ padding: 28 }}>
+              <div className="mono" style={{ fontSize: 11, fontWeight: 600, color: "var(--ink-muted)", marginBottom: 10 }}>
+                05 &nbsp; CARE COORDINATION
+              </div>
+              <h3 className="font-display" style={{ margin: "0 0 10px", fontSize: 28, fontWeight: 400, lineHeight: 1.1 }}>
+                Insight that supports people, never replaces them.
+              </h3>
+              <p style={{ margin: "0 0 18px", fontSize: 13.5, color: "var(--ink-secondary)", lineHeight: 1.6 }}>
+                Predictions inform human-reviewed follow-up planning. Clinicians decide what happens next.
+              </p>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
+                {[
+                  { icon: Lightbulb, label: "Insight" },
+                  { icon: UserCheck, label: "Human review" },
+                  { icon: PhoneCall, label: "Follow-up" },
+                ].map((s) => {
+                  const Icon = s.icon;
+                  return (
+                    <div key={s.label} className="glass-subtle" style={{ padding: "14px 10px", textAlign: "center" }}>
+                      <Icon size={16} style={{ color: "var(--moss)", marginBottom: 6 }} />
+                      <div style={{ fontSize: 12.5, fontWeight: 600 }}>{s.label}</div>
+                    </div>
+                  );
+                })}
+              </div>
+            </motion.div>
+          </div>
+        </div>
+      </section>
+
+      {/* SCREEN 5: PLATFORM PATHWAY */}
+      <section id="platform" style={{ padding: "88px 28px", position: "relative", zIndex: 2 }}>
+        <div className="botanical-container">
+          <motion.div {...reveal(0)} style={{ textAlign: "center", marginBottom: 36 }}>
+            <div className="mono" style={{ fontSize: 11, fontWeight: 600, letterSpacing: "0.12em", color: "var(--ink-muted)", marginBottom: 10 }}>
+              PLATFORM
+            </div>
+            <h2 className="font-display" style={{ margin: "0 0 12px", fontSize: "clamp(36px, 4.4vw, 54px)", fontWeight: 400, lineHeight: 1.04 }}>
+              A calm workspace for a{" "}
+              <span style={{ fontStyle: "italic", color: "var(--moss)" }}>careful decision.</span>
+            </h2>
+            <p style={{ margin: "0 auto", fontSize: 14.5, color: "var(--ink-secondary)", maxWidth: 540, lineHeight: 1.6 }}>
+              The dashboard keeps to what a coordination team needs: who is at risk, why, and who to review first.
+            </p>
+          </motion.div>
+
+          <div ref={pathwayRef}>
+            <motion.div className="glass-panel" style={{ padding: 24, scale: pathwayScale, y: pathwayY }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 18, flexWrap: "wrap", gap: 10 }}>
+                <span className="mono" style={{ fontSize: 11, fontWeight: 600, color: "var(--ink-muted)", letterSpacing: "0.08em" }}>
+                  DISCHARGE-TO-30-DAY CARE PATHWAY
+                </span>
+                <span className="badge badge-neutral mono" style={{ fontSize: 10 }}>CLINICAL WORKFLOW</span>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 12 }}>
+                {[
+                  { tag: "DAY 0", title: "Hospital Discharge", desc: "Labs, diagnoses & stay history captured" },
+                  { tag: "SCORE", title: "Risk Estimate", desc: "Calibrated 30-day unplanned probability" },
+                  { tag: "TOP 50", title: "Weekly Call List", desc: "Prioritized within team outreach capacity" },
+                  { tag: "DAYS 1–30", title: "Clinician Outreach", desc: "Staff-approved follow-up & review" },
+                ].map((step) => (
+                  <div key={step.tag} className="glass-subtle" style={{ padding: 18, background: "rgba(255, 255, 255, 0.72)" }}>
+                    <div className="mono" style={{ fontSize: 10.5, fontWeight: 600, color: "var(--moss)", marginBottom: 6 }}>
+                      {step.tag}
+                    </div>
+                    <div style={{ fontSize: 15.5, fontWeight: 600, color: "var(--soot)" }}>{step.title}</div>
+                    <p style={{ margin: "6px 0 0", fontSize: 12.5, color: "var(--ink-secondary)", lineHeight: 1.5 }}>{step.desc}</p>
+                  </div>
                 ))}
               </div>
-            </div>
-          ))}
+            </motion.div>
+          </div>
         </div>
       </section>
 
-      {/* 4. Platform Preview Section with Spring Scroll Tilt */}
-      <section ref={previewRef} id="preview" className="max-w-6xl mx-auto px-5 sm:px-8 py-12">
-        <div className="text-center max-w-2xl mx-auto mb-8">
-          <div className="text-[12px] font-semibold uppercase tracking-wider text-[#287C78]">Unified Workflow</div>
-          <h2 className="font-editorial text-[36px] leading-tight text-[#18324A] mt-1 mb-2 font-normal">
-            Predict before discharge. Monitor after. Adapt safely.
-          </h2>
-        </div>
+      {/* SCREEN 6: CONNECTED CARE (PLANNED) */}
+      <section id="connected-care" style={{ padding: "80px 28px", position: "relative", zIndex: 2 }}>
+        <div className="botanical-container">
+          <div className="grid-2" style={{ gap: 40, alignItems: "center" }}>
+            <motion.div {...reveal(0)}>
+              <div className="chapter-tag" style={{ textTransform: "none", letterSpacing: "0.01em", fontFamily: "var(--font-sans)" }}>
+                <span style={{ width: 6, height: 6, borderRadius: 99, background: "var(--moss)" }} />
+                Planned integration — Coming in a future phase
+              </div>
+              <h2 className="font-display" style={{ margin: "0 0 14px", fontSize: "clamp(34px, 4.2vw, 50px)", fontWeight: 400, lineHeight: 1.04 }}>
+                Beyond discharge.
+                <br />
+                <span style={{ fontStyle: "italic", color: "var(--moss)" }}>Connected care.</span>
+              </h2>
+              <p style={{ margin: "0 0 24px", fontSize: 14.5, color: "var(--ink-secondary)", lineHeight: 1.65 }}>
+                Today, Lumera scores readmission risk strictly from verified hospital discharge records. In a future phase, we plan to support optional post-discharge smartwatch and mobile health signals as a separate monitoring module—never mixed into the discharge-time model without clinical validation.
+              </p>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-8">
-          {[
-            { icon: Cpu, label: "1. Discharge Scoring", detail: "95 clean features + duplicate collapse" },
-            { icon: Activity, label: `2. ${capVal}-Patient Queue`, detail: "Nurse & pharmacist workload limits" },
-            { icon: Watch, label: "3. Recovery Signals", detail: "FB BSW052 BLE + synthetic drift" },
-            { icon: ShieldCheck, label: "4. Reviewer Sign-Off", detail: "Safe deferral & SHA-256 audit log" },
-          ].map((step) => {
-            const Icon = step.icon;
-            return (
-              <div key={step.label} className="glass-subtle rounded-[14px] p-4 flex items-start gap-3">
-                <span className="p-2 rounded-lg bg-[#E3EFF5] text-[#287C78] shrink-0">
-                  <Icon size={16} />
-                </span>
-                <div>
-                  <div className="text-[13px] font-semibold text-[#18324A]">{step.label}</div>
-                  <div className="text-[12px] text-[#526575] mt-0.5">{step.detail}</div>
+              <div className="grid-2" style={{ gap: 12 }}>
+                {[
+                  { icon: HeartPulse, title: "Heart rate monitoring", desc: "Resting and recovery trend signals" },
+                  { icon: Activity, title: "Blood pressure readings", desc: "Where supported by patient devices" },
+                  { icon: Watch, title: "Activity & movement trends", desc: "Early mobility changes after discharge" },
+                  { icon: Bell, title: "Follow-up alerts", desc: "Clinician-reviewed coordination prompts" },
+                ].map((c) => {
+                  const Icon = c.icon;
+                  return (
+                    <div key={c.title} className="glass-panel" style={{ padding: 14 }}>
+                      <Icon size={16} style={{ color: "var(--moss)", marginBottom: 6 }} />
+                      <div style={{ fontSize: 13.5, fontWeight: 600 }}>{c.title}</div>
+                      <div style={{ fontSize: 12, color: "var(--ink-muted)", marginTop: 2 }}>{c.desc}</div>
+                    </div>
+                  );
+                })}
+              </div>
+            </motion.div>
+
+            <motion.div className="glass-panel" {...reveal(0.1)} style={{ padding: 26 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20, flexWrap: "wrap", gap: 8 }}>
+                <span style={{ fontSize: 14, fontWeight: 600 }}>Future Post-Discharge Architecture</span>
+                <span className="badge badge-neutral mono" style={{ fontSize: 10 }}>NOT YET IMPLEMENTED</span>
+              </div>
+
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 18 }}>
+                <div className="glass-subtle" style={{ flex: 1, padding: 14, textAlign: "center" }}>
+                  <Watch size={17} style={{ color: "var(--soot)", marginBottom: 4 }} />
+                  <div style={{ fontSize: 13, fontWeight: 600 }}>Wearable</div>
+                  <div style={{ fontSize: 11.5, color: "var(--ink-muted)" }}>Optional opt-in</div>
+                </div>
+                <div style={{ textAlign: "center", color: "var(--ink-muted)" }}>
+                  <Smartphone size={15} />
+                  <div className="mono" style={{ fontSize: 9.5, marginTop: 2 }}>MOBILE SYNC</div>
+                </div>
+                <div className="glass-subtle" style={{ flex: 1, padding: 14, textAlign: "center" }}>
+                  <UserCheck size={17} style={{ color: "var(--moss)", marginBottom: 4 }} />
+                  <div style={{ fontSize: 13, fontWeight: 600 }}>Care Team</div>
+                  <div style={{ fontSize: 11.5, color: "var(--ink-muted)" }}>Human review</div>
                 </div>
               </div>
-            );
-          })}
-        </div>
 
-        <div style={{ perspective: 1100 }}>
-          <motion.div
-            style={{
-              rotateX: previewRotateX,
-              scale: previewScale,
-              y: previewY,
-            }}
-            className="glass-panel rounded-[22px] p-6"
-          >
-            <div className="flex items-center justify-between gap-4 pb-4 border-b border-[#DCE5E8] flex-wrap">
-              <div>
-                <div className="text-[12px] text-[#526575]">Care Coordination Architecture Preview</div>
-                <div className="text-[16px] font-semibold text-[#18324A]">Weekly Top-{capVal} Outreach Governance</div>
+              <div className="glass-subtle" style={{ padding: 14, fontSize: 12.5, color: "var(--ink-secondary)", lineHeight: 1.55 }}>
+                <strong>Important scope boundary:</strong> Hardware integration is <strong>not active</strong> in this release. No simulated wearable streams or live device connections are shown, and the current 30-day risk model uses hospital discharge data only.
               </div>
-              <span className="badge badge-ok">2 Nurses · 1 Pharmacist · Workload Limits Active</span>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4">
-              <div className="glass-subtle rounded-[14px] p-4">
-                <div className="text-[12px] text-[#526575]">Discharge Context &amp; Drivers</div>
-                <div className="text-[14px] font-semibold text-[#18324A] mt-1">TreeSHAP + Recorded Facts</div>
-                <div className="text-[12.5px] text-[#526575] mt-1">Medications, prior visits, &amp; follow-up status surfaced per patient</div>
-              </div>
-              <div className="glass-subtle rounded-[14px] p-4">
-                <div className="text-[12px] text-[#526575]">Calibrated Model Validation</div>
-                <div className="text-[22px] font-semibold num text-[#287C78] mt-1">{primaryScoreStr}</div>
-                <div className="text-[12px] text-[#526575]">26w test-scale score · ECE {eceStr}</div>
-              </div>
-              <div className="glass-subtle rounded-[14px] p-4">
-                <div className="text-[12px] text-[#526575]">Human-in-the-Loop Gate</div>
-                <div className="text-[14px] font-semibold text-[#18324A] mt-1">Staff Eligibility &amp; Deferral</div>
-                <div className="text-[12px] text-[#526575] mt-1">Never reassigns pharmacist med-rec to nurses</div>
-              </div>
-            </div>
+            </motion.div>
+          </div>
+        </div>
+      </section>
+
+      {/* SCREEN 7: FINAL CTA & FOOTER */}
+      <section style={{ padding: "48px 28px 64px", position: "relative", zIndex: 2 }}>
+        <div className="botanical-container" style={{ maxWidth: 960 }}>
+          <motion.div className="glass-accent" {...reveal(0)} style={{ padding: "56px 32px", textAlign: "center" }}>
+            <h2 className="font-display" style={{ margin: "0 0 16px", fontSize: "clamp(36px, 4.8vw, 58px)", fontWeight: 400, lineHeight: 1.02 }}>
+              Turn discharge insight into
+              <br />
+              <span style={{ fontStyle: "italic", color: "var(--moss)" }}>thoughtful follow-up.</span>
+            </h2>
+            <p style={{ margin: "0 auto 28px", fontSize: 14.5, color: "var(--ink-secondary)", maxWidth: 520, lineHeight: 1.6 }}>
+              Explore real encounter predictions, weekly top-50 call prioritization, subgroup fairness audits, and frozen model transparency inside the dashboard.
+            </p>
+            <button type="button" className="btn btn-primary" style={{ padding: "13px 28px", fontSize: 14.5 }} onClick={handleEnterDashboard} disabled={loading}>
+              {loading ? "Opening Lumera..." : "Enter Lumera"} <ArrowRight size={15} />
+            </button>
           </motion.div>
         </div>
       </section>
 
-      {/* 5. Planned Future Capability Section */}
-      <section id="roadmap" className="max-w-6xl mx-auto px-5 sm:px-8 py-10">
-        <div className="mb-5 flex items-center justify-between flex-wrap gap-3">
-          <div>
-            <h2 className="font-editorial text-[32px] leading-tight text-[#18324A] m-0 font-normal">
-              Future Integration Architecture
-            </h2>
-            <p className="text-[13px] text-[#526575] m-0 mt-1">
-              Modular extension interfaces prepared in code without overclaiming active production support.
-            </p>
+      <footer style={{ borderTop: "1px solid var(--hairline)", padding: "24px 28px", fontSize: 12, color: "var(--ink-muted)", position: "relative", zIndex: 2 }}>
+        <div className="botanical-container" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 14 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <BrandLogo size={22} />
+            <span className="mono" style={{ fontWeight: 600, letterSpacing: "0.18em", color: "var(--soot)" }}>LUMERA</span>
           </div>
-          <span className="badge badge-warn">Planned integration — Not active</span>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="glass-panel rounded-[18px] p-5 flex items-start gap-3.5">
-            <span className="p-2.5 rounded-xl bg-[#E3EFF5] text-[#18324A] shrink-0">
-              <Smartphone size={18} />
-            </span>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-[15px] font-semibold text-[#18324A] m-0">Apple HealthKit iOS Adapter</h3>
-                <span className="badge badge-neutral text-[11px]">Planned integration — Not active</span>
-              </div>
-              <p className="text-[13px] text-[#526575] mt-1.5 mb-0">
-                `HealthKitContractStub` defines parity with our Android `WearableAdapter` interface. Only Android BLE and Health Connect are implemented in this prototype.
-              </p>
-            </div>
-          </div>
-
-          <div className="glass-panel rounded-[18px] p-5 flex items-start gap-3.5">
-            <span className="p-2.5 rounded-xl bg-[#E3EFF5] text-[#18324A] shrink-0">
-              <GitBranch size={18} />
-            </span>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-[15px] font-semibold text-[#18324A] m-0">Validated Longitudinal Readmission Model</h3>
-                <span className="badge badge-neutral text-[11px]">Planned integration — Not active</span>
-              </div>
-              <p className="text-[13px] text-[#526575] mt-1.5 mb-0">
-                Dynamic time-varying risk requires prospective labeled wearable cohorts. Current post-discharge priority points remain unvalidated operational heuristics.
-              </p>
-            </div>
+          <div style={{ maxWidth: 540, textAlign: "right" }}>
+            Lumera is a clinician-assisting decision-support prototype. It does not diagnose patients or make autonomous medical decisions; every prediction requires staff review.
           </div>
         </div>
-      </section>
-
-      {/* 6. Staff Roles Section */}
-      <section id="roles" className="max-w-6xl mx-auto px-5 sm:px-8 py-10">
-        <div className="mb-5">
-          <h2 className="font-editorial text-[32px] leading-tight text-[#18324A] m-0 font-normal">
-            Hospital role directory
-          </h2>
-          <p className="text-[13px] text-[#526575] m-0 mt-1">
-            Role-based permissions enforce approval gates, configuration safety, and audit logging.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-          {DEMO_ROLES.map((r) => (
-            <button
-              key={r.username}
-              type="button"
-              onClick={() => handleRoleShortcut(r.username)}
-              className="glass-panel rounded-[16px] p-4 text-left flex flex-col justify-between gap-3 cursor-pointer"
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-[15px] text-[#18324A]">{r.title}</span>
-                  <span className="badge badge-teal">{r.role}</span>
-                </div>
-                <p className="text-[12.5px] text-[#526575] mt-2 mb-0 leading-relaxed">{r.desc}</p>
-              </div>
-              <div className="text-[12px] font-semibold text-[#287C78] inline-flex items-center gap-1">
-                {username === r.username && <Check size={13} />} Select role <ArrowRight size={13} />
-              </div>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      {/* 7. Final CTA & Responsible-Use Disclaimer Footer */}
-      <section className="max-w-5xl mx-auto px-5 sm:px-8 pt-6 pb-14">
-        <footer className="mt-4 text-center text-[12px] text-[#526575] leading-relaxed">
-          CLINICAL DECISION SUPPORT PROTOTYPE ONLY — Uses synthetic ZENITH&apos;26 HC-03 data exclusively. Not clinically validated or regulatory-cleared; never replaces physician judgment, prescribing authority, or emergency triage.
-        </footer>
-      </section>
+      </footer>
     </div>
   );
 };

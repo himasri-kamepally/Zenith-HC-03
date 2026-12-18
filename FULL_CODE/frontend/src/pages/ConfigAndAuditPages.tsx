@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ShieldCheck } from "lucide-react";
 import { apiRequest, ApiError } from "../api/client";
@@ -18,22 +18,8 @@ export const ConfigPage: React.FC = () => {
   const [cap, setCap] = useState<number>(50);
   const [waitlist, setWaitlist] = useState<number>(15);
   const [pharmAvail, setPharmAvail] = useState<boolean>(true);
-  const [nurseMax, setNurseMax] = useState<number>(22);
-  const [pharmMax, setPharmMax] = useState<number>(15);
-  const [enforceLimits, setEnforceLimits] = useState<boolean>(true);
-  const [reason, setReason] = useState("Staff capacity & outreach configuration update");
+  const [reason, setReason] = useState("Surprise challenge configuration adjustment");
   const [preview, setPreview] = useState<any | null>(null);
-
-  useEffect(() => {
-    const c = cfgQ.data;
-    if (!c) return;
-    setCap(c.prioritization?.default_weekly_capacity ?? 50);
-    setWaitlist(c.prioritization?.reserve_waitlist_size ?? 15);
-    setPharmAvail(Boolean(c.staff?.roles?.pharmacist?.available ?? true));
-    setNurseMax(c.staff?.roles?.nurse?.max_weekly_patients ?? 22);
-    setPharmMax(c.staff?.roles?.pharmacist?.max_weekly_patients ?? 15);
-    setEnforceLimits(Boolean(c.staff?.enforce_staff_workload_limits ?? true));
-  }, [cfgQ.data]);
 
   const mut = useMutation({
     mutationFn: (previewOnly: boolean) =>
@@ -43,9 +29,6 @@ export const ConfigPage: React.FC = () => {
           default_weekly_capacity: cap,
           reserve_waitlist_size: waitlist,
           pharmacist_available: pharmAvail,
-          nurse_max_weekly_patients: nurseMax,
-          pharmacist_max_weekly_patients: pharmMax,
-          enforce_staff_workload_limits: enforceLimits,
           preview_only: previewOnly,
           reason,
         }),
@@ -56,18 +39,10 @@ export const ConfigPage: React.FC = () => {
         pushToast("Preview generated (existing approved worklists untouched).", "info");
       } else {
         setPreview(null);
-        const replannedCnt = Array.isArray(res.agent_replanned) ? res.agent_replanned.length : 0;
-        pushToast(
-          replannedCnt > 0
-            ? `Updated v${res.config.version} and replanned ${replannedCnt} pending agent task(s).`
-            : `Configuration updated to v${res.config.version}.`,
-          "ok"
-        );
+        pushToast(`Configuration updated to v${res.config.version}.`, "ok");
         qc.invalidateQueries({ queryKey: ["config"] });
         qc.invalidateQueries({ queryKey: ["dashboard"] });
         qc.invalidateQueries({ queryKey: ["staff"] });
-        qc.invalidateQueries({ queryKey: ["agent-activity"] });
-        qc.invalidateQueries({ queryKey: ["wearables-overview"] });
       }
     },
     onError: (err) => pushToast(err instanceof ApiError ? err.detail : "Config update failed", "error"),
@@ -88,8 +63,8 @@ export const ConfigPage: React.FC = () => {
         <div className="panel">
           <div className="panel-header">
             <div>
-              <h2 className="panel-title">Hospital Capacity &amp; Staffing Limits</h2>
-              <div className="panel-sub">Configure weekly outreach limits, per-staff patient guardrails, and pharmacist availability</div>
+              <h2 className="panel-title">Hospital Capacity &amp; Staffing Rules</h2>
+              <div className="panel-sub">Configure weekly outreach limits and pharmacist availability</div>
             </div>
           </div>
 
@@ -112,30 +87,6 @@ export const ConfigPage: React.FC = () => {
 
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid var(--hairline)" }}>
               <div>
-                <div style={{ fontWeight: 600, fontSize: 13.5 }}>Max Weekly Patients / Nurse</div>
-                <div style={{ fontSize: 12, color: "var(--ink-muted)" }}>Protects each ward nurse from overload (default 22)</div>
-              </div>
-              <input type="number" className="input mono" style={{ width: 92, textAlign: "right" }} value={nurseMax} onChange={(e) => setNurseMax(Number(e.target.value))} aria-label="Max Weekly Patients per Nurse" />
-            </div>
-
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid var(--hairline)" }}>
-              <div>
-                <div style={{ fontWeight: 600, fontSize: 13.5 }}>Max Weekly Patients / Pharmacist</div>
-                <div style={{ fontSize: 12, color: "var(--ink-muted)" }}>Overflow defers safely instead of reassigning to nurses</div>
-              </div>
-              <input type="number" className="input mono" style={{ width: 92, textAlign: "right" }} value={pharmMax} onChange={(e) => setPharmMax(Number(e.target.value))} aria-label="Max Weekly Patients per Pharmacist" />
-            </div>
-
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid var(--hairline)" }}>
-              <div>
-                <div style={{ fontWeight: 600, fontSize: 13.5 }}>Enforce Per-Staff Workload Limits</div>
-                <div style={{ fontSize: 12, color: "var(--ink-muted)" }}>Prevent overload by safely deferring overflow tasks</div>
-              </div>
-              <input type="checkbox" checked={enforceLimits} onChange={(e) => setEnforceLimits(e.target.checked)} aria-label="Enforce Per-Staff Workload Limits" style={{ width: 18, height: 18, accentColor: "var(--accent)" }} />
-            </div>
-
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid var(--hairline)" }}>
-              <div>
                 <div style={{ fontWeight: 600, fontSize: 13.5 }}>Pharmacist Available</div>
                 <div style={{ fontSize: 12, color: "var(--ink-muted)" }}>When off, medication reviews defer safely instead of reassigning to nurses</div>
               </div>
@@ -152,7 +103,7 @@ export const ConfigPage: React.FC = () => {
             {hasPermission("config:write") ? (
               <div style={{ display: "flex", gap: 10, paddingTop: 4 }}>
                 <button type="button" className="btn" onClick={() => mut.mutate(true)}>Preview Impact</button>
-                <button type="button" className="btn btn-primary" onClick={() => mut.mutate(false)}>Save &amp; Replan</button>
+                <button type="button" className="btn btn-primary" onClick={() => mut.mutate(false)}>Save &amp; Audit</button>
               </div>
             ) : (
               <div style={{ fontSize: 12.5, color: "var(--ink-muted)" }}>Read-only view — System Administrator role required to save changes.</div>

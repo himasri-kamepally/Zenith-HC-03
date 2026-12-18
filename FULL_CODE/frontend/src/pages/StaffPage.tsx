@@ -88,7 +88,7 @@ export const StaffPage: React.FC<{ selectedWeek: string }> = ({ selectedWeek }) 
               <thead>
                 <tr>
                   <th>Team Member</th>
-                  <th>Weekly Patient Cap &amp; Load</th>
+                  <th>Unique Patients Assigned</th>
                   <th>Total Intervention Tasks</th>
                   <th>Pending Tasks</th>
                   <th>Completed (Simulated)</th>
@@ -103,17 +103,7 @@ export const StaffPage: React.FC<{ selectedWeek: string }> = ({ selectedWeek }) 
                         {row.staff_member}
                       </span>
                     </td>
-                    <td className="num">
-                      <div>
-                        <strong>{row.unique_patients}</strong> / {row.max_weekly_patients ?? "—"} patients{" "}
-                        <span className="mono" style={{ fontSize: 11, color: "var(--ink-muted)" }}>
-                          ({row.utilization_pct ?? 0}%)
-                        </span>
-                      </div>
-                      <div style={{ height: 5, width: 110, background: "rgba(24,50,74,0.08)", borderRadius: 99, marginTop: 4, overflow: "hidden" }}>
-                        <div style={{ height: "100%", width: `${Math.min(100, row.utilization_pct ?? 0)}%`, background: (row.utilization_pct ?? 0) >= 95 ? "var(--danger)" : "var(--teal-700)" }} />
-                      </div>
-                    </td>
+                    <td className="num"><strong>{row.unique_patients}</strong> patients</td>
                     <td className="num">{row.total_tasks} tasks</td>
                     <td className="num">
                       <span className={`badge ${row.pending_tasks > 0 ? "badge-warn" : "badge-neutral"}`}>

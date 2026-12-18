@@ -1,6 +1,5 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useSearchParams } from "react-router-dom";
 import { Upload, RotateCcw } from "lucide-react";
 import { apiRequest, ApiError } from "../api/client";
 import type { PatientListItem } from "../api/types";
@@ -9,19 +8,9 @@ import { PatientIntelligenceDrawer } from "../components/PatientIntelligenceDraw
 
 export const PatientsPage: React.FC<{ selectedWeek: string; embedded?: boolean }> = ({ selectedWeek, embedded = false }) => {
   const { pushToast } = useToast();
-  const [searchParams] = useSearchParams();
   const [page, setPage] = useState(1);
-  const [search, setSearch] = useState(searchParams.get("q") || "");
-  const [weekFilter, setWeekFilter] = useState<string>(searchParams.get("q") ? "" : selectedWeek);
-
-  useEffect(() => {
-    const q = searchParams.get("q");
-    if (q) {
-      setSearch(q);
-      setWeekFilter("");
-      setPage(1);
-    }
-  }, [searchParams]);
+  const [search, setSearch] = useState("");
+  const [weekFilter, setWeekFilter] = useState<string>(selectedWeek);
   const [dept, setDept] = useState("");
   const [riskBand, setRiskBand] = useState("");
   const [selectedEnc, setSelectedEnc] = useState<string | null>(null);
