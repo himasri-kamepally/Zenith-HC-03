@@ -15,7 +15,7 @@
 | Gadgetbridge, Gadgetbridge-MT863 and open-health-sync | AGPL reference projects | Consulted for protocol and interoperability research. The product does not bundle their source trees or link their applications. |
 | DaFit_open and react-native-health-connect | Unlicensed reference and MIT library, respectively | Considered during research. The product uses native Bluetooth and AndroidX Health Connect. |
 | AndroidX, Kotlin and Gradle | See upstream notices and build dependencies | Android platform integrations and build tooling. AndroidX Health Connect is Apache-2.0. |
-| CatBoost, FastAPI, pandas, scikit-learn and SHAP | Apache-2.0, MIT, BSD/BSD and MIT, respectively | Versioned dependencies are listed in the Python lockfile. |
+| CatBoost, FastAPI, pandas, scikit-learn, SHAP and pypdf | Apache-2.0, MIT, BSD-3-Clause, BSD-3-Clause, MIT and BSD-3-Clause, respectively | `pypdf` parses text-based synthetic hospital PDFs safely without executing embedded content; versioned dependencies are listed in `FULL_CODE/requirements-lock.txt`. |
 | React, TypeScript, Vite and UI/chart packages | Upstream package licenses | Versions and resolved dependencies are listed in the npm lockfile. DM Sans and Instrument Serif are SIL OFL 1.1 and are consumed through Fontsource. |
 | HC-03 organizer files | Provided competition resources | The archive excludes the official dataset, evaluator and baseline implementation. Reviewers supply their organizer copy locally. |
 

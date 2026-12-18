@@ -240,6 +240,48 @@ def format_actionable_driver_summary(feat_row: pd.Series, pos_contribs: list[dic
     return "; ".join(parts[:4])
 
 
+def build_ai_clinical_notes(
+    *,
+    calibrated_risk_score: float,
+    raw_risk_score: float,
+    model_version: str,
+    calibration_method: str,
+    pos_contribs: list[dict[str, Any]],
+    neg_contribs: list[dict[str, Any]],
+    observed_facts: list[str],
+) -> dict[str, Any]:
+    """Generate clear clinician-facing AI notes explaining why risk occurred and how it was processed."""
+    band = "High" if calibrated_risk_score >= 0.25 else ("Moderate" if calibrated_risk_score >= 0.12 else "Low")
+    top_driver = pos_contribs[0]["readable"] if pos_contribs else "Baseline clinical discharge profile"
+
+    risk_points: list[str] = []
+    for p in pos_contribs[:4]:
+        risk_points.append(
+            f"Risk-increasing factor: {p['readable']} (TreeSHAP +{float(p.get('shap_log_odds_raw_model', 0.0)):.3f} raw log-odds)."
+        )
+    for n in neg_contribs[:2]:
+        risk_points.append(
+            f"Protective factor: {n['readable']} (TreeSHAP {float(n.get('shap_log_odds_raw_model', 0.0)):.3f} raw log-odds)."
+        )
+
+    pipeline_points = [
+        "1. Intake & Feature Engineering: Validated discharge inputs into 95 clinical features (ICD-10 groups, inpatient history, medication burden, procedures, and lab abnormality/missingness flags) without inventing missing values.",
+        f"2. Calibrated ML Scoring ({model_version}): CatBoostClassifier computed raw score {raw_risk_score:.1%} and calibrated 30-day unplanned readmission probability to {calibrated_risk_score:.1%} via {calibration_method}.",
+        "3. Explainability (TreeSHAP): Ranked individual risk-increasing and protective drivers using additive SHAP contributions mapped back to recorded discharge facts.",
+        "4. Demographic Neutrality & Fairness Guardrail: Operational P1/P2/P3 outreach triage and nurse/pharmacist assignment apply identical rules regardless of sex or age; subgroup calibration and recall disparities are tracked under GET /api/v1/fairness.",
+        "5. Operations Triage (50 Calls/Week): Prioritizes P1 (immediate high-probability call) and P2 (scheduled follow-up call) inside the 50-call budget; lower-risk P3 stays remain on standard care without an outreach call.",
+    ]
+    return {
+        "summary_headline": f"Calibrated 30-day unplanned readmission probability: {calibrated_risk_score:.1%} ({band} band) — primary model driver: {top_driver}.",
+        "observed_facts": observed_facts,
+        "risk_factor_points": risk_points,
+        "processing_pipeline_points": pipeline_points,
+        "demographic_bias_guardrail": (
+            "No sex- or age-penalizing rules are used in prioritization, call-tier assignment, or wearable recovery heuristics."
+        ),
+    }
+
+
 @dataclass
 class PatientIntelligenceRecord:
     encounter_id: str
@@ -354,6 +396,15 @@ def build_patient_intelligence_batch(
         explanations = {
             "observed_patient_facts": observed_facts,
             "actionable_call_list_summary": actionable_summary,
+            "ai_clinical_notes": build_ai_clinical_notes(
+                calibrated_risk_score=final_prob_i,
+                raw_risk_score=float(p_raw_all[i]),
+                model_version=engine.version,
+                calibration_method=cal_method,
+                pos_contribs=pos_contribs,
+                neg_contribs=neg_contribs,
+                observed_facts=observed_facts,
+            ),
             "model_associated_risk_contributors": {
                 "space_note": (
                     f"TreeSHAP values are in raw uncalibrated CatBoost log-odds space; "

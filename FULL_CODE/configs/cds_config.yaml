@@ -5,6 +5,13 @@ prioritization:
   default_weekly_capacity: 50
   deduplicate_high_confidence_operational: true
   reserve_waitlist_size: 15
+  priority_tiers:
+    p1_share_of_capacity: 0.40
+    p1_min_probability: 0.25
+    p1_include_escalations: true
+    p1_label: "P1 — Immediate High-Probability Follow-Up Call"
+    p2_label: "P2 — Scheduled Post-Discharge Follow-Up Call"
+    p3_label: "P3 — Standard Care (Outreach Call Not Required)"
 
 staff:
   enforce_staff_workload_limits: true

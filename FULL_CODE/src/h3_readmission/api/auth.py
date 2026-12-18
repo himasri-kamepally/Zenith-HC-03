@@ -41,6 +41,7 @@ class StaffAccount:
 
 
 STAFF_ACCOUNTS = {
+    "registrar1": StaffAccount("registrar1", "Meera (Registration Officer)", "registration_officer"),
     "coordinator": StaffAccount("coordinator", "Maya (Care Coordinator)", "care_coordinator"),
     "nurse1": StaffAccount("nurse1", "Nurse Priya (Nurse-1)", "nurse"),
     "pharmacist1": StaffAccount("pharmacist1", "Dr. Arjun (Pharmacist-1)", "pharmacist"),
@@ -50,6 +51,13 @@ STAFF_ACCOUNTS = {
 
 
 ROLE_PERMISSIONS: dict[str, set[str]] = {
+    "registration_officer": {
+        "read",
+        "onboarding:write",
+        "documents:read",
+        "documents:write",
+        "enrollment:manage",
+    },
     "care_coordinator": {
         "read",
         "worklist:write",
@@ -57,9 +65,12 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
         "staff:assign",
         "impact:run",
         "onboarding:write",
+        "documents:read",
+        "documents:write",
+        "enrollment:manage",
     },
-    "nurse": {"read", "workflow:write", "intervention:complete"},
-    "pharmacist": {"read", "workflow:write", "intervention:approve", "intervention:complete"},
+    "nurse": {"read", "workflow:write", "intervention:complete", "documents:read"},
+    "pharmacist": {"read", "workflow:write", "intervention:approve", "intervention:complete", "documents:read"},
     "clinical_reviewer": {
         "read",
         "workflow:write",
@@ -67,6 +78,9 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
         "worklist:approve",
         "audit:read",
         "onboarding:write",
+        "documents:read",
+        "documents:write",
+        "enrollment:manage",
     },
     "admin": {
         "read",
@@ -81,6 +95,9 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
         "demo:reset",
         "impact:run",
         "onboarding:write",
+        "documents:read",
+        "documents:write",
+        "enrollment:manage",
     },
 }
 

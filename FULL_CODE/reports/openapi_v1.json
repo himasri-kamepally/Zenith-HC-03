@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "ZENITH'26 HC-03 \u2014 Readmission Risk & Care Coordination API",
-    "description": "Offline clinical decision-support API backed by frozen CatBoost model h3_prod_v1.0.0.",
-    "version": "1.0.0"
+    "description": "Offline and cloud-compatible clinical decision-support API backed by calibrated CatBoost model h3_prod_v1.1.0.",
+    "version": "1.1.0"
   },
   "paths": {
     "/api/v1/health": {
@@ -22,6 +22,52 @@
                   "additionalProperties": true,
                   "type": "object",
                   "title": "Response Health Api V1 Health Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/health/ready": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Readiness",
+        "operationId": "readiness_api_v1_health_ready_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Readiness Api V1 Health Ready Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/public/summary": {
+      "get": {
+        "tags": [
+          "Public"
+        ],
+        "summary": "Public Summary",
+        "operationId": "public_summary_api_v1_public_summary_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Public Summary Api V1 Public Summary Get"
                 }
               }
             }
@@ -404,6 +450,134 @@
         }
       }
     },
+    "/api/v1/patients/registry": {
+      "get": {
+        "tags": [
+          "Patients"
+        ],
+        "summary": "Patient Registry",
+        "operationId": "patient_registry_api_v1_patients_registry_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 25,
+              "title": "Page Size"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Patient Registry Api V1 Patients Registry Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/patients/registry/{entity_patient_id}/encounters": {
+      "get": {
+        "tags": [
+          "Patients"
+        ],
+        "summary": "Patient Encounters",
+        "operationId": "patient_encounters_api_v1_patients_registry__entity_patient_id__encounters_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "entity_patient_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Entity Patient Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Patient Encounters Api V1 Patients Registry  Entity Patient Id  Encounters Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/patients/{encounter_id}": {
       "get": {
         "tags": [
@@ -436,6 +610,55 @@
                   "type": "object",
                   "additionalProperties": true,
                   "title": "Response Patient Detail Api V1 Patients  Encounter Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/patients/{encounter_id}/documents": {
+      "get": {
+        "tags": [
+          "Documents & PDF Onboarding"
+        ],
+        "summary": "Patient Documents",
+        "operationId": "patient_documents_api_v1_patients__encounter_id__documents_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "encounter_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Encounter Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Patient Documents Api V1 Patients  Encounter Id  Documents Get"
                 }
               }
             }
@@ -598,6 +821,688 @@
         ]
       }
     },
+    "/api/v1/onboarding/template.csv": {
+      "get": {
+        "tags": [
+          "Onboarding"
+        ],
+        "summary": "Download Template Csv",
+        "operationId": "download_template_csv_api_v1_onboarding_template_csv_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/onboarding/template.xlsx": {
+      "get": {
+        "tags": [
+          "Onboarding"
+        ],
+        "summary": "Download Template Xlsx",
+        "operationId": "download_template_xlsx_api_v1_onboarding_template_xlsx_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/onboarding/register": {
+      "post": {
+        "tags": [
+          "Onboarding"
+        ],
+        "summary": "Register Single Patient",
+        "operationId": "register_single_patient_api_v1_onboarding_register_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SinglePatientRegisterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Register Single Patient Api V1 Onboarding Register Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/onboarding/preview": {
+      "post": {
+        "tags": [
+          "Onboarding"
+        ],
+        "summary": "Preview Bulk Onboarding",
+        "operationId": "preview_bulk_onboarding_api_v1_onboarding_preview_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_preview_bulk_onboarding_api_v1_onboarding_preview_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Preview Bulk Onboarding Api V1 Onboarding Preview Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/onboarding/commit": {
+      "post": {
+        "tags": [
+          "Onboarding"
+        ],
+        "summary": "Commit Bulk Onboarding",
+        "operationId": "commit_bulk_onboarding_api_v1_onboarding_commit_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_commit_bulk_onboarding_api_v1_onboarding_commit_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Commit Bulk Onboarding Api V1 Onboarding Commit Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/onboarding/batches": {
+      "get": {
+        "tags": [
+          "Onboarding"
+        ],
+        "summary": "List Onboarding Batches",
+        "operationId": "list_onboarding_batches_api_v1_onboarding_batches_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 25,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response List Onboarding Batches Api V1 Onboarding Batches Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/onboarding/export.json": {
+      "get": {
+        "tags": [
+          "Onboarding"
+        ],
+        "summary": "Export Onboarded Json",
+        "operationId": "export_onboarded_json_api_v1_onboarding_export_json_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "week",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Week"
+            }
+          },
+          {
+            "name": "batch_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Batch Id"
+            }
+          },
+          {
+            "name": "source_pathway",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source Pathway"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2000,
+              "minimum": 1,
+              "default": 500,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Export Onboarded Json Api V1 Onboarding Export Json Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/extract": {
+      "post": {
+        "tags": [
+          "Documents & PDF Onboarding"
+        ],
+        "summary": "Extract Pdf Documents",
+        "operationId": "extract_pdf_documents_api_v1_documents_extract_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_extract_pdf_documents_api_v1_documents_extract_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Extract Pdf Documents Api V1 Documents Extract Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/onboarding/pdf/extract": {
+      "post": {
+        "tags": [
+          "Documents & PDF Onboarding"
+        ],
+        "summary": "Extract Pdf Documents",
+        "operationId": "extract_pdf_documents_api_v1_onboarding_pdf_extract_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_extract_pdf_documents_api_v1_onboarding_pdf_extract_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Extract Pdf Documents Api V1 Onboarding Pdf Extract Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/documents/drafts/{draft_id}": {
+      "get": {
+        "tags": [
+          "Documents & PDF Onboarding"
+        ],
+        "summary": "Get Pdf Extraction Draft",
+        "operationId": "get_pdf_extraction_draft_api_v1_documents_drafts__draft_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "draft_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Draft Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Pdf Extraction Draft Api V1 Documents Drafts  Draft Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/onboarding/pdf/drafts/{draft_id}": {
+      "get": {
+        "tags": [
+          "Documents & PDF Onboarding"
+        ],
+        "summary": "Get Pdf Extraction Draft",
+        "operationId": "get_pdf_extraction_draft_api_v1_onboarding_pdf_drafts__draft_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "draft_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Draft Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Pdf Extraction Draft Api V1 Onboarding Pdf Drafts  Draft Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/confirm": {
+      "post": {
+        "tags": [
+          "Documents & PDF Onboarding"
+        ],
+        "summary": "Confirm Pdf Extraction",
+        "operationId": "confirm_pdf_extraction_api_v1_documents_confirm_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PdfConfirmRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Confirm Pdf Extraction Api V1 Documents Confirm Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/onboarding/pdf/confirm": {
+      "post": {
+        "tags": [
+          "Documents & PDF Onboarding"
+        ],
+        "summary": "Confirm Pdf Extraction",
+        "operationId": "confirm_pdf_extraction_api_v1_onboarding_pdf_confirm_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PdfConfirmRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Confirm Pdf Extraction Api V1 Onboarding Pdf Confirm Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/integrations/discharges": {
+      "post": {
+        "tags": [
+          "Hospital Integration API"
+        ],
+        "summary": "Ingest His Discharges",
+        "operationId": "ingest_his_discharges_api_v1_integrations_discharges_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HospitalApiDischargesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Ingest His Discharges Api V1 Integrations Discharges Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/worklists/generate": {
       "post": {
         "tags": [
@@ -644,6 +1549,62 @@
             "HTTPBearer": []
           }
         ]
+      }
+    },
+    "/api/v1/worklists": {
+      "get": {
+        "tags": [
+          "Worklists"
+        ],
+        "summary": "List Worklists",
+        "operationId": "list_worklists_api_v1_worklists_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "week",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Week"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response List Worklists Api V1 Worklists Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/worklists/{worklist_id}": {
@@ -1409,10 +2370,1448 @@
           }
         ]
       }
+    },
+    "/api/v1/patient/enroll": {
+      "post": {
+        "tags": [
+          "Patient Wearable App"
+        ],
+        "summary": "Patient Enroll",
+        "operationId": "patient_enroll_api_v1_patient_enroll_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatientEnrollRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Patient Enroll Api V1 Patient Enroll Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/patient/dashboard": {
+      "get": {
+        "tags": [
+          "Patient Wearable App"
+        ],
+        "summary": "Patient Dashboard",
+        "operationId": "patient_dashboard_api_v1_patient_dashboard_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Patient Dashboard Api V1 Patient Dashboard Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/patient/consent": {
+      "patch": {
+        "tags": [
+          "Patient Wearable App"
+        ],
+        "summary": "Patient Update Consent",
+        "operationId": "patient_update_consent_api_v1_patient_consent_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Patient Update Consent Api V1 Patient Consent Patch"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/patient/devices": {
+      "post": {
+        "tags": [
+          "Patient Wearable App"
+        ],
+        "summary": "Patient Register Device",
+        "operationId": "patient_register_device_api_v1_patient_devices_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceRegisterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Patient Register Device Api V1 Patient Devices Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/patient/devices/{device_id}/status": {
+      "patch": {
+        "tags": [
+          "Patient Wearable App"
+        ],
+        "summary": "Patient Update Device Status",
+        "operationId": "patient_update_device_status_api_v1_patient_devices__device_id__status_patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceStatusUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Patient Update Device Status Api V1 Patient Devices  Device Id  Status Patch"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/patient/devices/{device_id}/revoke": {
+      "post": {
+        "tags": [
+          "Patient Wearable App"
+        ],
+        "summary": "Patient Revoke Device",
+        "operationId": "patient_revoke_device_api_v1_patient_devices__device_id__revoke_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Patient Revoke Device Api V1 Patient Devices  Device Id  Revoke Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/patient/telemetry/batch": {
+      "post": {
+        "tags": [
+          "Patient Wearable App"
+        ],
+        "summary": "Patient Ingest Telemetry",
+        "operationId": "patient_ingest_telemetry_api_v1_patient_telemetry_batch_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TelemetryBatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Patient Ingest Telemetry Api V1 Patient Telemetry Batch Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/patient/checkins": {
+      "post": {
+        "tags": [
+          "Patient Wearable App"
+        ],
+        "summary": "Patient Submit Checkin",
+        "operationId": "patient_submit_checkin_api_v1_patient_checkins_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatientCheckinRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Patient Submit Checkin Api V1 Patient Checkins Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/patient/care-items/{item_id}/response": {
+      "put": {
+        "tags": [
+          "Patient Wearable App"
+        ],
+        "summary": "Patient Care Response",
+        "operationId": "patient_care_response_api_v1_patient_care_items__item_id__response_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatientCareResponse"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Patient Care Response Api V1 Patient Care Items  Item Id  Response Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/patient/contact-requests": {
+      "post": {
+        "tags": [
+          "Patient Wearable App"
+        ],
+        "summary": "Patient Contact Request",
+        "operationId": "patient_contact_request_api_v1_patient_contact_requests_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatientContactRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Patient Contact Request Api V1 Patient Contact Requests Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/wearables/enrollments/{enrollment_id}/patient-care": {
+      "get": {
+        "tags": [
+          "Wearables & Recovery"
+        ],
+        "summary": "Hospital Get Patient Care",
+        "operationId": "hospital_get_patient_care_api_v1_wearables_enrollments__enrollment_id__patient_care_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "enrollment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Enrollment Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Hospital Get Patient Care Api V1 Wearables Enrollments  Enrollment Id  Patient Care Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Wearables & Recovery"
+        ],
+        "summary": "Hospital Publish Patient Care",
+        "operationId": "hospital_publish_patient_care_api_v1_wearables_enrollments__enrollment_id__patient_care_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "enrollment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Enrollment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatientCarePlan"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Hospital Publish Patient Care Api V1 Wearables Enrollments  Enrollment Id  Patient Care Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/wearables/enrollments/{enrollment_id}/contact-requests/{request_id}": {
+      "patch": {
+        "tags": [
+          "Wearables & Recovery"
+        ],
+        "summary": "Hospital Update Patient Contact",
+        "operationId": "hospital_update_patient_contact_api_v1_wearables_enrollments__enrollment_id__contact_requests__request_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "enrollment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Enrollment Id"
+            }
+          },
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Request Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatientContactStatus"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Hospital Update Patient Contact Api V1 Wearables Enrollments  Enrollment Id  Contact Requests  Request Id  Patch"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/wearables/enrollments/generate-code": {
+      "post": {
+        "tags": [
+          "Wearables & Recovery"
+        ],
+        "summary": "Hospital Generate Enrollment Code",
+        "operationId": "hospital_generate_enrollment_code_api_v1_wearables_enrollments_generate_code_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnrollmentCodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Hospital Generate Enrollment Code Api V1 Wearables Enrollments Generate Code Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/wearables/enrollments": {
+      "get": {
+        "tags": [
+          "Wearables & Recovery"
+        ],
+        "summary": "Hospital List Enrollments",
+        "operationId": "hospital_list_enrollments_api_v1_wearables_enrollments_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "encounter_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Encounter Id"
+            }
+          },
+          {
+            "name": "entity_patient_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Entity Patient Id"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Hospital List Enrollments Api V1 Wearables Enrollments Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/wearables/enrollments/{enrollment_id}/regenerate": {
+      "post": {
+        "tags": [
+          "Wearables & Recovery"
+        ],
+        "summary": "Hospital Regenerate Enrollment Code",
+        "operationId": "hospital_regenerate_enrollment_code_api_v1_wearables_enrollments__enrollment_id__regenerate_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "enrollment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Enrollment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnrollmentRegenerateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Hospital Regenerate Enrollment Code Api V1 Wearables Enrollments  Enrollment Id  Regenerate Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/wearables/enrollments/{enrollment_id}/revoke": {
+      "post": {
+        "tags": [
+          "Wearables & Recovery"
+        ],
+        "summary": "Hospital Revoke Enrollment",
+        "operationId": "hospital_revoke_enrollment_api_v1_wearables_enrollments__enrollment_id__revoke_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "enrollment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Enrollment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnrollmentRevokeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Hospital Revoke Enrollment Api V1 Wearables Enrollments  Enrollment Id  Revoke Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/wearables/overview": {
+      "get": {
+        "tags": [
+          "Wearables & Recovery"
+        ],
+        "summary": "Hospital Wearables Overview",
+        "operationId": "hospital_wearables_overview_api_v1_wearables_overview_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "week",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Week"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Hospital Wearables Overview Api V1 Wearables Overview Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/wearables/scenarios/load": {
+      "post": {
+        "tags": [
+          "Wearables & Recovery"
+        ],
+        "summary": "Hospital Load Synthetic Scenario",
+        "operationId": "hospital_load_synthetic_scenario_api_v1_wearables_scenarios_load_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoveryScenarioLoadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Hospital Load Synthetic Scenario Api V1 Wearables Scenarios Load Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/wearables/priority-queue": {
+      "get": {
+        "tags": [
+          "Wearables & Recovery"
+        ],
+        "summary": "Hospital Recovery Priority Queue",
+        "operationId": "hospital_recovery_priority_queue_api_v1_wearables_priority_queue_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "week",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Week"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Hospital Recovery Priority Queue Api V1 Wearables Priority Queue Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/wearables/agent/activity": {
+      "get": {
+        "tags": [
+          "Agentic Care Coordination"
+        ],
+        "summary": "Hospital Agent Activity",
+        "operationId": "hospital_agent_activity_api_v1_wearables_agent_activity_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Hospital Agent Activity Api V1 Wearables Agent Activity Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/wearables/agent/trigger": {
+      "post": {
+        "tags": [
+          "Agentic Care Coordination"
+        ],
+        "summary": "Hospital Agent Trigger",
+        "operationId": "hospital_agent_trigger_api_v1_wearables_agent_trigger_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentTriggerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Hospital Agent Trigger Api V1 Wearables Agent Trigger Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/wearables/proposals/{proposal_id}/review": {
+      "post": {
+        "tags": [
+          "Agentic Care Coordination"
+        ],
+        "summary": "Hospital Review Proposal",
+        "operationId": "hospital_review_proposal_api_v1_wearables_proposals__proposal_id__review_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Proposal Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposalReviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Hospital Review Proposal Api V1 Wearables Proposals  Proposal Id  Review Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/wearables/diagnostics/purge": {
+      "post": {
+        "tags": [
+          "Wearables & Recovery"
+        ],
+        "summary": "Hospital Purge Hardware Diagnostics",
+        "operationId": "hospital_purge_hardware_diagnostics_api_v1_wearables_diagnostics_purge_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Hospital Purge Hardware Diagnostics Api V1 Wearables Diagnostics Purge Post"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/wearables/diagnostics": {
+      "get": {
+        "tags": [
+          "Wearables & Recovery"
+        ],
+        "summary": "Hospital Hardware Diagnostics",
+        "operationId": "hospital_hardware_diagnostics_api_v1_wearables_diagnostics_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Hospital Hardware Diagnostics Api V1 Wearables Diagnostics Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
     "schemas": {
+      "AgentTriggerRequest": {
+        "properties": {
+          "enrollment_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Enrollment Id"
+          },
+          "trigger_reason": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 2,
+            "title": "Trigger Reason",
+            "default": "manual_review"
+          },
+          "planner_mode": {
+            "type": "string",
+            "enum": [
+              "deterministic",
+              "llm_structured"
+            ],
+            "title": "Planner Mode",
+            "default": "deterministic"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enrollment_id"
+        ],
+        "title": "AgentTriggerRequest"
+      },
+      "Body_commit_bulk_onboarding_api_v1_onboarding_commit_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "column_mapping": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column Mapping"
+          },
+          "skip_invalid": {
+            "type": "boolean",
+            "title": "Skip Invalid",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_commit_bulk_onboarding_api_v1_onboarding_commit_post"
+      },
+      "Body_extract_pdf_documents_api_v1_documents_extract_post": {
+        "properties": {
+          "files": {
+            "items": {
+              "type": "string",
+              "format": "binary",
+              "contentMediaType": "application/octet-stream"
+            },
+            "type": "array",
+            "title": "Files"
+          },
+          "document_types": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Types"
+          },
+          "patient_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Patient Id"
+          },
+          "encounter_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Encounter Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "files"
+        ],
+        "title": "Body_extract_pdf_documents_api_v1_documents_extract_post"
+      },
+      "Body_extract_pdf_documents_api_v1_onboarding_pdf_extract_post": {
+        "properties": {
+          "files": {
+            "items": {
+              "type": "string",
+              "format": "binary",
+              "contentMediaType": "application/octet-stream"
+            },
+            "type": "array",
+            "title": "Files"
+          },
+          "document_types": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Types"
+          },
+          "patient_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Patient Id"
+          },
+          "encounter_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Encounter Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "files"
+        ],
+        "title": "Body_extract_pdf_documents_api_v1_onboarding_pdf_extract_post"
+      },
       "Body_predict_upload_api_v1_predictions_upload_post": {
         "properties": {
           "file": {
@@ -1427,6 +3826,94 @@
           "file"
         ],
         "title": "Body_predict_upload_api_v1_predictions_upload_post"
+      },
+      "Body_preview_bulk_onboarding_api_v1_onboarding_preview_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "column_mapping": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column Mapping"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_preview_bulk_onboarding_api_v1_onboarding_preview_post"
+      },
+      "CarePlanItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,64}$",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "instruction",
+              "task",
+              "medication",
+              "appointment",
+              "message"
+            ],
+            "title": "Kind"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "instructions": {
+            "type": "string",
+            "maxLength": 1200,
+            "title": "Instructions",
+            "default": ""
+          },
+          "schedule": {
+            "type": "string",
+            "maxLength": 240,
+            "title": "Schedule",
+            "default": ""
+          },
+          "scheduled_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled At"
+          },
+          "daily": {
+            "type": "boolean",
+            "title": "Daily",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "title"
+        ],
+        "title": "CarePlanItem"
       },
       "ConfigUpdateRequest": {
         "properties": {
@@ -1480,6 +3967,43 @@
             ],
             "title": "Nurse Count"
           },
+          "nurse_max_weekly_patients": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 200.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nurse Max Weekly Patients"
+          },
+          "pharmacist_max_weekly_patients": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 200.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pharmacist Max Weekly Patients"
+          },
+          "enforce_staff_workload_limits": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enforce Staff Workload Limits"
+          },
           "preview_only": {
             "type": "boolean",
             "title": "Preview Only",
@@ -1493,6 +4017,42 @@
         },
         "type": "object",
         "title": "ConfigUpdateRequest"
+      },
+      "ConsentUpdateRequest": {
+        "properties": {
+          "consent_granted": {
+            "type": "boolean",
+            "title": "Consent Granted"
+          },
+          "sharing_preferences": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "type": "object",
+            "title": "Sharing Preferences"
+          },
+          "monitoring_status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "active",
+                  "paused",
+                  "terminated"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monitoring Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "consent_granted"
+        ],
+        "title": "ConsentUpdateRequest"
       },
       "DemoResetRequest": {
         "properties": {
@@ -1512,6 +4072,176 @@
         ],
         "title": "DemoResetRequest"
       },
+      "DeviceRegisterRequest": {
+        "properties": {
+          "adapter_type": {
+            "type": "string",
+            "enum": [
+              "moyoung_ble",
+              "standard_ble_sig",
+              "health_connect",
+              "synthetic_telemetry",
+              "apple_healthkit_stub"
+            ],
+            "title": "Adapter Type"
+          },
+          "device_name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Device Name"
+          },
+          "device_identifier": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Device Identifier"
+          },
+          "firmware_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Firmware Version"
+          },
+          "capabilities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Capabilities"
+          },
+          "provenance": {
+            "type": "string",
+            "enum": [
+              "hardware_test",
+              "synthetic"
+            ],
+            "title": "Provenance",
+            "default": "hardware_test"
+          },
+          "battery_pct": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Battery Pct"
+          },
+          "connection_state": {
+            "type": "string",
+            "enum": [
+              "connected",
+              "disconnected",
+              "syncing",
+              "paused"
+            ],
+            "title": "Connection State",
+            "default": "connected"
+          }
+        },
+        "type": "object",
+        "required": [
+          "adapter_type",
+          "device_name",
+          "device_identifier"
+        ],
+        "title": "DeviceRegisterRequest"
+      },
+      "DeviceStatusUpdateRequest": {
+        "properties": {
+          "connection_state": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "connected",
+                  "disconnected",
+                  "syncing",
+                  "paused",
+                  "revoked"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connection State"
+          },
+          "battery_pct": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Battery Pct"
+          }
+        },
+        "type": "object",
+        "title": "DeviceStatusUpdateRequest"
+      },
+      "EnrollmentCodeRequest": {
+        "properties": {
+          "encounter_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Encounter Id"
+          },
+          "ttl_minutes": {
+            "type": "integer",
+            "maximum": 10080.0,
+            "minimum": 5.0,
+            "title": "Ttl Minutes",
+            "default": 60
+          }
+        },
+        "type": "object",
+        "required": [
+          "encounter_id"
+        ],
+        "title": "EnrollmentCodeRequest"
+      },
+      "EnrollmentRegenerateRequest": {
+        "properties": {
+          "ttl_minutes": {
+            "type": "integer",
+            "maximum": 10080.0,
+            "minimum": 5.0,
+            "title": "Ttl Minutes",
+            "default": 60
+          }
+        },
+        "type": "object",
+        "title": "EnrollmentRegenerateRequest"
+      },
+      "EnrollmentRevokeRequest": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 2,
+            "title": "Reason",
+            "default": "Revoked by authorized hospital staff"
+          }
+        },
+        "type": "object",
+        "title": "EnrollmentRevokeRequest"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1524,6 +4254,51 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HospitalApiDischargesRequest": {
+        "properties": {
+          "source_system": {
+            "type": "string",
+            "title": "Source System",
+            "default": "external_his"
+          },
+          "column_mapping": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column Mapping"
+          },
+          "records": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "maxItems": 2000,
+            "minItems": 1,
+            "title": "Records"
+          }
+        },
+        "type": "object",
+        "required": [
+          "records"
+        ],
+        "title": "HospitalApiDischargesRequest"
       },
       "ImpactSimulationRequest": {
         "properties": {
@@ -1626,17 +4401,20 @@
         "properties": {
           "username": {
             "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
             "title": "Username"
           },
           "password": {
             "type": "string",
-            "title": "Password"
+            "maxLength": 512,
+            "title": "Password",
+            "default": ""
           }
         },
         "type": "object",
         "required": [
-          "username",
-          "password"
+          "username"
         ],
         "title": "LoginRequest"
       },
@@ -1685,6 +4463,402 @@
           "permissions"
         ],
         "title": "LoginResponse"
+      },
+      "PatientCarePlan": {
+        "properties": {
+          "patient_name": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Patient Name",
+            "default": ""
+          },
+          "care_team": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "Care Team",
+            "default": ""
+          },
+          "hospital_phone": {
+            "type": "string",
+            "pattern": "^[+0-9(). -]{0,32}$",
+            "title": "Hospital Phone",
+            "default": ""
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CarePlanItem"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "title": "PatientCarePlan"
+      },
+      "PatientCareResponse": {
+        "properties": {
+          "response": {
+            "type": "string",
+            "enum": [
+              "done",
+              "taken",
+              "missed"
+            ],
+            "title": "Response"
+          },
+          "response_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Response Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "response",
+          "response_date"
+        ],
+        "title": "PatientCareResponse"
+      },
+      "PatientCheckinRequest": {
+        "properties": {
+          "feeling_score": {
+            "type": "integer",
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Feeling Score"
+          },
+          "symptoms": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Symptoms"
+          },
+          "medication_taken": {
+            "type": "boolean",
+            "title": "Medication Taken",
+            "default": true
+          },
+          "callback_requested": {
+            "type": "boolean",
+            "title": "Callback Requested",
+            "default": false
+          },
+          "callback_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Callback Reason"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 600,
+            "title": "Notes",
+            "default": ""
+          },
+          "client_submission_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Submission Id"
+          },
+          "recorded_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recorded On"
+          },
+          "energy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "moderate",
+                  "high"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Energy"
+          },
+          "discomfort": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "mild",
+                  "moderate",
+                  "severe"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discomfort"
+          },
+          "sleep_quality": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "poor",
+                  "fair",
+                  "good"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sleep Quality"
+          },
+          "medication_status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "taken",
+                  "missed",
+                  "not_applicable"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Medication Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "feeling_score"
+        ],
+        "title": "PatientCheckinRequest"
+      },
+      "PatientContactRequest": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "callback",
+              "concern"
+            ],
+            "title": "Kind"
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 600,
+            "title": "Message",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "request_id",
+          "kind"
+        ],
+        "title": "PatientContactRequest"
+      },
+      "PatientContactStatus": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "received",
+              "in_review",
+              "resolved"
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "PatientContactStatus"
+      },
+      "PatientEnrollRequest": {
+        "properties": {
+          "enrollment_code": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 6,
+            "title": "Enrollment Code"
+          },
+          "consent_accepted": {
+            "type": "boolean",
+            "title": "Consent Accepted"
+          },
+          "sharing_preferences": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "type": "object",
+            "title": "Sharing Preferences"
+          },
+          "device_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enrollment_code",
+          "consent_accepted"
+        ],
+        "title": "PatientEnrollRequest"
+      },
+      "PdfConfirmRequest": {
+        "properties": {
+          "draft_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 4,
+            "title": "Draft Id"
+          },
+          "confirm": {
+            "type": "boolean",
+            "title": "Confirm"
+          },
+          "fields": {
+            "$ref": "#/components/schemas/SinglePatientRegisterRequest"
+          },
+          "resolved_conflicts": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Resolved Conflicts"
+          },
+          "enroll_for_recovery": {
+            "type": "boolean",
+            "title": "Enroll For Recovery",
+            "default": false
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Note",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "draft_id",
+          "confirm",
+          "fields"
+        ],
+        "title": "PdfConfirmRequest"
+      },
+      "ProposalReviewRequest": {
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "rejected",
+              "deferred"
+            ],
+            "title": "Decision"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Note",
+            "default": ""
+          },
+          "assigned_staff": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned Staff"
+          },
+          "apply_to_worklist": {
+            "type": "boolean",
+            "title": "Apply To Worklist",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "decision"
+        ],
+        "title": "ProposalReviewRequest"
+      },
+      "RecoveryScenarioLoadRequest": {
+        "properties": {
+          "enrollment_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Enrollment Id"
+          },
+          "scenario_name": {
+            "type": "string",
+            "enum": [
+              "stable_recovery",
+              "cardiorespiratory_drift"
+            ],
+            "title": "Scenario Name",
+            "default": "cardiorespiratory_drift"
+          },
+          "days": {
+            "type": "integer",
+            "maximum": 14.0,
+            "minimum": 3.0,
+            "title": "Days",
+            "default": 7
+          },
+          "replace_existing_synthetic": {
+            "type": "boolean",
+            "title": "Replace Existing Synthetic",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "enrollment_id"
+        ],
+        "title": "RecoveryScenarioLoadRequest"
       },
       "SingleEncounterInput": {
         "properties": {
@@ -1919,6 +5093,447 @@
           "discharge_disposition"
         ],
         "title": "SingleEncounterInput"
+      },
+      "SinglePatientRegisterRequest": {
+        "properties": {
+          "encounter_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Encounter Id"
+          },
+          "patient_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Patient Id"
+          },
+          "admit_date": {
+            "type": "string",
+            "title": "Admit Date"
+          },
+          "discharge_date": {
+            "type": "string",
+            "title": "Discharge Date"
+          },
+          "age": {
+            "type": "integer",
+            "maximum": 120.0,
+            "minimum": 18.0,
+            "title": "Age"
+          },
+          "sex": {
+            "type": "string",
+            "title": "Sex"
+          },
+          "payer_type": {
+            "type": "string",
+            "title": "Payer Type",
+            "default": "Self-pay"
+          },
+          "admission_type": {
+            "type": "string",
+            "title": "Admission Type",
+            "default": "Emergency"
+          },
+          "department": {
+            "type": "string",
+            "title": "Department"
+          },
+          "primary_dx_code": {
+            "type": "string",
+            "title": "Primary Dx Code"
+          },
+          "primary_dx_desc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Primary Dx Desc"
+          },
+          "secondary_dx_codes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secondary Dx Codes"
+          },
+          "n_secondary_dx": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Secondary Dx"
+          },
+          "procedures": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Procedures"
+          },
+          "length_of_stay_days": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Length Of Stay Days"
+          },
+          "prior_admissions_6m": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Prior Admissions 6M",
+            "default": 0
+          },
+          "prior_admissions_12m": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prior Admissions 12M"
+          },
+          "prior_ed_visits_12m": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Prior Ed Visits 12M",
+            "default": 0
+          },
+          "days_since_last_discharge": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days Since Last Discharge"
+          },
+          "discharge_disposition": {
+            "type": "string",
+            "title": "Discharge Disposition"
+          },
+          "n_discharge_medications": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "N Discharge Medications",
+            "default": 0
+          },
+          "followup_scheduled": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Followup Scheduled"
+          },
+          "hb_g_dl": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hb G Dl"
+          },
+          "creatinine_mg_dl": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Creatinine Mg Dl"
+          },
+          "sodium_mmol_l": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sodium Mmol L"
+          },
+          "potassium_mmol_l": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Potassium Mmol L"
+          },
+          "albumin_g_dl": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Albumin G Dl"
+          },
+          "hba1c_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hba1C Pct"
+          },
+          "wbc_10e9_l": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wbc 10E9 L"
+          },
+          "enroll_for_recovery": {
+            "type": "boolean",
+            "title": "Enroll For Recovery",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "admit_date",
+          "discharge_date",
+          "age",
+          "sex",
+          "department",
+          "primary_dx_code",
+          "discharge_disposition"
+        ],
+        "title": "SinglePatientRegisterRequest"
+      },
+      "TelemetryBatchRequest": {
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Device Id"
+          },
+          "source_adapter": {
+            "type": "string",
+            "enum": [
+              "moyoung_ble",
+              "standard_ble_sig",
+              "health_connect",
+              "synthetic_telemetry",
+              "apple_healthkit_stub"
+            ],
+            "title": "Source Adapter"
+          },
+          "provenance": {
+            "type": "string",
+            "enum": [
+              "hardware_test",
+              "synthetic"
+            ],
+            "title": "Provenance",
+            "default": "synthetic"
+          },
+          "battery_pct": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Battery Pct"
+          },
+          "connection_state": {
+            "type": "string",
+            "enum": [
+              "connected",
+              "disconnected",
+              "syncing",
+              "paused"
+            ],
+            "title": "Connection State",
+            "default": "connected"
+          },
+          "measurements": {
+            "items": {
+              "$ref": "#/components/schemas/TelemetryMeasurementIn"
+            },
+            "type": "array",
+            "maxItems": 2000,
+            "title": "Measurements"
+          }
+        },
+        "type": "object",
+        "required": [
+          "device_id",
+          "source_adapter",
+          "measurements"
+        ],
+        "title": "TelemetryBatchRequest"
+      },
+      "TelemetryMeasurementIn": {
+        "properties": {
+          "source_adapter": {
+            "type": "string",
+            "enum": [
+              "moyoung_ble",
+              "standard_ble_sig",
+              "health_connect",
+              "synthetic_telemetry",
+              "apple_healthkit_stub"
+            ],
+            "title": "Source Adapter"
+          },
+          "measurement_type": {
+            "type": "string",
+            "enum": [
+              "heart_rate",
+              "resting_heart_rate",
+              "spo2",
+              "steps",
+              "distance_m",
+              "sleep_duration_min",
+              "battery_pct"
+            ],
+            "title": "Measurement Type"
+          },
+          "value_num": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Num"
+          },
+          "value_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Text"
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Unit"
+          },
+          "measured_at": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 10,
+            "title": "Measured At"
+          },
+          "quality_status": {
+            "type": "string",
+            "enum": [
+              "good",
+              "fair",
+              "low_confidence",
+              "sensor_error",
+              "unknown"
+            ],
+            "title": "Quality Status",
+            "default": "unknown"
+          },
+          "source_record_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Source Record Id"
+          },
+          "provenance": {
+            "type": "string",
+            "enum": [
+              "hardware_test",
+              "synthetic"
+            ],
+            "title": "Provenance",
+            "default": "synthetic"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_adapter",
+          "measurement_type",
+          "unit",
+          "measured_at",
+          "source_record_id"
+        ],
+        "title": "TelemetryMeasurementIn"
       },
       "ValidationError": {
         "properties": {

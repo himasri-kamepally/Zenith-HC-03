@@ -6,7 +6,7 @@ Lumera estimates 30-day unplanned readmission risk at discharge and turns that e
 
 ## Patient journey and features
 
-1. Staff register one discharge, import CSV or Excel with a column-mapping preview, or submit a discharge through the authenticated hospital API. Validation issues are shown before records are committed.
+1. Staff (including registration officers and care coordinators) register one discharge, import CSV or Excel with column-mapping preview, extract structured fields from uploaded text-based PDFs with document/page provenance and staff confirmation, or submit discharges through the authenticated hospital API. Validation issues and conflicting values are shown before records are committed.
 2. CatBoost produces a calibrated discharge-time risk. The patient view shows the observed discharge facts and patient-specific TreeSHAP drivers in clinical language.
 3. The coordinator builds the weekly worklist and exports the Monday call list as CSV or a one-page PDF. Staff limits and intervention role boundaries apply independently of model scores. A reviewer approves actions.
 4. A patient can use the hospital invitation to enter Lumera on Android, check in, follow approved care tasks, request a callback, and review daily or weekly recovery. The outbox sends queued check-ins after reconnection.
@@ -33,7 +33,8 @@ flowchart LR
 | Location | Responsibility |
 | --- | --- |
 | `FULL_CODE/src/h3_readmission/api/` | API, request contracts, authentication and SQLite access |
-| `FULL_CODE/src/h3_readmission/` | Standalone feature engineering, training, inference, allocation, intervention and reporting logic |
+| `FULL_CODE/docs/LUMERA_BACKEND_API_CONTRACTS.md` | Published v1 API contracts & synthetic team integration fixtures |
+| `FULL_CODE/src/h3_readmission/` | Standalone feature engineering, training, inference, allocation, intervention, PDF ingestion and reporting logic |
 | `FULL_CODE/src/h3_readmission/wearables/` | Enrollment, telemetry isolation, summaries and human-reviewed recovery workflow |
 | `FULL_CODE/frontend/` and `FULL_CODE/patient_app/` | Staff web interface and native patient app |
 | `FULL_CODE/configs/`, `FULL_CODE/tests/`, `FULL_CODE/reports/` | Shared parameters, automated tests and aggregate evidence |
@@ -78,7 +79,7 @@ Use **Python 3.14**, **Node 22** and Git for the verified Windows workflow. Andr
 
 | Setting | Meaning |
 | --- | --- |
-| `H3_STAFF_PASSWORD_COORDINATOR`, `H3_STAFF_PASSWORD_NURSE1`, `H3_STAFF_PASSWORD_PHARMACIST1`, `H3_STAFF_PASSWORD_REVIEWER`, `H3_STAFF_PASSWORD_ADMIN` | Enables the corresponding lower-case account when its password has at least 16 characters |
+| `H3_STAFF_PASSWORD_REGISTRAR1`, `H3_STAFF_PASSWORD_COORDINATOR`, `H3_STAFF_PASSWORD_NURSE1`, `H3_STAFF_PASSWORD_PHARMACIST1`, `H3_STAFF_PASSWORD_REVIEWER`, `H3_STAFF_PASSWORD_ADMIN` | Enables the corresponding lower-case account when its password has at least 16 characters |
 | `H3_AUTH_SECRET`, `H3_REQUIRE_PROD_SECRET` | Signs staff and patient sessions. Use a private high-entropy secret. Set the second variable to `1` to require one at startup |
 | `H3_DB_PATH`, `H3_PORT` | Isolated SQLite path and port used by the command above |
 | `H3_CORS_ORIGINS` | Comma-separated explicit origins. Leave blank for the bundled same-origin staff workbench |
