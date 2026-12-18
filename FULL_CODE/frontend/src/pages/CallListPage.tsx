@@ -26,7 +26,7 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
   const [capacity, setCapacity] = useState(50);
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState<"selected" | "waitlist" | "registry">(initialTab);
-  const [quickFilter, setQuickFilter] = useState<"all" | "safety" | "nurse" | "pharmacist">("all");
+  const [quickFilter, setQuickFilter] = useState<"all" | "p1" | "safety" | "nurse" | "pharmacist">("all");
   const [selectedEncounter, setSelectedEncounter] = useState<string | null>(null);
   const [callReviewRow, setCallReviewRow] = useState<any | null>(null);
   const [callStatus, setCallStatus] = useState<string>("follow_up_arranged");
@@ -167,6 +167,7 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
   const rows = useMemo(() => {
     let src = tab === "selected" ? wl?.selected || [] : wl?.waitlist || [];
     if (mode === "operational") {
+      if (quickFilter === "p1") src = src.filter((r: any) => r.call_tier === "P1");
       if (quickFilter === "safety") src = src.filter((r: any) => r.requires_clinician_escalation);
       if (quickFilter === "nurse") src = src.filter((r: any) => r.assigned_role === "nurse");
       if (quickFilter === "pharmacist") src = src.filter((r: any) => r.assigned_role === "pharmacist");
@@ -177,34 +178,50 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
   }, [wl, tab, search, quickFilter, mode]);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      {/* Nurse / Caller Context Card */}
-      <div className="glass-accent" style={{ padding: "12px 16px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
-        <div>
-          <div className="mono" style={{ fontSize: 10.5, fontWeight: 700, color: "var(--moss)" }}>
-            {user?.role === "nurse" ? "WARD NURSE FOLLOW-UP DESK" : "WEEKLY CALL WORKSPACE"} · WEEK {selectedWeek}
-          </div>
-          <div style={{ fontSize: 13.5, fontWeight: 600, marginTop: 2 }}>
-            Step 1: Generate the Top-50 Call List → Step 2: Click any patient to see why AI picked them &amp; write your call remark.
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      {/* Clean 4-Card Summary Strip */}
+      {wl && mode === "operational" && tab !== "registry" && (
+        <div className="grid-kpi" style={{ marginBottom: 0 }}>
+          <button
+            type="button"
+            className="kpi-card"
+            onClick={() => { setTab("selected"); setQuickFilter(quickFilter === "p1" ? "all" : "p1"); }}
+            style={{ textAlign: "left", cursor: "pointer", borderColor: quickFilter === "p1" ? "var(--danger)" : undefined }}
+          >
+            <div className="kpi-label">P1 Urgent Calls</div>
+            <div className="kpi-value" style={{ color: "var(--danger)" }}>{wl.tier_summary?.P1 ?? 0}</div>
+            <div className="kpi-sub">Call first · highest risk or escalation</div>
+          </button>
+          <button
+            type="button"
+            className="kpi-card"
+            onClick={() => { setTab("selected"); setQuickFilter("all"); }}
+            style={{ textAlign: "left", cursor: "pointer" }}
+          >
+            <div className="kpi-label">P2 Follow-Up Calls</div>
+            <div className="kpi-value">{wl.tier_summary?.P2 ?? 0}</div>
+            <div className="kpi-sub">Scheduled inside 50-call weekly limit</div>
+          </button>
+          <button
+            type="button"
+            className="kpi-card"
+            onClick={() => setTab("waitlist")}
+            style={{ textAlign: "left", cursor: "pointer", borderColor: tab === "waitlist" ? "var(--moss)" : undefined }}
+          >
+            <div className="kpi-label">P3 No Call Needed</div>
+            <div className="kpi-value" style={{ color: "var(--moss)" }}>{wl.tier_summary?.P3 ?? 0}</div>
+            <div className="kpi-sub">Lower risk · routine discharge care</div>
+          </button>
+          <div className="kpi-card">
+            <div className="kpi-label">Avg Risk &amp; Safety</div>
+            <div className="kpi-value">{(stats.avgRisk * 100).toFixed(1)}%</div>
+            <div className="kpi-sub">{stats.escalations} safety flags · {wl.status === "approved" ? "Approved" : "Draft"}</div>
           </div>
         </div>
-        {wl?.tier_summary && (
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            <button type="button" className={`badge ${tab === "selected" ? "badge-danger" : "badge-neutral"} mono`} onClick={() => setTab("selected")} style={{ cursor: "pointer" }}>
-              P1 Urgent: {wl.tier_summary.P1 ?? 0}
-            </button>
-            <button type="button" className={`badge ${tab === "selected" ? "badge-warn" : "badge-neutral"} mono`} onClick={() => setTab("selected")} style={{ cursor: "pointer" }}>
-              P2 Follow-Up: {wl.tier_summary.P2 ?? 0}
-            </button>
-            <button type="button" className={`badge ${tab === "waitlist" ? "badge-ok" : "badge-neutral"} mono`} onClick={() => setTab("waitlist")} style={{ cursor: "pointer" }}>
-              P3 No Call Needed: {wl.tier_summary.P3 ?? 0}
-            </button>
-          </div>
-        )}
-      </div>
+      )}
 
-      {/* Top Workspace Bar: Segmented View + Primary Actions */}
-      <div className="panel" style={{ padding: "14px 18px", display: "flex", flexDirection: "column", gap: 12 }}>
+      {/* Single Clean Control Toolbar */}
+      <div className="panel" style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 12 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
           <div className="segmented" role="tablist" aria-label="Patient list views">
             <button
@@ -300,8 +317,9 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                   {[
                     { id: "all", label: "All" },
-                    { id: "safety", label: "Safety Review" },
-                    { id: "nurse", label: "Nurses" },
+                    { id: "p1", label: "P1 Urgent" },
+                    { id: "safety", label: "Safety" },
+                    { id: "nurse", label: "Nurse" },
                     { id: "pharmacist", label: "Pharmacist" },
                   ].map((f) => (
                     <button
@@ -365,40 +383,6 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
         )}
       </div>
 
-      {/* Quiet Operational Summary Strip */}
-      {tab !== "registry" && wl && mode === "operational" && (
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: 12,
-            padding: "10px 16px",
-            borderRadius: "var(--radius)",
-            background: "var(--apple-surface-subtle)",
-            border: "1px solid var(--hairline)",
-            fontSize: 13,
-          }}
-        >
-          <div>
-            Showing <strong>{rows.length}</strong> prioritized patients for <strong>{selectedWeek}</strong> · Average 30-day risk{" "}
-            <strong className="mono">{(stats.avgRisk * 100).toFixed(1)}%</strong>
-          </div>
-          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            {wl.tier_summary && (
-              <>
-                <span className="badge badge-danger mono">P1 Urgent Calls: {wl.tier_summary.P1 ?? 0}</span>
-                <span className="badge badge-warn mono">P2 Follow-Up Calls: {wl.tier_summary.P2 ?? 0}</span>
-                <span className="badge badge-ok mono">P3 No Call Needed: {wl.tier_summary.P3 ?? 0}</span>
-              </>
-            )}
-            <span className="badge badge-danger">{stats.escalations} Safety Reviews</span>
-            <span style={{ fontSize: 12, color: "var(--ink-muted)" }}>Click any patient row to view AI &amp; surgical analysis</span>
-          </div>
-        </div>
-      )}
-
       {/* Content */}
       {tab === "registry" ? (
         <PatientsPage selectedWeek={selectedWeek} embedded />
@@ -448,19 +432,17 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
           <table className="clinical">
             <thead>
               <tr>
-                <th>Priority</th>
-                <th>Patient &amp; Stay</th>
-                <th>30-Day Risk</th>
-                <th>AI Analysis — Why Selected</th>
-                <th>Recommended Action</th>
-                <th>Assigned To</th>
-                <th>Call Notes &amp; Follow-Up</th>
+                <th style={{ width: 170 }}>Priority &amp; Category</th>
+                <th style={{ width: 175 }}>Patient</th>
+                <th style={{ width: 120 }}>Risk %</th>
+                <th>AI Reason &amp; Assigned Care</th>
+                <th style={{ width: 230 }}>Call Status &amp; Remark</th>
               </tr>
             </thead>
             <tbody>
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={7} style={{ textAlign: "center", padding: 24, color: "var(--text-muted)" }}>
+                  <td colSpan={5} style={{ textAlign: "center", padding: 28, color: "var(--text-muted)" }}>
                     No patients match your search filter.
                   </td>
                 </tr>
@@ -475,6 +457,13 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
                       : r.clinical_risk_category_code === "MILD_FEBRILE_LOW_ACUITY"
                       ? "badge-ok"
                       : "badge-neutral";
+                  const iv = interventionByEnc[r.primary_encounter_id];
+                  const latestNote = iv?.notes ? String(iv.notes).split("\n").slice(-1)[0] : "";
+                  const statusLabel = iv?.status ? iv.status.replace(/_/g, " ") : r.review_status;
+                  const statusDone =
+                    statusLabel.toLowerCase().includes("completed") ||
+                    statusLabel.toLowerCase().includes("follow up") ||
+                    statusLabel.toLowerCase().includes("approved");
                   return (
                     <tr
                       key={r.primary_encounter_id}
@@ -485,79 +474,70 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
                       className={callReviewRow?.primary_encounter_id === r.primary_encounter_id ? "selected-row" : ""}
                       style={{ cursor: "pointer" }}
                     >
-                      <td className="mono" style={{ fontWeight: 700 }}>
-                        <div>#{r.rank}</div>
-                        <span className={`badge ${tierCls} mono`} style={{ fontSize: 10, marginTop: 3 }}>
-                          {r.call_tier || (r.call_required === false ? "P3" : "P2")}
-                          {r.call_required === false ? " · No Call" : ""}
-                        </span>
-                      </td>
                       <td>
-                        <div className="mono" style={{ fontWeight: 600, color: "var(--teal-700)" }}>{r.primary_encounter_id}</div>
-                        <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
-                          Patient {r.entity_patient_id}
-                          {r.source_encounter_ids?.length > 1 && (
-                            <span className="badge badge-warn" style={{ marginLeft: 6 }}>
-                              {r.source_encounter_ids.length} stays grouped
-                            </span>
-                          )}
+                        <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 5 }}>
+                          <span className="mono" style={{ fontWeight: 700, fontSize: 13 }}>#{r.rank}</span>
+                          <span className={`badge ${tierCls} mono`} style={{ fontSize: 10.5 }}>
+                            {r.call_tier || (r.call_required === false ? "P3" : "P2")}
+                            {r.call_required === false ? " · No Call" : ""}
+                          </span>
                         </div>
                         {r.clinical_risk_category && (
-                          <span className={`badge ${catCls}`} style={{ fontSize: 10, marginTop: 4 }}>
+                          <span className={`badge ${catCls}`} style={{ fontSize: 10 }}>
                             {r.clinical_risk_category}
                           </span>
                         )}
                       </td>
                       <td>
-                        <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 105 }}>
-                          <span className={`badge ${rb.cls} mono`} style={{ alignSelf: "flex-start" }}>
-                            {(r.calibrated_risk_score * 100).toFixed(1)}% · {rb.label}
-                          </span>
-                          <div style={{ height: 4, width: 96, borderRadius: 99, background: "rgba(0,0,0,0.06)", overflow: "hidden" }}>
-                            <div style={{ height: "100%", width: `${Math.min(100, r.calibrated_risk_score * 140)}%`, background: r.calibrated_risk_score >= 0.2 ? "var(--danger)" : r.calibrated_risk_score >= 0.1 ? "var(--warn)" : "var(--ok)", borderRadius: 99 }} />
-                          </div>
+                        <div className="mono" style={{ fontWeight: 600, fontSize: 13, color: "var(--teal-700)" }}>
+                          {r.primary_encounter_id}
+                        </div>
+                        <div style={{ fontSize: 11.5, color: "var(--text-muted)", marginTop: 2 }}>
+                          {r.entity_patient_id}
+                          {r.source_encounter_ids?.length > 1 && ` · ${r.source_encounter_ids.length} stays`}
                         </div>
                       </td>
-                      <td style={{ maxWidth: 270, fontSize: 12.5, color: "var(--ink-secondary)" }}>
-                        <div style={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
+                      <td>
+                        <div className="mono" style={{ fontWeight: 700, fontSize: 14, color: r.calibrated_risk_score >= 0.2 ? "var(--danger)" : "var(--soot)" }}>
+                          {(r.calibrated_risk_score * 100).toFixed(1)}%
+                        </div>
+                        <div style={{ fontSize: 11, color: "var(--ink-muted)" }}>{rb.label} risk</div>
+                        <div style={{ height: 4, width: 82, borderRadius: 99, background: "rgba(0,0,0,0.06)", overflow: "hidden", marginTop: 4 }}>
+                          <div
+                            style={{
+                              height: "100%",
+                              width: `${Math.min(100, r.calibrated_risk_score * 125)}%`,
+                              background: r.calibrated_risk_score >= 0.2 ? "var(--danger)" : r.calibrated_risk_score >= 0.1 ? "var(--warn)" : "var(--ok)",
+                              borderRadius: 99,
+                            }}
+                          />
+                        </div>
+                      </td>
+                      <td style={{ maxWidth: 340 }}>
+                        <div style={{ fontSize: 12.5, color: "var(--soot)", lineHeight: 1.45, marginBottom: 5 }}>
                           {r.concise_risk_factors}
                         </div>
-                      </td>
-                      <td style={{ fontWeight: 600, fontSize: 12.5 }}>
-                        {r.primary_intervention}
-                      </td>
-                      <td>
-                        <span className={`badge ${deferred ? "badge-warn" : "badge-neutral"}`}>
-                          {deferred ? "Deferred (No Pharmacist)" : r.assigned_staff_slot}
-                        </span>
+                        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", fontSize: 11.5, color: "var(--ink-secondary)" }}>
+                          <span className={`badge ${deferred ? "badge-warn" : "badge-neutral"}`} style={{ fontSize: 10.5 }}>
+                            {deferred ? "Deferred" : r.assigned_staff_slot}
+                          </span>
+                          <span>{r.primary_intervention}</span>
+                        </div>
                       </td>
                       <td>
-                        <div style={{ display: "flex", gap: 6, flexDirection: "column", alignItems: "flex-start" }}>
-                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                            {r.requires_clinician_escalation && (
-                              <span className="badge badge-danger" title="Requires clinician safety review">
-                                <AlertTriangle size={11} /> Safety Review
-                              </span>
-                            )}
-                            <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11.5, color: "var(--ink-secondary)" }}>
-                              <span
-                                style={{
-                                  width: 7,
-                                  height: 7,
-                                  borderRadius: 99,
-                                  background:
-                                    (interventionByEnc[r.primary_encounter_id]?.status || r.review_status).toLowerCase().includes("completed") ||
-                                    (interventionByEnc[r.primary_encounter_id]?.status || "").includes("follow_up")
-                                      ? "var(--ok)"
-                                      : "var(--warn)",
-                                }}
-                              />
-                              {interventionByEnc[r.primary_encounter_id]?.status?.replace(/_/g, " ") || r.review_status}
+                        <div style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-start" }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 500, color: statusDone ? "var(--ok)" : "var(--ink-secondary)" }}>
+                              <span style={{ width: 7, height: 7, borderRadius: 99, background: statusDone ? "var(--ok)" : "var(--warn)" }} />
+                              {statusLabel}
                             </span>
+                            {r.requires_clinician_escalation && (
+                              <span className="badge badge-danger" style={{ fontSize: 10 }}>Safety</span>
+                            )}
                           </div>
-                          {interventionByEnc[r.primary_encounter_id]?.notes && (
-                            <div style={{ fontSize: 11.5, color: "var(--soot)", background: "var(--apple-surface-subtle)", padding: "3px 7px", borderRadius: 4, maxWidth: 230 }}>
-                              “{String(interventionByEnc[r.primary_encounter_id].notes).split("\n").slice(-1)[0]}”
+                          {latestNote && (
+                            <div style={{ fontSize: 11.5, color: "var(--soot)", background: "var(--apple-surface-subtle)", padding: "4px 8px", borderRadius: 6, width: "100%" }}>
+                              “{latestNote}”
                             </div>
                           )}
                           {hasPermission("workflow:write") && (
@@ -570,7 +550,7 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
                                 setCallReviewRow(r);
                               }}
                             >
-                              <MessageSquarePlus size={12} /> Log Call Review &amp; AI Why
+                              <MessageSquarePlus size={12} /> Open &amp; Remark
                             </button>
                           )}
                         </div>

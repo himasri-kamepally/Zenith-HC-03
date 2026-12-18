@@ -730,33 +730,39 @@ export const RegistrationPage: React.FC<{ selectedWeek: string; onWeekChange?: (
         <div className="grid-2" style={{ gap: 18, alignItems: "start" }}>
           <div className="panel" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-              <h3 className="panel-title">Receptionist Batch CSV / Excel Import → Call List</h3>
+              <h3 className="panel-title">Upload &amp; Sync Weekly Discharge CSV</h3>
               <button type="button" className="btn btn-sm" onClick={downloadCsvTemplate}>
-                <Download size={13} /> Download CSV Template
+                <Download size={13} /> Sample CSV
               </button>
             </div>
-            <p className="panel-sub">
-              Select the target discharge date and upload your CSV/Excel list. Every patient is validated, scored by CatBoost, and saved straight into that week&apos;s Call List.
+            <p className="panel-sub" style={{ margin: 0 }}>
+              Patients uploaded here are scored by ML and immediately forwarded to the caller team&apos;s Top-50 Call List for that week.
             </p>
 
-            <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-              <span style={{ fontSize: 12.5, fontWeight: 600 }}>Target Discharge Date (Assigns Week on Call List)</span>
-              <input
-                type="date"
-                className="input mono"
-                value={targetDischargeDate}
-                onChange={(e) => setTargetDischargeDate(e.target.value)}
-                aria-label="Target Discharge Date"
-              />
-            </label>
+            <div className="glass-subtle" style={{ padding: "12px 14px", display: "flex", flexDirection: "column", gap: 10 }}>
+              <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                <span style={{ fontSize: 12, fontWeight: 600 }}>1. Select Target Discharge Date</span>
+                <input
+                  type="date"
+                  className="input mono"
+                  value={targetDischargeDate}
+                  onChange={(e) => setTargetDischargeDate(e.target.value)}
+                  aria-label="Target Discharge Date"
+                />
+              </label>
 
-            <input
-              type="file"
-              accept=".csv,.xlsx,.xls"
-              onChange={(e) => setCsvFile(e.target.files?.[0] || null)}
-            />
+              <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                <span style={{ fontSize: 12, fontWeight: 600 }}>2. Choose Discharge CSV File</span>
+                <input
+                  type="file"
+                  accept=".csv,.xlsx,.xls"
+                  onChange={(e) => setCsvFile(e.target.files?.[0] || null)}
+                />
+              </label>
+            </div>
+
             <button type="button" className="btn btn-primary" disabled={!csvFile} onClick={handleCsvUpload}>
-              <Upload size={14} /> Sync CSV to Call List
+              <Upload size={14} /> 3. Sync CSV to Call List
             </button>
 
             {csvError && (

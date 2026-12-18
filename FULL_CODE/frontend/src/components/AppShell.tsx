@@ -285,70 +285,51 @@ export const AppShell: React.FC<AppShellProps> = ({
           </div>
         </header>
 
-        <div className="page-header" style={{ paddingBottom: 10 }}>
-          <div>
-            <h1 className="page-title">{title}</h1>
-            <p className="page-desc">{description}</p>
+        <div className="page-header" style={{ paddingBottom: 6 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6, flex: "1 1 420px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+              {flowStages.map((st, i) => {
+                const active = st.activePaths.includes(location.pathname);
+                const pill = (
+                  <span
+                    key={st.step}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 5,
+                      padding: "3px 9px",
+                      borderRadius: 99,
+                      fontSize: 11,
+                      fontWeight: active ? 700 : 500,
+                      background: active ? "var(--moss)" : st.allowed ? "rgba(255,255,255,0.75)" : "transparent",
+                      color: active ? "#fff" : st.allowed ? "var(--ink-secondary)" : "var(--ink-muted)",
+                      border: active ? "1px solid var(--moss)" : "1px solid var(--hairline)",
+                    }}
+                  >
+                    <span className="mono" style={{ fontSize: 10 }}>{st.step}.</span>
+                    {st.label}
+                  </span>
+                );
+                return (
+                  <React.Fragment key={st.step}>
+                    {i > 0 && <span style={{ color: "var(--ink-muted)", fontSize: 11 }}>→</span>}
+                    {st.allowed && !active ? (
+                      <Link to={st.to} style={{ textDecoration: "none" }}>
+                        {pill}
+                      </Link>
+                    ) : (
+                      pill
+                    )}
+                  </React.Fragment>
+                );
+              })}
+            </div>
+            <div>
+              <h1 className="page-title">{title}</h1>
+              <p className="page-desc">{description}</p>
+            </div>
           </div>
           {actions && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{actions}</div>}
-        </div>
-
-        {/* Unified Connected Care Flow Stepper */}
-        <div
-          style={{
-            margin: "0 24px 12px",
-            padding: "8px 14px",
-            borderRadius: "var(--radius)",
-            background: "rgba(255, 255, 255, 0.72)",
-            border: "1px solid var(--hairline)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 8,
-            flexWrap: "wrap",
-          }}
-        >
-          <span className="mono" style={{ fontSize: 10.5, fontWeight: 700, color: "var(--moss)", letterSpacing: "0.06em" }}>
-            CARE FLOW · {selectedWeek}
-          </span>
-          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-            {flowStages.map((st, i) => {
-              const active = st.activePaths.includes(location.pathname);
-              const pill = (
-                <span
-                  key={st.step}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 5,
-                    padding: "4px 10px",
-                    borderRadius: 99,
-                    fontSize: 11.5,
-                    fontWeight: active ? 700 : 500,
-                    background: active ? "var(--moss)" : st.allowed ? "var(--apple-surface-subtle)" : "transparent",
-                    color: active ? "#fff" : st.allowed ? "var(--soot)" : "var(--ink-muted)",
-                    border: active ? "1px solid var(--moss)" : "1px solid var(--hairline)",
-                    textDecoration: "none",
-                  }}
-                >
-                  <span className="mono" style={{ fontSize: 10.5 }}>{st.step}.</span>
-                  {st.label}
-                </span>
-              );
-              return (
-                <React.Fragment key={st.step}>
-                  {i > 0 && <span style={{ color: "var(--ink-muted)", fontSize: 12 }}>→</span>}
-                  {st.allowed && !active ? (
-                    <Link to={st.to} style={{ textDecoration: "none" }}>
-                      {pill}
-                    </Link>
-                  ) : (
-                    pill
-                  )}
-                </React.Fragment>
-              );
-            })}
-          </div>
         </div>
 
         <main className="page-body page-enter">{children}</main>
