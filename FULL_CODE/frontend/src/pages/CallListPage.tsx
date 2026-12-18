@@ -18,7 +18,7 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
   selectedWeek,
   initialTab = "selected",
 }) => {
-  const { hasPermission } = useAuth();
+  const { user, hasPermission } = useAuth();
   const { pushToast } = useToast();
   const qc = useQueryClient();
 
@@ -178,6 +178,31 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      {/* Nurse / Caller Context Card */}
+      <div className="glass-accent" style={{ padding: "12px 16px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+        <div>
+          <div className="mono" style={{ fontSize: 10.5, fontWeight: 700, color: "var(--moss)" }}>
+            {user?.role === "nurse" ? "WARD NURSE FOLLOW-UP DESK" : "WEEKLY CALL WORKSPACE"} · WEEK {selectedWeek}
+          </div>
+          <div style={{ fontSize: 13.5, fontWeight: 600, marginTop: 2 }}>
+            Step 1: Generate the Top-50 Call List → Step 2: Click any patient to see why AI picked them &amp; write your call remark.
+          </div>
+        </div>
+        {wl?.tier_summary && (
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <button type="button" className={`badge ${tab === "selected" ? "badge-danger" : "badge-neutral"} mono`} onClick={() => setTab("selected")} style={{ cursor: "pointer" }}>
+              P1 Urgent: {wl.tier_summary.P1 ?? 0}
+            </button>
+            <button type="button" className={`badge ${tab === "selected" ? "badge-warn" : "badge-neutral"} mono`} onClick={() => setTab("selected")} style={{ cursor: "pointer" }}>
+              P2 Follow-Up: {wl.tier_summary.P2 ?? 0}
+            </button>
+            <button type="button" className={`badge ${tab === "waitlist" ? "badge-ok" : "badge-neutral"} mono`} onClick={() => setTab("waitlist")} style={{ cursor: "pointer" }}>
+              P3 No Call Needed: {wl.tier_summary.P3 ?? 0}
+            </button>
+          </div>
+        )}
+      </div>
+
       {/* Top Workspace Bar: Segmented View + Primary Actions */}
       <div className="panel" style={{ padding: "14px 18px", display: "flex", flexDirection: "column", gap: 12 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
@@ -189,7 +214,7 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
               className={`segmented-btn ${tab === "selected" ? "active" : ""}`}
               onClick={() => setTab("selected")}
             >
-              Selected for Outreach ({wl?.selected.length ?? 0})
+              P1 &amp; P2 Calls Needed ({wl?.selected.length ?? 0})
             </button>
             <button
               type="button"
@@ -198,7 +223,7 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
               className={`segmented-btn ${tab === "waitlist" ? "active" : ""}`}
               onClick={() => setTab("waitlist")}
             >
-              Reserve Waitlist ({wl?.waitlist.length ?? 0})
+              P3 Standard Care / No Call ({wl?.waitlist.length ?? 0})
             </button>
             <button
               type="button"

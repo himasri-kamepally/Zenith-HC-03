@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Link, NavLink, useNavigate } from "react-router-dom";
+import { NavLink, Link, useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
@@ -46,8 +46,40 @@ export const AppShell: React.FC<AppShellProps> = ({
 }) => {
   const { user, logout, hasPermission } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [navOpen, setNavOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+
+  const flowStages = [
+    {
+      step: "1",
+      label: "Intake & Sync",
+      to: "/registration",
+      activePaths: ["/registration"],
+      allowed: hasPermission("onboarding:write") && isPathAllowedForRole(user?.role, "/registration"),
+    },
+    {
+      step: "2",
+      label: "AI Risk & Surgical Tier",
+      to: "/patients",
+      activePaths: ["/patients", "/dashboard"],
+      allowed: isPathAllowedForRole(user?.role, "/patients") || isPathAllowedForRole(user?.role, "/dashboard"),
+    },
+    {
+      step: "3",
+      label: "Top-50 Call List (P1/P2/P3)",
+      to: "/call-list",
+      activePaths: ["/call-list"],
+      allowed: isPathAllowedForRole(user?.role, "/call-list"),
+    },
+    {
+      step: "4",
+      label: "Call Remarks & Recovery",
+      to: "/recovery",
+      activePaths: ["/recovery", "/care-journey", "/agent-activity", "/config"],
+      allowed: isPathAllowedForRole(user?.role, "/recovery") || isPathAllowedForRole(user?.role, "/care-journey"),
+    },
+  ];
 
   const healthQ = useQuery({
     queryKey: ["health"],
@@ -253,12 +285,70 @@ export const AppShell: React.FC<AppShellProps> = ({
           </div>
         </header>
 
-        <div className="page-header">
+        <div className="page-header" style={{ paddingBottom: 10 }}>
           <div>
             <h1 className="page-title">{title}</h1>
             <p className="page-desc">{description}</p>
           </div>
           {actions && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{actions}</div>}
+        </div>
+
+        {/* Unified Connected Care Flow Stepper */}
+        <div
+          style={{
+            margin: "0 24px 12px",
+            padding: "8px 14px",
+            borderRadius: "var(--radius)",
+            background: "rgba(255, 255, 255, 0.72)",
+            border: "1px solid var(--hairline)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 8,
+            flexWrap: "wrap",
+          }}
+        >
+          <span className="mono" style={{ fontSize: 10.5, fontWeight: 700, color: "var(--moss)", letterSpacing: "0.06em" }}>
+            CARE FLOW · {selectedWeek}
+          </span>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            {flowStages.map((st, i) => {
+              const active = st.activePaths.includes(location.pathname);
+              const pill = (
+                <span
+                  key={st.step}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 5,
+                    padding: "4px 10px",
+                    borderRadius: 99,
+                    fontSize: 11.5,
+                    fontWeight: active ? 700 : 500,
+                    background: active ? "var(--moss)" : st.allowed ? "var(--apple-surface-subtle)" : "transparent",
+                    color: active ? "#fff" : st.allowed ? "var(--soot)" : "var(--ink-muted)",
+                    border: active ? "1px solid var(--moss)" : "1px solid var(--hairline)",
+                    textDecoration: "none",
+                  }}
+                >
+                  <span className="mono" style={{ fontSize: 10.5 }}>{st.step}.</span>
+                  {st.label}
+                </span>
+              );
+              return (
+                <React.Fragment key={st.step}>
+                  {i > 0 && <span style={{ color: "var(--ink-muted)", fontSize: 12 }}>→</span>}
+                  {st.allowed && !active ? (
+                    <Link to={st.to} style={{ textDecoration: "none" }}>
+                      {pill}
+                    </Link>
+                  ) : (
+                    pill
+                  )}
+                </React.Fragment>
+              );
+            })}
+          </div>
         </div>
 
         <main className="page-body page-enter">{children}</main>

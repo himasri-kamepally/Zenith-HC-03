@@ -31,6 +31,7 @@ const queryClient = new QueryClient({
 const AuthenticatedApp: React.FC = () => {
   const { user, hasPermission } = useAuth();
   const [selectedWeek, setSelectedWeek] = useState("2025-11-24");
+  const didInitLatestWeek = React.useRef(false);
 
   const weeksQ = useQuery({
     queryKey: ["weeks"],
@@ -40,8 +41,11 @@ const AuthenticatedApp: React.FC = () => {
 
   useEffect(() => {
     const wks = weeksQ.data?.weeks;
-    if (wks && wks.length > 0 && !wks.some((w) => w.week === selectedWeek)) {
-      setSelectedWeek(wks[wks.length - 1].week);
+    if (wks && wks.length > 0) {
+      if (!didInitLatestWeek.current || !wks.some((w) => w.week === selectedWeek)) {
+        didInitLatestWeek.current = true;
+        setSelectedWeek(wks[wks.length - 1].week);
+      }
     }
   }, [weeksQ.data, selectedWeek]);
 
