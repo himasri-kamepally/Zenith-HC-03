@@ -228,7 +228,7 @@ def engineer_features(clean_df: pd.DataFrame) -> pd.DataFrame:
     ).astype(np.int8)
 
     # Procedures
-    proc_str = out["procedures"].fillna("").astype(str)
+    proc_str = out["procedures"].astype("string").fillna("").astype(str)
     out["n_procedures"] = proc_str.apply(
         lambda x: 0 if not x.strip() else len([p for p in x.split(";") if p.strip()])
     ).astype(np.int16)

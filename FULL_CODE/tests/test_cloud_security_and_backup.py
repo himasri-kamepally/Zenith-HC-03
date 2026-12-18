@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import secrets
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -47,7 +48,7 @@ def test_cloud_security_headers_cors_demo_disabled_and_ready(tmp_path: Path) -> 
         {
             "H3_LOCAL_DEMO_MODE": "0",
             "H3_REQUIRE_PROD_SECRET": "1",
-            "H3_AUTH_SECRET": "zenith26-hc03-cloud-test-signing-key",
+            "H3_AUTH_SECRET": secrets.token_urlsafe(32),
             "H3_CORS_ORIGINS": "https://lumera.example.org",
             "H3_RATE_LIMIT_ENABLED": "0",
         }
@@ -100,7 +101,7 @@ def test_auth_rate_limiting_triggers_429(tmp_path: Path) -> None:
         {
             "H3_LOCAL_DEMO_MODE": "0",
             "H3_REQUIRE_PROD_SECRET": "1",
-            "H3_AUTH_SECRET": "zenith26-hc03-rate-limit-signing-key",
+            "H3_AUTH_SECRET": secrets.token_urlsafe(32),
             "H3_RATE_LIMIT_ENABLED": "1",
             "H3_AUTH_RATE_LIMIT_PER_MIN": "3",
             "H3_API_RATE_LIMIT_PER_MIN": "60",
@@ -122,7 +123,7 @@ def test_sqlite_snapshot_backup_and_restore_verification(tmp_path: Path) -> None
         {
             "H3_LOCAL_DEMO_MODE": "0",
             "H3_REQUIRE_PROD_SECRET": "1",
-            "H3_AUTH_SECRET": "zenith26-hc03-backup-test-signing-key",
+            "H3_AUTH_SECRET": secrets.token_urlsafe(32),
             "H3_RATE_LIMIT_ENABLED": "0",
         }
     ):

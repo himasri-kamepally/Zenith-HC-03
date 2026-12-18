@@ -69,7 +69,7 @@ Use `FULL_CODE/infra/aws/cleanup_aws.ps1 -ScaleToZeroOnly` between demo days to 
 
 ## 4. Environment Configuration & Jury Access
 
-Never set `H3_LOCAL_DEMO_MODE=1` in public cloud environments. Copy values from `FULL_CODE/infra/aws/.env.aws.example`.
+This deployment option is paused. Before a future rollout, update the infrastructure to inject per-role staff secrets and verify authentication. The application rejects the legacy passwordless endpoint regardless of environment settings.
 
 | Variable | Localhost Offline Mode | AWS Cloud (`ap-south-1`) |
 | :--- | :--- | :--- |
@@ -125,7 +125,6 @@ If internet connectivity fails at the hackathon venue:
 
 ```powershell
 $env:PYTHONPATH = "FULL_CODE\src"
-$env:H3_LOCAL_DEMO_MODE = "1"
 .\.venv\Scripts\python.exe FULL_CODE\scripts\launch_app.py
 ```
 

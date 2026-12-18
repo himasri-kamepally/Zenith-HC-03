@@ -11,6 +11,7 @@ import concurrent.futures
 import io
 import json
 import os
+import secrets
 import statistics
 import sys
 import tempfile
@@ -70,7 +71,8 @@ def _get_rss_mb() -> float:
 def main() -> None:
     os.environ["H3_LOCAL_DEMO_MODE"] = "0"
     os.environ["H3_REQUIRE_PROD_SECRET"] = "1"
-    os.environ["H3_AUTH_SECRET"] = "hc03-cloud-sizing-benchmark-secret-2026"
+    os.environ["H3_AUTH_SECRET"] = secrets.token_urlsafe(32)
+    os.environ["H3_STAFF_PASSWORD_ADMIN"] = secrets.token_urlsafe(24)
     os.environ["H3_RATE_LIMIT_ENABLED"] = "0"
 
     paths = get_paths()

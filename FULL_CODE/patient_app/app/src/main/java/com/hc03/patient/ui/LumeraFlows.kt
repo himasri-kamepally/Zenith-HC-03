@@ -62,8 +62,10 @@ internal fun EnrollmentPage(state: PatientUiState, model: PatientViewModel) = Pa
                     Text("Local USB")
                 }
             }
-            OutlinedButton(onClick = { address = BuildConfig.CLOUD_PRESET_URL }) {
-                Text("AWS Cloud HTTPS")
+            if (BuildConfig.CLOUD_PRESET_URL.isNotBlank()) {
+                OutlinedButton(onClick = { address = BuildConfig.CLOUD_PRESET_URL }) {
+                    Text("Hospital HTTPS")
+                }
             }
         }
         OutlinedButton(onClick = { model.setServerUrl(address); if (model.ui.value.errorMessage == null) editAddress = false }) {

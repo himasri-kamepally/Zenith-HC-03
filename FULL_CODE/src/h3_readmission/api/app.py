@@ -592,7 +592,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
             logging.getLogger(__name__).warning("Wearable extension unavailable; core HC-03 remains active: %s", exc)
 
     # Same-origin static serving of production React build when present
-    dist_dir = Path(__file__).resolve().parents[3] / "frontend" / "dist"
+    dist_dir = (Path(__file__).resolve().parents[3] / "frontend" / "dist").resolve()
     if dist_dir.exists() and (dist_dir / "index.html").exists():
         assets_dir = dist_dir / "assets"
         if assets_dir.exists():
@@ -602,7 +602,9 @@ def create_app(db_path: Path | None = None) -> FastAPI:
         def serve_spa(full_path: str):
             if full_path.startswith("api/") or full_path in ("docs", "redoc", "openapi.json"):
                 raise HTTPException(status_code=404, detail="Not found")
-            candidate = dist_dir / full_path
+            candidate = (dist_dir / full_path).resolve()
+            if not candidate.is_relative_to(dist_dir):
+                raise HTTPException(status_code=404, detail="Not found")
             if full_path and candidate.is_file():
                 return FileResponse(candidate)
             return FileResponse(dist_dir / "index.html")

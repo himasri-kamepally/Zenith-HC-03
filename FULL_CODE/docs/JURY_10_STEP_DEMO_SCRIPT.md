@@ -3,7 +3,7 @@
 Follow this continuous story to demonstrate the complete platform from new patient discharge ingestion to smartwatch monitoring and staff-aware agentic care coordination—using **synthetic clinical data exclusively** alongside isolated physical hardware verification.
 
 ## Pre-Demo Check
-- Run `FULL_CODE\launch_demo.bat` (or `uvicorn h3_readmission.api.app:create_app --factory --host 127.0.0.1 --port 8011` with `H3_LOCAL_DEMO_MODE=1`).
+- Configure assigned staff passwords and start the loopback server using the [README](../../README.md#run-locally).
 - Keep `Fire-Boltt FB BSW052` disconnected from `Da Fit` companion app if demonstrating live physical Android BLE sync in Step 6.
 
 ## Continuous 10-Step Story
@@ -24,7 +24,7 @@ Follow this continuous story to demonstrate the complete platform from new patie
    - Trigger sync on the Android app and click **Manual Sync Refresh** in the hospital monitor. Show live HR history, SpO₂ readings, steps, battery percentage, data freshness badge, `New in Sync` vs `Historical` separation, and `sync_history` logs—strictly isolated from synthetic clinical queues.
 8. **Switch to a Labelled Synthetic Recovery Scenario (`/recovery-monitoring` -> `Enrolled patients`):**
    - Select synthetic patient `IPD-CQI01G92` (`47.4%` frozen CatBoost risk) and trigger **Cardiorespiratory Drift (7-day synthetic scenario)** vs **Stable Recovery**, showing the operational indicator rising while the frozen CatBoost score stays `47.38%`.
-9. **Demonstrate Agentic Replanning (`/configuration` -> Pharmacist Unavailable -> `/agent-activity`):**
+9. **Demonstrate Agentic Replanning (`/config` -> Pharmacist Unavailable -> `/agent-activity`):**
    - Mark the hospital pharmacist unavailable in Configuration (with audit reason) and observe the deterministic 13-tool orchestrator automatically replanning and safely deferring pharmacist tasks (`DEFERRED-PHARMACIST`) rather than reassigning medication reconciliation to a nurse.
 10. **Approve a Proposed Intervention (`/recovery-monitoring` or `/priority-patients` as `reviewer` -> `/audit`):**
     - Sign in as `Dr. Rao (Clinical Reviewer)` (`reviewer`), click **Approve & Sync Call List**, and inspect the SHA-256 hash-chained audit trail (`verify_audit_chain = valid`).

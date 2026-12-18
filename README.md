@@ -132,6 +132,13 @@ npm --prefix FULL_CODE/frontend run build
 .\.venv\Scripts\python.exe FULL_CODE/scripts/submission_preflight.py
 ```
 
-The Android test command appears above. For a genuine historical score, run the untouched evaluator with matching historical prediction and label files. The preflight checks the official CSV’s format, ID coverage and reproduced predictions. Use [the final audit](FULL_CODE/docs/ZENITH_EVALUATION_AUDIT.md) for current test evidence and blocked items.
+The Android test command appears above. To exercise actual browser and API workflows, start the server with a fresh synthetic database and run the following using the same role passwords. Install the cached Chromium runtime with `npx playwright install chromium` from `FULL_CODE/frontend` as needed.
+
+```powershell
+$env:H3_E2E_URL = 'http://127.0.0.1:8011'
+node FULL_CODE/frontend/e2e_evaluation.mjs
+```
+
+The test creates synthetic records, generates and approves worklists, and changes staff availability in that evaluation database. For a genuine historical score, run the untouched evaluator with matching historical prediction and label files. The preflight checks the official CSV’s format, ID coverage and reproduced predictions. Use [the final audit](FULL_CODE/docs/ZENITH_EVALUATION_AUDIT.md) for current test evidence and blocked items.
 
 The archive contains this README, `.gitignore`, `FULL_CODE/` and [the required 5,486-row CSV](submission/H3_predictions.csv). Organizer data, evaluator, trained binaries, runtime databases, build output and physical diagnostic records stay outside the archive.
