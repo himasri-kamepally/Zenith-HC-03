@@ -1,240 +1,277 @@
 import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { ArrowRight, Smartphone, UserPlus } from "lucide-react";
+import { ArrowRight, AlertTriangle } from "lucide-react";
 import { apiRequest } from "../api/client";
 import type { DashboardResponse, PatientListItem, WeekSummary } from "../api/types";
-import { CapacityRing, InfoTooltip, RiskSpectrumBar } from "../components/VisualWidgets";
-import { ChartCardHeader, InterventionBarsChart, WeeklyVolumeBarChart } from "../components/LumeraCharts";
+import { useAuth } from "../context/AuthContext";
+import { CapacityRing, RiskSpectrumBar, WeeklyTrendChart } from "../components/VisualWidgets";
 import { PatientIntelligenceDrawer } from "../components/PatientIntelligenceDrawer";
+import { CountUp, SkeletonPanel, SpotlightCard } from "../components/reactbits/MotionPrimitives";
+import MagicBento from "../components/reactbits/MagicBento";
 
 export const OverviewPage: React.FC<{ selectedWeek: string }> = ({ selectedWeek }) => {
+  const { user } = useAuth();
   const navigate = useNavigate();
   const [selectedEnc, setSelectedEnc] = useState<string | null>(null);
-  const [reachRate, setReachRate] = useState(75);
-  const [rrrPct, setRrrPct] = useState(18);
+  const isOffline = Boolean(user?.offlineMode);
 
   const dashQ = useQuery({
     queryKey: ["dashboard", selectedWeek],
     queryFn: () => apiRequest<DashboardResponse>(`/api/v1/dashboard?week=${encodeURIComponent(selectedWeek)}`),
+    enabled: !isOffline,
   });
 
   const weeksQ = useQuery({
     queryKey: ["weeks"],
     queryFn: () => apiRequest<{ weeks: WeekSummary[] }>("/api/v1/weeks"),
+    enabled: !isOffline,
   });
 
   const topPtsQ = useQuery({
     queryKey: ["home-top6", selectedWeek],
     queryFn: () =>
       apiRequest<{ items: PatientListItem[] }>(
-        `/api/v1/patients?week=${encodeURIComponent(selectedWeek)}&page=1&page_size=5&sort_desc=true`
+        `/api/v1/patients?week=${encodeURIComponent(selectedWeek)}&page=1&page_size=6&sort_desc=true`
       ),
+    enabled: !isOffline,
   });
 
-  if (dashQ.isLoading) return <div className="panel">Loading hospital overview...</div>;
-  if (dashQ.isError || !dashQ.data) return <div className="banner banner-danger">Unable to load weekly hospital summary.</div>;
-
-  const d = dashQ.data;
-  const sw: any = d.staff_workload || {};
-  const bySlot = sw.by_staff_slot || {};
-  const assignedNonDeferred = Object.entries(bySlot).reduce(
-    (acc: number, [slot, cnt]) => (String(slot).includes("DEFERRED") ? acc : acc + Number(cnt || 0)),
-    0
-  );
-  const uniqueAssigned = Object.keys(bySlot).length > 0 ? assignedNonDeferred : d.selected_patient_count;
-  const quickAverted = d.scenario_moderate_readmissions_averted_estimate ?? 0;
-  const interactiveWeekEstimate = Number(
-    (quickAverted * (reachRate / 75) * (rrrPct / 18)).toFixed(2)
-  );
-
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-      {/* 1-Line Plain-English Summary */}
-      <div className="glass-accent rounded-[14px] px-4 py-3 flex items-center justify-between gap-3 flex-wrap text-[13.5px]">
-        <span>
-          In week <strong className="mono">{d.selected_week}</strong>, Chandrapuri District Hospital discharged{" "}
-          <strong className="num">{d.weekly_patient_volume}</strong> unique patients;{" "}
-          <strong>{d.weekly_outreach_capacity}</strong> weekly outreach slots are governed across two ward nurses and one pharmacist.
-        </span>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button type="button" className="btn btn-sm" onClick={() => navigate("/add-patients")}>
-            <UserPlus size={13} /> Add / Import Patients
-          </button>
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => navigate("/priority-patients")}>
-            Open Call List <ArrowRight size={13} />
-          </button>
+  if (isOffline) {
+    return (
+      <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+        <div className="banner banner-warn" role="status">
+          <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+          <div>
+            <strong>Backend Offline — Read-Only Navigation Mode</strong>
+            <div style={{ marginTop: 4 }}>
+              The local FastAPI server (<code>127.0.0.1:8000</code>) is unreachable. Live encounters, predicted risk scores, and TreeSHAP explanations require the running backend.
+            </div>
+          </div>
+        </div>
+        <div className="grid-kpi">
+          <SpotlightCard className="kpi-card">
+            <div className="kpi-label">Backend Status</div>
+            <div className="kpi-value" style={{ fontSize: 20, color: "var(--warn)" }}>Offline</div>
+            <div className="kpi-sub">Expected at 127.0.0.1:8000</div>
+          </SpotlightCard>
+          <SpotlightCard className="kpi-card">
+            <div className="kpi-label">Weekly Outreach Capacity</div>
+            <div className="kpi-value">50</div>
+            <div className="kpi-sub">2 ward nurses · 1 pharmacist</div>
+          </SpotlightCard>
         </div>
       </div>
+    );
+  }
 
-      {/* 4 KPI Cards with (i) Info Tooltips */}
-      <section className="grid-kpi">
-        <div className="kpi-card">
-          <div className="kpi-label">
-            <span>Weekly Discharges</span>
-            <InfoTooltip label="Unique patient entities vs total encounters discharged during the selected Monday-to-Sunday window." />
-          </div>
-          <div className="kpi-value">{d.weekly_patient_volume}</div>
-          <div className="kpi-sub">{d.weekly_encounter_volume} stay records in week</div>
+  if (dashQ.isLoading) {
+    return (
+      <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+        <div className="grid-kpi">
+          <SkeletonPanel lines={2} />
+          <SkeletonPanel lines={2} />
+          <SkeletonPanel lines={2} />
+          <SkeletonPanel lines={2} />
         </div>
+        <SkeletonPanel lines={5} height={240} />
+      </div>
+    );
+  }
 
-        <div className="kpi-card">
-          <div className="kpi-label">
-            <span>Outreach Capacity</span>
-            <InfoTooltip label="Maximum unique patients the 2 nurses and 1 pharmacist can contact per week." />
-          </div>
-          <div className="kpi-value">{d.selected_patient_count} / {d.weekly_outreach_capacity}</div>
-          <div className="kpi-sub">{uniqueAssigned} assigned · Non-displacement active</div>
+  if (dashQ.isError || !dashQ.data) {
+    return (
+      <div className="banner banner-danger" role="alert">
+        <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+        <div>
+          <strong>Unable to load overview.</strong>{" "}
+          {(dashQ.error as Error)?.message || "Ensure the local FastAPI backend is running."}
         </div>
+      </div>
+    );
+  }
 
-        <div className="kpi-card">
-          <div className="kpi-label">
-            <span>Reviews &amp; Safety Flags</span>
-            <InfoTooltip label="Pending clinical recommendations and LAMA/critical-lab escalation checks awaiting reviewer sign-off." />
+  const d = dashQ.data;
+  const activeWeekMeta = (weeksQ.data?.weeks || []).find((w) => w.week === d.selected_week);
+  const avgRiskPct = activeWeekMeta ? activeWeekMeta.mean_calibrated_risk * 100 : 0;
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+      {/* Focused 4-Metric KPI Strip */}
+      <section className="grid-kpi" aria-label="Overview key metrics">
+        <SpotlightCard className="kpi-card">
+          <div className="kpi-label">Total Encounters</div>
+          <div className="kpi-value">
+            <CountUp to={d.total_discharge_encounters} />
           </div>
-          <div className="kpi-value" style={{ color: d.pending_escalations > 0 ? "#C96A52" : "#18324A" }}>
-            {d.pending_review_interventions}
+          <div className="kpi-sub">{d.weekly_encounter_volume} in week {d.selected_week}</div>
+        </SpotlightCard>
+
+        <SpotlightCard className="kpi-card">
+          <div className="kpi-label">High-Priority Patients</div>
+          <div className="kpi-value">
+            <CountUp to={d.selected_patient_count} />
           </div>
           <div className="kpi-sub">{d.pending_escalations} safety escalations flagged</div>
-        </div>
+        </SpotlightCard>
 
-        <div className="kpi-card glass-accent">
-          <div className="kpi-label">
-            <span>Est. Weekly Averted</span>
-            <InfoTooltip label="Hypothetical scenario estimate assuming moderate contact reach (75%) and relative risk reduction (18%)." />
+        <SpotlightCard className="kpi-card">
+          <div className="kpi-label">Average Predicted Risk</div>
+          <div className="kpi-value">
+            <CountUp to={avgRiskPct} decimals={1} suffix="%" />
           </div>
-          <div className="kpi-value" style={{ color: "#287C78" }}>~{quickAverted.toFixed(2)}</div>
-          <div className="kpi-sub">Hypothetical moderate scenario</div>
-        </div>
+          <div className="kpi-sub">Calibrated week mean ({d.selected_week})</div>
+        </SpotlightCard>
+
+        <SpotlightCard className="kpi-card">
+          <div className="kpi-label">Weekly Outreach Capacity</div>
+          <div className="kpi-value">
+            <CountUp to={d.weekly_outreach_capacity} />
+          </div>
+          <div className="kpi-sub">{d.remaining_capacity} open slots remaining</div>
+        </SpotlightCard>
       </section>
 
-      {/* 2-Column Recharts Visualizations */}
-      <section className="grid-2">
-        <div className="panel">
-          <ChartCardHeader
-            title="Weekly discharges across 26 test weeks"
-            subtitle="Selected week highlighted in teal (#287C78) across unique discharged patient entities."
-            right={<span className="badge badge-neutral mono">{d.selected_week}</span>}
-          />
-          <WeeklyVolumeBarChart weeks={weeksQ.data?.weeks || []} selectedWeek={d.selected_week} />
-        </div>
-
-        <div className="panel">
-          <ChartCardHeader
-            title={`Care coordination actions in ${d.selected_week}`}
-            subtitle="Primary and secondary nurse/pharmacist recommendations generated from clinical discharge rules."
-          />
-          <InterventionBarsChart items={d.intervention_distribution || []} />
-        </div>
+      {/* MagicBento Interactive Graph Workspace */}
+      <section aria-label="Overview analytics bento">
+        <MagicBento
+          columns={4}
+          rowHeight={188}
+          gap={14}
+          radius={20}
+          theme="light"
+          glowColor="#697C70"
+          enableBorderGlow={true}
+          enableSpotlight={true}
+          spotlightRadius={320}
+          clickEffect={true}
+          items={[
+            {
+              id: "weekly-volume",
+              label: `${d.selected_week} · ${d.weekly_patient_volume} Patients`,
+              title: "Weekly Discharge Volume (26 Weeks)",
+              description: "Highlighted bar marks the selected week. Hover any bar to inspect weekly volume and escalations.",
+              visual: "analytics",
+              colSpan: 2,
+              rowSpan: 2,
+              content: (
+                <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", height: "100%", gap: 12 }}>
+                  <div>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
+                      <h2 className="panel-title">Weekly Discharge Volume (26 Weeks)</h2>
+                      <span className="mono" style={{ fontSize: 12, color: "var(--ink-muted)" }}>
+                        {d.selected_week}: {d.weekly_patient_volume} unique patients
+                      </span>
+                    </div>
+                    <p className="panel-sub" style={{ marginTop: 4 }}>
+                      Highlighted bar marks the selected week. Hover any bar to inspect weekly volume and escalations.
+                    </p>
+                  </div>
+                  <div style={{ flex: 1, display: "flex", alignItems: "center" }}>
+                    <WeeklyTrendChart weeks={weeksQ.data?.weeks || []} selectedWeek={d.selected_week} />
+                  </div>
+                </div>
+              ),
+            },
+            {
+              id: "risk-distribution",
+              label: "Calibrated Cohort",
+              title: `Compact Risk Distribution (${d.weekly_encounter_volume} discharges)`,
+              visual: "dashboard",
+              colSpan: 2,
+              rowSpan: 1,
+              content: (
+                <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", height: "100%", gap: 10 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+                    <h2 className="panel-title">Compact Risk Distribution</h2>
+                    <span className="mono" style={{ fontSize: 11.5, color: "var(--ink-muted)" }}>
+                      {d.weekly_encounter_volume} discharges in {d.selected_week}
+                    </span>
+                  </div>
+                  <RiskSpectrumBar bins={d.risk_distribution || []} />
+                </div>
+              ),
+            },
+            {
+              id: "outreach-allocation",
+              label: "Outreach Ceiling",
+              title: "Weekly Outreach Allocation",
+              visual: "collaboration",
+              colSpan: 2,
+              rowSpan: 1,
+              content: (
+                <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", height: "100%", gap: 10 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                    <div>
+                      <h2 className="panel-title">Weekly Outreach Allocation</h2>
+                      <p className="panel-sub">Capacity capped at {d.weekly_outreach_capacity} patients per week.</p>
+                    </div>
+                    <div style={{ display: "flex", gap: 8 }}>
+                      <button type="button" className="btn btn-primary" onClick={() => navigate("/call-list")}>
+                        Priority Call List <ArrowRight size={14} />
+                      </button>
+                      <button type="button" className="btn" onClick={() => navigate("/patients")}>
+                        All Patients
+                      </button>
+                    </div>
+                  </div>
+                  <div style={{ padding: "10px 14px", background: "rgba(179, 201, 214, 0.16)", border: "1px solid var(--hairline)", borderRadius: 12 }}>
+                    <CapacityRing selected={d.selected_patient_count} capacity={d.weekly_outreach_capacity} />
+                  </div>
+                </div>
+              ),
+            },
+          ]}
+        />
       </section>
 
-      {/* Proportional Stacked Tier Bar + Capacity Ring */}
-      <section className="grid-asym-top">
-        <div className="panel flex flex-col justify-between gap-4">
+      {/* Priority Call-List Preview */}
+      <section className="panel" style={{ padding: "22px 0 8px" }}>
+        <div style={{ padding: "0 24px 14px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
           <div>
-            <h2 className="panel-title">Calibrated 30-day readmission risk distribution</h2>
-            <p className="panel-sub">Proportional spread across {d.weekly_encounter_volume} discharges using frozen CatBoost scores.</p>
+            <h2 className="panel-title">Priority Call-List Preview</h2>
+            <div className="panel-sub">Top highest-risk discharges in {d.selected_week}. Click any row to inspect TreeSHAP explanations.</div>
           </div>
-          <RiskSpectrumBar bins={d.risk_distribution || []} />
+          <button type="button" className="btn btn-sm" onClick={() => navigate("/call-list")}>
+            Open Full Call List <ArrowRight size={13} />
+          </button>
         </div>
 
-        <div className="panel flex flex-col justify-between gap-3">
-          <CapacityRing selected={d.selected_patient_count} capacity={d.weekly_outreach_capacity} />
-          <div className="flex gap-2">
-            <button type="button" className="btn btn-primary btn-sm flex-1 justify-center" onClick={() => navigate("/priority-patients")}>
-              Review Priority Queue <ArrowRight size={13} />
-            </button>
-            <button type="button" className="btn btn-sm" onClick={() => navigate("/recovery-monitoring")}>
-              Recovery
-            </button>
-          </div>
-        </div>
-      </section>
-
-      {/* Top-5 Priority Preview + Interactive Estimator + Planned Integration */}
-      <section className="grid-asym-bottom">
-        <div className="panel" style={{ padding: "20px 0 8px" }}>
-          <div style={{ padding: "0 24px 12px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-            <div>
-              <h2 className="panel-title">Top 5 highest-risk discharges this week</h2>
-              <div className="panel-sub">Click any patient row to open their TreeSHAP breakdown &amp; care actions</div>
-            </div>
-            <button type="button" className="btn btn-sm" onClick={() => navigate("/priority-patients")}>
-              Full list
-            </button>
-          </div>
-
-          <div style={{ overflowX: "auto" }}>
-            <table className="clinical">
-              <thead>
-                <tr>
-                  <th>Rank</th>
-                  <th>Encounter</th>
-                  <th>Patient &amp; ward</th>
-                  <th>Primary action</th>
-                  <th>30-day risk</th>
+        <div style={{ overflowX: "auto" }}>
+          <table className="clinical">
+            <thead>
+              <tr>
+                <th>Rank</th>
+                <th>Encounter</th>
+                <th>Patient &amp; Department</th>
+                <th>Primary Action</th>
+                <th>30-Day Risk</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(topPtsQ.data?.items || []).map((pt, idx) => (
+                <tr key={pt.encounter_id} onClick={() => setSelectedEnc(pt.encounter_id)} style={{ cursor: "pointer" }}>
+                  <td className="mono" style={{ fontWeight: 600 }}>#{idx + 1}</td>
+                  <td className="mono" style={{ color: "var(--steel)", fontWeight: 600 }}>{pt.encounter_id}</td>
+                  <td>
+                    <div>{pt.age} yrs, {pt.sex} · {pt.department}</div>
+                    <div className="mono" style={{ fontSize: 11.5, color: "var(--ink-muted)" }}>Dx {pt.primary_dx_norm}</div>
+                  </td>
+                  <td style={{ color: "var(--ink-secondary)" }}>{pt.primary_intervention}</td>
+                  <td className="mono" style={{ fontWeight: 600, color: pt.calibrated_risk_score >= 0.25 ? "var(--danger)" : "var(--warn)" }}>
+                    {(pt.calibrated_risk_score * 100).toFixed(1)}%
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {(topPtsQ.data?.items || []).map((pt, idx) => (
-                  <tr key={pt.encounter_id} onClick={() => setSelectedEnc(pt.encounter_id)} style={{ cursor: "pointer" }}>
-                    <td className="mono" style={{ fontWeight: 500 }}>#{idx + 1}</td>
-                    <td className="mono" style={{ color: "var(--accent)", fontWeight: 600 }}>{pt.encounter_id}</td>
-                    <td>
-                      <div>{pt.age} yrs, {pt.sex} · {pt.department}</div>
-                      <div className="mono" style={{ fontSize: 11.5, color: "var(--ink-muted)" }}>Dx {pt.primary_dx_norm}</div>
-                    </td>
-                    <td style={{ color: "var(--ink-secondary)" }}>{pt.primary_intervention}</td>
-                    <td className="mono" style={{ fontWeight: 600, color: pt.calibrated_risk_score >= 0.2 ? "var(--danger)" : "var(--warn)" }}>
-                      {(pt.calibrated_risk_score * 100).toFixed(1)}%
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          {/* Interactive Estimator */}
-          <div className="panel">
-            <h2 className="panel-title">Interactive weekly estimator</h2>
-            <div className="panel-sub">Hypothetical scenario sensitivity (not observed outcomes)</div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 12 }}>
-              <label style={{ fontSize: 12.5, fontWeight: 500 }}>
-                Contact success: <strong className="num">{reachRate}%</strong>
-                <input type="range" min={40} max={95} value={reachRate} onChange={(e) => setReachRate(Number(e.target.value))} style={{ width: "100%" }} />
-              </label>
-              <label style={{ fontSize: 12.5, fontWeight: 500 }}>
-                Assumed risk reduction: <strong className="num">{rrrPct}%</strong>
-                <input type="range" min={5} max={35} value={rrrPct} onChange={(e) => setRrrPct(Number(e.target.value))} style={{ width: "100%" }} />
-              </label>
-              <div className="glass-subtle rounded-[12px] p-3 flex justify-between items-center">
-                <span style={{ fontSize: 12.5, color: "#526575" }}>Weekly averted estimate</span>
-                <strong className="num" style={{ fontSize: 18, color: "#287C78" }}>~{interactiveWeekEstimate}</strong>
-              </div>
-            </div>
-          </div>
-
-          {/* Planned Integration Card */}
-          <div className="panel flex items-start gap-3">
-            <span className="p-2 rounded-lg bg-[#E3EFF5] text-[#18324A] shrink-0">
-              <Smartphone size={16} />
-            </span>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <strong style={{ fontSize: 13.5 }}>iOS Apple HealthKit Parity</strong>
-                <span className="badge badge-neutral text-[11px]">Planned integration — Not active</span>
-              </div>
-              <div style={{ fontSize: 12, color: "#526575", marginTop: 3 }}>
-                Contract interface stub prepared (`HealthKitContractStub`). Android BLE &amp; Health Connect adapters are active under Recovery monitoring.
-              </div>
-            </div>
-          </div>
+              ))}
+            </tbody>
+          </table>
         </div>
       </section>
 
-      <div style={{ fontSize: 12, color: "var(--ink-secondary)" }}>{d.data_distinction_notice}</div>
+      <div style={{ fontSize: 12, color: "var(--ink-muted)" }}>
+        {d.data_distinction_notice} · Note: 12% and 25% risk bands are prototype operational categories, not clinically validated thresholds.
+      </div>
+
       <PatientIntelligenceDrawer encounterId={selectedEnc} onClose={() => setSelectedEnc(null)} />
     </div>
   );

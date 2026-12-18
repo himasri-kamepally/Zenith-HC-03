@@ -58,12 +58,14 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
   }
 
   if (!res.ok) {
-    let detail = `Request failed (${res.status})`;
+    let detail = res.status >= 500
+      ? `Backend unavailable (HTTP ${res.status}). Start the FastAPI server on 127.0.0.1:8000.`
+      : `Request failed (${res.status})`;
     try {
       const errBody = await res.json();
       detail = errBody.detail || errBody.error || detail;
     } catch {
-      // ignore non-JSON error
+      // ignore non-JSON error (e.g. Vite proxy 500 when backend is offline)
     }
     throw new ApiError(res.status, detail);
   }
