@@ -60,3 +60,8 @@
 .anatomy-atlas__caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px; padding: 8px 10px; border-top: 1px solid #d6e2dc; background: #f5f8f5; font-size: 10px; color: #576c62; }
 .anatomy-atlas__caption a { color: #456b62; text-decoration: underline; }
 @media (max-width: 560px) { .anatomy-atlas iframe { height: 370px; } }
+
+.anatomy-focus--atlas.panel { background: #fff; }
+.anatomy-atlas iframe { height: 525px; background: #fff; }
+.anatomy-atlas__caption { background: #fff; }
+@media (max-width: 560px) { .anatomy-atlas iframe { height: 455px; } }
