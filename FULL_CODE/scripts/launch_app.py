@@ -34,8 +34,10 @@ def main() -> None:
         sys.exit(1)
 
     host = os.environ.get("H3_HOST", "127.0.0.1")
-    if host in ("127.0.0.1", "localhost", "::1"):
-        os.environ.setdefault("H3_LOCAL_DEMO_MODE", "1")
+    if host != "127.0.0.1":
+        sys.exit("The evaluation launcher binds to 127.0.0.1. Use the documented server command for other hosts.")
+    if len(os.environ.get("H3_STAFF_PASSWORD_COORDINATOR", "")) < 16:
+        sys.exit("Set a local staff password as shown in README.md before opening the evaluation workbench.")
     if "H3_PORT" in os.environ:
         port = int(os.environ["H3_PORT"])
     else:

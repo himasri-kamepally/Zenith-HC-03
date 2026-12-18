@@ -1,7 +1,7 @@
 """Lightweight local prototype authentication & role-based access control (RBAC).
 
 NOTE: Prototype demo authentication only — not a clinically certified production identity system.
-Passwords are PBKDF2-SHA256 hashed; tokens are HMAC-SHA256 signed with an ephemeral or env secret.
+Account passwords are injected through environment variables. HMAC-SHA256 signs bearer tokens.
 """
 
 from __future__ import annotations
@@ -33,54 +33,73 @@ def get_signing_secret() -> str:
     return env_secret or _EPHEMERAL_SECRET
 
 
-# Enforce fail-closed check immediately at module import in production deployments
-_RUNTIME_SECRET = get_signing_secret()
-
-
-def _hash_password(password: str, salt: str) -> str:
-    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000)
-    return dk.hex()
-
-
 @dataclass(frozen=True)
-class DemoUser:
+class StaffAccount:
     username: str
     display_name: str
     role: str
-    salt: str
-    password_hash: str
 
 
-# Demo users for hackathon prototype (no plaintext passwords stored)
-_DEMO_SALT = "zenith26_hc03_demo_salt"
-DEMO_USERS: dict[str, DemoUser] = {
-    "coordinator": DemoUser("coordinator", "Maya (Care Coordinator)", "care_coordinator", _DEMO_SALT, _hash_password("coord-demo-26", _DEMO_SALT)),
-    "nurse1": DemoUser("nurse1", "Nurse Priya (Nurse-1)", "nurse", _DEMO_SALT, _hash_password("nurse-demo-26", _DEMO_SALT)),
-    "pharmacist1": DemoUser("pharmacist1", "Dr. Arjun (Pharmacist-1)", "pharmacist", _DEMO_SALT, _hash_password("pharm-demo-26", _DEMO_SALT)),
-    "reviewer": DemoUser("reviewer", "Dr. Rao (Clinical Reviewer)", "clinical_reviewer", _DEMO_SALT, _hash_password("review-demo-26", _DEMO_SALT)),
-    "admin": DemoUser("admin", "System Admin", "admin", _DEMO_SALT, _hash_password("admin-demo-26", _DEMO_SALT)),
+STAFF_ACCOUNTS = {
+    "coordinator": StaffAccount("coordinator", "Maya (Care Coordinator)", "care_coordinator"),
+    "nurse1": StaffAccount("nurse1", "Nurse Priya (Nurse-1)", "nurse"),
+    "pharmacist1": StaffAccount("pharmacist1", "Dr. Arjun (Pharmacist-1)", "pharmacist"),
+    "reviewer": StaffAccount("reviewer", "Dr. Rao (Clinical Reviewer)", "clinical_reviewer"),
+    "admin": StaffAccount("admin", "System Admin", "admin"),
 }
+
 
 ROLE_PERMISSIONS: dict[str, set[str]] = {
-    "care_coordinator": {"read", "worklist:write", "workflow:write", "staff:assign", "impact:run", "onboarding:write"},
+    "care_coordinator": {
+        "read",
+        "worklist:write",
+        "workflow:write",
+        "staff:assign",
+        "impact:run",
+        "onboarding:write",
+    },
     "nurse": {"read", "workflow:write", "intervention:complete"},
     "pharmacist": {"read", "workflow:write", "intervention:approve", "intervention:complete"},
-    "clinical_reviewer": {"read", "workflow:write", "intervention:approve", "worklist:approve", "audit:read", "onboarding:write"},
-    "admin": {"read", "worklist:write", "worklist:approve", "workflow:write", "staff:assign", "intervention:approve", "intervention:complete", "config:write", "audit:read", "demo:reset", "impact:run", "onboarding:write"},
+    "clinical_reviewer": {
+        "read",
+        "workflow:write",
+        "intervention:approve",
+        "worklist:approve",
+        "audit:read",
+        "onboarding:write",
+    },
+    "admin": {
+        "read",
+        "worklist:write",
+        "worklist:approve",
+        "workflow:write",
+        "staff:assign",
+        "intervention:approve",
+        "intervention:complete",
+        "config:write",
+        "audit:read",
+        "demo:reset",
+        "impact:run",
+        "onboarding:write",
+    },
 }
 
 
-def authenticate_user(username: str, password: str) -> DemoUser | None:
-    user = DEMO_USERS.get(username)
-    if not user:
-        return None
-    cand = _hash_password(password, user.salt)
-    if not hmac.compare_digest(cand, user.password_hash):
-        return None
-    return user
+def staff_password_variable(username: str) -> str:
+    return f"H3_STAFF_PASSWORD_{username.upper()}"
 
 
-def create_access_token(user: DemoUser, ttl_seconds: int = 86400) -> str:
+def authenticate_user(username: str, password: str) -> StaffAccount | None:
+    account = STAFF_ACCOUNTS.get(username)
+    if account is None:
+        return None
+    configured = os.environ.get(staff_password_variable(account.username), "")
+    if len(configured) < 16 or not hmac.compare_digest(password.encode(), configured.encode()):
+        return None
+    return account
+
+
+def create_access_token(user: StaffAccount, ttl_seconds: int = 86400) -> str:
     payload = {
         "sub": user.username,
         "name": user.display_name,
@@ -95,17 +114,19 @@ def create_access_token(user: DemoUser, ttl_seconds: int = 86400) -> str:
 def verify_access_token(token: str) -> dict:
     try:
         b64, sig = token.split(".", 1)
-        expected = hmac.new(get_signing_secret().encode("utf-8"), b64.encode("utf-8"), hashlib.sha256).hexdigest()
+        expected = hmac.new(
+            get_signing_secret().encode("utf-8"), b64.encode("utf-8"), hashlib.sha256
+        ).hexdigest()
         if not hmac.compare_digest(sig, expected):
             raise ValueError("Invalid signature")
         payload = json.loads(base64.urlsafe_b64decode(b64.encode("ascii")).decode("utf-8"))
         if int(payload.get("exp", 0)) < int(time.time()):
             raise ValueError("Token expired")
         return payload
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Invalid or expired authentication token: {exc}",
+            detail="Invalid or expired authentication token.",
         ) from exc
 
 

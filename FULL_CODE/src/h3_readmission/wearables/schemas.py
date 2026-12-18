@@ -3,12 +3,10 @@
 from __future__ import annotations
 
 from datetime import date, datetime
+from typing import Any, Literal
 from uuid import UUID
 
-from typing import Any, Literal
-
 from pydantic import BaseModel, Field
-
 
 ProvenanceType = Literal["hardware_test", "synthetic", "patient_reported"]
 AdapterType = Literal["moyoung_ble", "standard_ble_sig", "health_connect", "synthetic_telemetry", "apple_healthkit_stub"]

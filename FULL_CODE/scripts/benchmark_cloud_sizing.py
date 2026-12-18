@@ -111,7 +111,7 @@ def main() -> None:
 
             tok = client.post(
                 "/api/v1/auth/login",
-                json={"username": "admin", "password": "admin-demo-26"},
+                json={"username": "admin", "password": os.environ["H3_STAFF_PASSWORD_ADMIN"]},
             ).json()["access_token"]
             hdr = {"Authorization": f"Bearer {tok}"}
 

@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from h3_readmission.api.storage import ConflictError
-from h3_readmission.wearables.agent_orchestrator import AgentOrchestrator, PRIORITY_INDICATOR_LABEL
+from h3_readmission.wearables.agent_orchestrator import PRIORITY_INDICATOR_LABEL, AgentOrchestrator
 from h3_readmission.wearables.auth_patient import (
     create_patient_token,
     generate_enrollment_code,
@@ -1081,7 +1081,7 @@ class WearableCareService:
             if dt.tzinfo is None:
                 dt = dt.replace(tzinfo=timezone.utc)
             hrs = round(max(0.0, (datetime.now(timezone.utc) - dt).total_seconds() / 3600.0), 2)
-        except Exception:  # noqa: BLE001
+        except Exception:
             return {"status": "unknown", "hours_since_last_sync": None, "label": "Timestamp unparseable"}
         if hrs <= 1.0:
             return {"status": "fresh", "hours_since_last_sync": hrs, "label": f"Fresh ({round(hrs * 60)} min ago)"}

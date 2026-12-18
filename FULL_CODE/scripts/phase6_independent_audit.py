@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -36,7 +37,7 @@ def run_audit() -> dict[str, Any]:
             out = engine.predict_batch(df_in)
             ok = bool(len(out) == len(df_in) and np.isfinite(out["risk_score"]).all() and out["risk_score"].between(0.0, 1.0).all())
             rob_cases.append({"case": name, "status": "OK" if ok else "INVALID_OUTPUT", "n": len(out), "warnings": out["data_quality_warnings"].tolist()[:1]})
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             rob_cases.append({"case": name, "status": f"ERROR: {type(exc).__name__}: {exc}", "n": len(df_in)})
 
     _probe("empty_dataframe_0_rows", raw_test.iloc[0:0].copy())
@@ -79,11 +80,11 @@ def run_audit() -> dict[str, Any]:
         app = create_app(db_path=Path(tmp) / "sec_audit.db")
         with TestClient(app) as client:
             creds = {
-                "care_coordinator": ("coordinator", "coord-demo-26"),
-                "nurse": ("nurse1", "nurse-demo-26"),
-                "pharmacist": ("pharmacist1", "pharm-demo-26"),
-                "clinical_reviewer": ("reviewer", "review-demo-26"),
-                "admin": ("admin", "admin-demo-26"),
+                "care_coordinator": ("coordinator", os.environ["H3_STAFF_PASSWORD_COORDINATOR"]),
+                "nurse": ("nurse1", os.environ["H3_STAFF_PASSWORD_NURSE1"]),
+                "pharmacist": ("pharmacist1", os.environ["H3_STAFF_PASSWORD_PHARMACIST1"]),
+                "clinical_reviewer": ("reviewer", os.environ["H3_STAFF_PASSWORD_REVIEWER"]),
+                "admin": ("admin", os.environ["H3_STAFF_PASSWORD_ADMIN"]),
             }
             tokens = {
                 role: client.post("/api/v1/auth/login", json={"username": u, "password": pw}).json()["access_token"]

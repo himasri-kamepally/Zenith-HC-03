@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+
 from h3_readmission.api.service import H3ApplicationService
 
 

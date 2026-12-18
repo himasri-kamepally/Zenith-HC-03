@@ -57,6 +57,7 @@ try {
   await shot(page, '01_login');
 
   await page.locator('#login-user').selectOption('coordinator');
+  await page.locator('#login-password').fill(process.env.H3_STAFF_PASSWORD_COORDINATOR);
   await page.locator('button[type="submit"]').click();
   await page.waitForURL((u) => !u.pathname.includes('/login'), { timeout: 15000 });
   await page.waitForLoadState('networkidle');
@@ -144,6 +145,7 @@ try {
   attachListeners(adminPage);
   await adminPage.goto(`${BASE_URL}/login`, { waitUntil: 'networkidle' });
   await adminPage.locator('#login-user').selectOption('admin');
+  await adminPage.locator('#login-password').fill(process.env.H3_STAFF_PASSWORD_ADMIN);
   await adminPage.locator('button[type="submit"]').click();
   await adminPage.waitForURL((u) => !u.pathname.includes('/login'), { timeout: 15000 });
   await adminPage.goto(`${BASE_URL}/config`, { waitUntil: 'networkidle' });

@@ -17,7 +17,7 @@ const DEMO_ROLES = [
 ];
 
 export const LoginPage: React.FC = () => {
-  const { login, demoLogin } = useAuth();
+  const { login } = useAuth();
   const [username, setUsername] = useState("coordinator");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -30,7 +30,6 @@ export const LoginPage: React.FC = () => {
   });
 
   const pub = summaryQ.data;
-  const demoModeEnabled = Boolean(pub?.local_demo_mode_enabled);
   const modelVersion = pub?.model_version || "Pending backend sync";
   const capVal = pub?.weekly_outreach_capacity ?? 50;
   const primaryScoreStr = typeof pub?.primary_score === "number" ? pub.primary_score.toFixed(4) : "—";
@@ -105,21 +104,11 @@ export const LoginPage: React.FC = () => {
     }
   };
 
-  const handleRoleShortcut = async (selectedUser: string) => {
+  const handleRoleShortcut = (selectedUser: string) => {
     setUsername(selectedUser);
+    setPassword("");
     setError(null);
-    if (!demoModeEnabled) {
-      setError(`Password required for '${selectedUser}'. Enter your role password above to sign in.`);
-      return;
-    }
-    setLoading(true);
-    try {
-      await demoLogin(selectedUser);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.detail : "Demo login unavailable; enter password above.");
-    } finally {
-      setLoading(false);
-    }
+    document.getElementById("login-password")?.focus();
   };
 
   return (
@@ -194,7 +183,7 @@ export const LoginPage: React.FC = () => {
                   <Lock size={13} className="text-[#287C78]" /> Staff Authentication Required
                 </span>
                 <span className="badge badge-neutral text-[11px]">
-                  {demoModeEnabled ? "Local demo shortcut active" : "Password enforced"}
+                  Password required
                 </span>
               </div>
 
@@ -202,6 +191,7 @@ export const LoginPage: React.FC = () => {
                 <label className="flex flex-col gap-1 text-[12px] font-medium text-[#526575] flex-1 min-w-[200px]">
                   Enter Workbench as Role
                   <select
+                    id="login-user"
                     aria-label="Enter Workbench as Role"
                     className="select"
                     value={username}
@@ -219,6 +209,8 @@ export const LoginPage: React.FC = () => {
                   Role Password
                   <input
                     type="password"
+                    id="login-password"
+                    autoComplete="current-password"
                     aria-label="Role Password"
                     className="input"
                     placeholder="Enter password..."
@@ -232,19 +224,6 @@ export const LoginPage: React.FC = () => {
                 </button>
               </div>
 
-              {demoModeEnabled && (
-                <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#DCE5E8] flex-wrap text-[12px] text-[#526575]">
-                  <span>Localhost demo mode enabled (`H3_LOCAL_DEMO_MODE=1`):</span>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => handleRoleShortcut(username)}
-                    disabled={loading}
-                  >
-                    Quick Demo Enter ({username})
-                  </button>
-                </div>
-              )}
             </form>
           </motion.div>
 
@@ -513,7 +492,7 @@ export const LoginPage: React.FC = () => {
                 <p className="text-[12.5px] text-[#526575] mt-2 mb-0 leading-relaxed">{r.desc}</p>
               </div>
               <div className="text-[12px] font-semibold text-[#287C78] inline-flex items-center gap-1">
-                {username === r.username && <Check size={13} />} {demoModeEnabled ? "Quick demo enter" : "Select role above"} <ArrowRight size={13} />
+                {username === r.username && <Check size={13} />} Select role <ArrowRight size={13} />
               </div>
             </button>
           ))}

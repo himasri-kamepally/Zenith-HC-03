@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-
 from h3_readmission.baseline_repro import reproduce_baseline
 from h3_readmission.config import get_paths
 from h3_readmission.data_audit import run_data_audit

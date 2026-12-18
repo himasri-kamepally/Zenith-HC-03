@@ -476,7 +476,7 @@ class AgentOrchestrator:
                         {"tool": name, "attempt": attempt, "status": "ok", "ts": t0, "output_summary": summary}
                     )
                     return res
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     last_err = exc
                     tool_history.append(
                         {"tool": name, "attempt": attempt, "status": "retry_error", "ts": t0, "error": str(exc)}
@@ -576,7 +576,7 @@ class AgentOrchestrator:
                 "proposal": created_prop,
                 "deduplicated": False,
             }
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             with self.app_service.db._connect() as conn:
                 conn.execute(
                     """

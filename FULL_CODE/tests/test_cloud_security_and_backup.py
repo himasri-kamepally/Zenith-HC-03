@@ -147,3 +147,19 @@ def test_sqlite_snapshot_backup_and_restore_verification(tmp_path: Path) -> None
         )
         assert restored["integrity_check"] == "ok"
         assert restored["encounters_count"] > 0
+
+
+def test_staff_security_with_legacy_demo_switch_enabled(tmp_path, monkeypatch):
+    monkeypatch.setenv("H3_LOCAL_DEMO_MODE", "1")
+    monkeypatch.delenv("H3_STAFF_PASSWORD_ADMIN")
+    client = TestClient(create_app(db_path=tmp_path / "auth.db"))
+    assert client.post("/api/v1/auth/demo-login", json={"username": "admin"}).status_code == 403
+    login = client.post("/api/v1/auth/login", json={"username": "admin", "password": "unconfigured"})
+    assert login.status_code == 401
+
+
+@pytest.mark.parametrize("origin", ["*", "https://trusted.example,*", "http://outside.example"])
+def test_insecure_cors_configuration_is_rejected(tmp_path, monkeypatch, origin):
+    monkeypatch.setenv("H3_CORS_ORIGINS", origin)
+    with pytest.raises(ValueError, match="H3_CORS_ORIGINS"):
+        create_app(db_path=tmp_path / "invalid-cors.db")

@@ -69,7 +69,7 @@ def verify_patient_token(token: str) -> dict[str, Any]:
         if not payload.get("enrollment_id"):
             raise ValueError("Missing enrollment scope")
         return payload
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=f"Invalid or expired patient token: {exc}",

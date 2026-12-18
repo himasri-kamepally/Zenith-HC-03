@@ -14,13 +14,17 @@ import numpy as np
 import pandas as pd
 import shap
 
-from h3_readmission.api.storage import CareAppDB, ConflictError, INTERVENTION_TRANSITIONS
+from h3_readmission.api.storage import INTERVENTION_TRANSITIONS, CareAppDB, ConflictError
 from h3_readmission.call_list import export_monday_morning_call_list
 from h3_readmission.cds_config import load_cds_config
 from h3_readmission.config import ProjectPaths, get_paths
-from h3_readmission.engine import ProductionReadmissionEngine, REQUIRED_INPUT_COLS
+from h3_readmission.engine import REQUIRED_INPUT_COLS, ProductionReadmissionEngine
 from h3_readmission.impact_and_fairness import estimate_scenario_impact
-from h3_readmission.patient_intelligence import PatientIntelligenceRecord, _humanize_feature, build_patient_intelligence_batch
+from h3_readmission.patient_intelligence import (
+    PatientIntelligenceRecord,
+    _humanize_feature,
+    build_patient_intelligence_batch,
+)
 from h3_readmission.prioritization import build_operational_weekly_call_list, select_official_top_k_encounters
 
 # Operational display categories (NOT clinically validated diagnostic thresholds)
@@ -436,7 +440,7 @@ class H3ApplicationService:
             if ws is not None:
                 try:
                     wearable_summary = ws.get_patient_portal_dashboard(enr_dict["enrollment_id"])
-                except Exception:  # noqa: BLE001
+                except Exception:
                     wearable_summary = {"enrollment": enr_dict}
 
         src_pathway = str(row["source_pathway"] or "official_test_dataset") if "source_pathway" in row.keys() else "official_test_dataset"
@@ -1332,7 +1336,6 @@ class H3ApplicationService:
 
     def get_public_summary(self) -> dict[str, Any]:
         """Non-PHI public model & validation summary for the unauthenticated landing page."""
-        import os
 
         assert self.engine is not None
         p2_path = self.paths.reports_dir / "phase2_final_evaluation_and_production.json"
@@ -1353,7 +1356,7 @@ class H3ApplicationService:
             "ece": selected_metrics.get("ece"),
             "baseline_ece": baseline_metrics.get("ece"),
             "recall_at_50": selected_metrics.get("recall_at_50"),
-            "local_demo_mode_enabled": os.environ.get("H3_LOCAL_DEMO_MODE", "0").strip().lower() in ("1", "true", "yes"),
+            "local_demo_mode_enabled": False,
         }
 
     def get_model_verification_report(self) -> dict[str, Any]:
