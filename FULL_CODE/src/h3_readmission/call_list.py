@@ -34,6 +34,8 @@ def export_monday_morning_call_list(
     for s in selected:
         rows.append({
             "rank": s["rank"],
+            "call_tier": s.get("call_tier", "P2"),
+            "call_required": "YES" if s.get("call_required", True) else "NO",
             "encounter_id": s["primary_encounter_id"],
             "patient_id": ",".join(s["patient_ids"]),
             "entity_patient_id": s["entity_patient_id"],
@@ -46,6 +48,7 @@ def export_monday_morning_call_list(
             "observed_clinical_facts": s.get("observed_clinical_facts", ""),
             "model_risk_drivers_non_causal": s["concise_risk_factors"],
             "concise_risk_factors": s["concise_risk_factors"],
+            "tier_reason": s.get("tier_reason", ""),
             "duplicate_confidence": s["duplicate_confidence"],
         })
     df_csv = pd.DataFrame(rows)
@@ -57,10 +60,16 @@ def export_monday_morning_call_list(
     ax.axis("off")
 
     wl = call_list_result["staff_workload"]
+    tsum = call_list_result.get("tier_summary", {})
+    tier_txt = (
+        f"P1={tsum.get('P1', 0)} | P2={tsum.get('P2', 0)} | P3(No Call)={tsum.get('P3', 0)}"
+        if tsum
+        else ""
+    )
     header = (
         f"{hospital_name} — Monday Morning Care-Coordination Call List\n"
-        f"Discharge Week: {wk}   |   Selected: {len(selected)}/{cap} unique patients   |   "
-        f"Staff Assignments: {wl.get('by_staff_slot', wl['by_role'])}   |   Generated: {ts}"
+        f"Discharge Week: {wk}   |   Calls: {len(selected)}/{cap} ({tier_txt})   |   "
+        f"Staff: {wl.get('by_staff_slot', wl['by_role'])}   |   Generated: {ts}"
     )
     fig.text(0.02, 0.955, header, fontsize=9.2, fontweight="bold", va="top")
     fig.text(
@@ -79,17 +88,19 @@ def export_monday_morning_call_list(
         for _, r in df_csv.iterrows():
             table_data.append([
                 str(r["rank"]),
+                str(r["call_tier"]),
                 str(r["encounter_id"]),
                 str(r["patient_id"])[:13],
                 f"{float(r['calibrated_risk_score']):.1%}",
                 str(r["escalation_flag"]),
                 str(r["primary_intervention"])[:29],
                 str(r["assigned_staff"])[:16],
-                str(r["observed_clinical_facts"])[:40],
-                str(r["model_risk_drivers_non_causal"])[:54],
+                str(r["observed_clinical_facts"])[:38],
+                str(r["model_risk_drivers_non_causal"])[:50],
             ])
         col_labels = [
             "#",
+            "Tier",
             "Encounter",
             "Patient ID",
             "Risk",
@@ -99,7 +110,7 @@ def export_monday_morning_call_list(
             "Recorded Facts",
             "Model Drivers (Non-Causal)",
         ]
-        col_widths = [0.028, 0.082, 0.088, 0.045, 0.032, 0.165, 0.10, 0.21, 0.25]
+        col_widths = [0.026, 0.032, 0.080, 0.085, 0.044, 0.030, 0.160, 0.098, 0.200, 0.245]
         tbl = ax.table(
             cellText=table_data,
             colLabels=col_labels,

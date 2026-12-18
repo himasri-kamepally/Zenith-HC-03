@@ -29,6 +29,9 @@ class OperationalCallEntry:
     review_status: str
     observed_clinical_facts: str
     concise_risk_factors: str
+    call_tier: str = "P2"
+    call_required: bool = True
+    tier_reason: str = ""
     override_note: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -82,8 +85,10 @@ def build_operational_weekly_call_list(
             "capacity": capacity,
             "n_week_encounters": 0,
             "n_unique_entities": 0,
+            "n_high_conf_duplicates_collapsed": 0,
             "selected": [],
             "waitlist": [],
+            "tier_summary": {"P1": 0, "P2": 0, "P3": 0, "total_calls_required": 0, "calls_not_needed_p3": 0},
             "staff_workload": {"unique_patients_contacted": 0, "total_tasks": 0, "by_role": {}, "by_staff_slot": {}},
         }
 
@@ -129,6 +134,16 @@ def build_operational_weekly_call_list(
     nurse_loads = {f"Nurse-{i}": 0 for i in range(1, n_nurses + 1)}
     pharm_loads = {f"Pharmacist-{i}": 0 for i in range(1, n_pharms + 1)}
 
+    tier_cfg = (cfg or {}).get("prioritization", {}).get("priority_tiers", {})
+    p1_share = float(tier_cfg.get("p1_share_of_capacity", 0.40))
+    p1_min_prob = float(tier_cfg.get("p1_min_probability", 0.25))
+    p1_include_esc = bool(tier_cfg.get("p1_include_escalations", True))
+
+    selected_items = candidates[: max(0, capacity)]
+    waitlist_items = candidates[max(0, capacity) : max(0, capacity) + max(0, waitlist_size)]
+    p3_total_count = max(0, len(candidates) - len(selected_items))
+    p1_rank_cutoff = max(1, int(round(len(selected_items) * p1_share))) if selected_items else 0
+
     def _assign_entry(item: dict[str, Any], rank: int, track_load: bool) -> OperationalCallEntry:
         rep: PatientIntelligenceRecord = item["rep"]
         recs = rep.interventions
@@ -136,7 +151,27 @@ def build_operational_weekly_call_list(
         secs = [x["category"] for x in recs[1:]]
         role = prim["responsible_role"]
 
-        if role == "pharmacist":
+        if track_load:
+            is_p1 = (
+                (rank <= p1_rank_cutoff)
+                or (item["risk"] >= p1_min_prob)
+                or (p1_include_esc and item["esc"])
+            )
+            call_tier = "P1" if is_p1 else "P2"
+            call_required = True
+            tier_reason = (
+                "P1 Immediate Follow-Up Call (highest probability / clinical escalation trigger)"
+                if is_p1
+                else "P2 Scheduled Follow-Up Call (inside 50-call weekly operational budget)"
+            )
+        else:
+            call_tier = "P3"
+            call_required = False
+            tier_reason = "P3 Call Not Needed (lower probability outside 50-call budget; standard discharge care)"
+
+        if not call_required:
+            slot = "P3-NO-CALL-STANDARD-CARE"
+        elif role == "pharmacist":
             if not pharm_avail or n_pharms == 0:
                 slot = "DEFERRED-PHARMACIST"
             else:
@@ -182,17 +217,19 @@ def build_operational_weekly_call_list(
             secondary_interventions=secs,
             assigned_role=role,
             assigned_staff_slot=slot,
-            review_status="Pending clinician review",
+            review_status="Pending clinician review" if call_required else "P3 Standard Care (No outreach call)",
             observed_clinical_facts=_format_observed_facts(rep),
             concise_risk_factors=driver_txt if len(driver_txt) <= 220 else (driver_txt[:217].rsplit(" ", 1)[0] + "..."),
+            call_tier=call_tier,
+            call_required=call_required,
+            tier_reason=tier_reason,
             override_note=item["override_note"],
         )
 
-    selected_items = candidates[: max(0, capacity)]
-    waitlist_items = candidates[max(0, capacity) : max(0, capacity) + max(0, waitlist_size)]
-
     selected = [_assign_entry(it, idx + 1, track_load=True) for idx, it in enumerate(selected_items)]
     waitlist = [_assign_entry(it, idx + 1 + len(selected), track_load=False) for idx, it in enumerate(waitlist_items)]
+    p1_count = sum(1 for s in selected if s.call_tier == "P1")
+    p2_count = sum(1 for s in selected if s.call_tier == "P2")
 
     role_counts: dict[str, int] = {}
     slot_counts: dict[str, int] = {}
@@ -213,6 +250,16 @@ def build_operational_weekly_call_list(
         "n_high_conf_duplicates_collapsed": len(week_recs) - len(by_entity),
         "selected": [s.to_dict() for s in selected],
         "waitlist": [w.to_dict() for w in waitlist],
+        "tier_summary": {
+            "P1": p1_count,
+            "P2": p2_count,
+            "P3": p3_total_count,
+            "total_calls_required": p1_count + p2_count,
+            "calls_not_needed_p3": p3_total_count,
+            "p1_rule": f"Top {int(round(p1_share * 100))}% of weekly call budget, risk >= {p1_min_prob:.0%}, or clinical escalation",
+            "p2_rule": "Remaining selected patients inside weekly outreach capacity",
+            "p3_rule": "Lower relative risk outside weekly outreach capacity (no call needed)",
+        },
         "staff_workload": {
             "selected_for_outreach": len(selected),
             "patients_contacted_simulated": 0,

@@ -676,6 +676,18 @@ class H3ApplicationService:
         exp = detail["explanations"]
         exp["model_associated_risk_contributors"]["risk_increasing"] = shap_data["risk_increasing"]
         exp["model_associated_risk_contributors"]["protective"] = shap_data["protective"]
+        if "ai_clinical_notes" not in exp:
+            from h3_readmission.patient_intelligence import build_ai_clinical_notes
+
+            exp["ai_clinical_notes"] = build_ai_clinical_notes(
+                calibrated_risk_score=float(detail["model_predictions"]["calibrated_risk_score"]),
+                raw_risk_score=float(detail["model_predictions"]["raw_risk_score"]),
+                model_version=self.engine.version,
+                calibration_method=str(self.engine.manifest.get("calibration_method", "first_stay_oof_platt")),
+                pos_contribs=shap_data["risk_increasing"],
+                neg_contribs=shap_data["protective"],
+                observed_facts=exp.get("observed_patient_facts", []),
+            )
         return {
             "encounter_id": encounter_id,
             "model_version": self.engine.version,
