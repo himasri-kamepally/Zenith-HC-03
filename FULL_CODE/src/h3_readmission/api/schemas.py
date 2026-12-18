@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -168,3 +169,20 @@ class HospitalApiDischargesRequest(BaseModel):
     source_system: str = "external_his"
     column_mapping: dict[str, str | None] | None = None
     records: list[dict[str, object]] = Field(..., min_length=1, max_length=2000)
+
+
+class PdfConfirmRequest(BaseModel):
+    draft_id: str = Field(..., min_length=4, max_length=64)
+    confirm: bool
+    fields: SinglePatientRegisterRequest
+    resolved_conflicts: dict[str, Any] = Field(default_factory=dict)
+    enroll_for_recovery: bool = False
+    note: str = Field("", max_length=500)
+
+
+class EnrollmentRevokeRequest(BaseModel):
+    reason: str = Field("Revoked by authorized hospital staff", min_length=2, max_length=300)
+
+
+class EnrollmentRegenerateRequest(BaseModel):
+    ttl_minutes: int = Field(60, ge=5, le=10080)

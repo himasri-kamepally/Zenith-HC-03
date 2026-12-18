@@ -12,7 +12,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-RECOVERY_POLICY_VERSION = "1.0.0"
+RECOVERY_POLICY_VERSION = "1.1.0"
 
 POLICY_DISCLAIMER = (
     "DEMONSTRATION POLICY ONLY: Longitudinal wearable signals and operational priority indicators "
@@ -288,11 +288,17 @@ def analyze_longitudinal_recovery(
                 "date": d,
                 "steps_total": round(sum(steps_list), 1) if steps_list else None,
                 "steps_observed": len(steps_list) > 0,
+                "resting_hr_samples": len(hr_rest),
                 "resting_hr_mean": round(statistics.mean(hr_rest), 1) if hr_rest else None,
+                "resting_hr_median": round(statistics.median(hr_rest), 1) if hr_rest else None,
+                "ambulatory_hr_samples": len(hr_all),
                 "ambulatory_hr_mean": round(statistics.mean(hr_all), 1) if hr_all else None,
+                "ambulatory_hr_median": round(statistics.median(hr_all), 1) if hr_all else None,
                 "spo2_min": round(min(spo2_list), 1) if spo2_list else None,
                 "spo2_mean": round(statistics.mean(spo2_list), 1) if spo2_list else None,
                 "sleep_est_min": round(sum(sleep_list), 1) if sleep_list else None,
+                "_hr_rest_values": hr_rest,
+                "_hr_amb_values": hr_all,
             }
         )
 
@@ -310,16 +316,16 @@ def analyze_longitudinal_recovery(
 
     baseline = {
         "days_count": len(baseline_days),
-        "resting_hr_bpm": _mean_field(baseline_days, "resting_hr_mean"),
-        "ambulatory_hr_bpm": _mean_field(baseline_days, "ambulatory_hr_mean"),
+        "resting_hr_bpm": _mean_field(baseline_days, "resting_hr_median"),
+        "ambulatory_hr_bpm": _mean_field(baseline_days, "ambulatory_hr_median"),
         "steps_daily": _mean_field(baseline_days, "steps_total"),
         "spo2_mean_pct": _mean_field(baseline_days, "spo2_mean"),
         "sleep_est_min": _mean_field(baseline_days, "sleep_est_min"),
     }
     recent = {
         "days_count": len(recent_days),
-        "resting_hr_bpm": _mean_field(recent_days, "resting_hr_mean"),
-        "ambulatory_hr_bpm": _mean_field(recent_days, "ambulatory_hr_mean"),
+        "resting_hr_bpm": _mean_field(recent_days, "resting_hr_median"),
+        "ambulatory_hr_bpm": _mean_field(recent_days, "ambulatory_hr_median"),
         "steps_daily": _mean_field(recent_days, "steps_total"),
         "spo2_min_pct": _min_field(recent_days, "spo2_min"),
         "spo2_mean_pct": _mean_field(recent_days, "spo2_mean"),
@@ -397,7 +403,44 @@ def analyze_longitudinal_recovery(
     latest_checkin = checkins[0] if checkins else None
     callback_requested = any(bool(c.get("callback_requested")) for c in checkins[:3])
 
-    # Unvalidated demonstration review signals
+    # Unvalidated demonstration review signals with sustained vs transient HR excursion filtering
+    # Strip internal sample lists before serializing daily_series
+    transient_hr_spikes_filtered = 0
+    recent_rest_samples = sum(int(r.get("resting_hr_samples", 0)) for r in recent_days)
+    sustained_rest_days = sum(
+        1 for r in recent_days
+        if r.get("resting_hr_median") is not None
+        and baseline["resting_hr_bpm"] is not None
+        and (float(r["resting_hr_median"]) - float(baseline["resting_hr_bpm"])) >= 10.0
+    )
+    sustained_amb_days = sum(
+        1 for r in recent_days
+        if r.get("ambulatory_hr_median") is not None
+        and baseline["ambulatory_hr_bpm"] is not None
+        and (float(r["ambulatory_hr_median"]) - float(baseline["ambulatory_hr_bpm"])) >= 12.0
+    )
+    for r in daily_series:
+        amb_vals = r.pop("_hr_amb_values", [])
+        rest_vals = r.pop("_hr_rest_values", [])
+        base_amb_ref = baseline["ambulatory_hr_bpm"] or baseline["resting_hr_bpm"]
+        if base_amb_ref is not None and len(amb_vals) >= 2:
+            # Isolated spikes (+20 bpm above baseline while daily median stays near baseline)
+            day_med = float(r["ambulatory_hr_median"])
+            if (day_med - float(base_amb_ref)) < 12.0:
+                transient_hr_spikes_filtered += sum(1 for v in amb_vals if (v - float(base_amb_ref)) >= 20.0)
+        if baseline["resting_hr_bpm"] is not None and len(rest_vals) >= 2:
+            day_rmed = float(r["resting_hr_median"])
+            if (day_rmed - float(baseline["resting_hr_bpm"])) < 10.0:
+                transient_hr_spikes_filtered += sum(1 for v in rest_vals if (v - float(baseline["resting_hr_bpm"])) >= 20.0)
+
+    # Also detect a single isolated elevated sample on a single-day stream (< 2 days, no corroborating factors)
+    has_other_adverse = bool(
+        (recent["spo2_min_pct"] is not None and recent["spo2_min_pct"] <= 92.0)
+        or (steps_pct_change is not None and steps_pct_change <= -40.0)
+        or callback_requested
+        or (latest_checkin and int(latest_checkin.get("feeling_score", 5)) <= 2)
+    )
+
     review_signals: list[dict[str, Any]] = []
     if recent["spo2_min_pct"] is not None and recent["spo2_min_pct"] <= 92.0:
         review_signals.append(
@@ -409,26 +452,35 @@ def analyze_longitudinal_recovery(
                 "policy_note": "Demonstration heuristic; requires clinician verification and pulse-ox recheck if symptomatic.",
             }
         )
-    if hr_rest_delta is not None and hr_rest_delta >= 10.0:
+    if hr_rest_delta is not None and hr_rest_delta >= 10.0 and recent_rest_samples >= 2 and (sustained_rest_days >= 2 or has_other_adverse):
         review_signals.append(
             {
                 "signal_id": "SIG-RESTING-HR-RISE",
                 "severity": "moderate",
-                "title": "Elevated quiet-window heart rate relative to baseline",
-                "evidence": f"Recent quiet-window HR mean {recent['resting_hr_bpm']} bpm (+{hr_rest_delta} bpm vs baseline {baseline['resting_hr_bpm']} bpm).",
-                "policy_note": "Observed in dedicated quiet-window samples only; not interpreted as arrhythmia diagnosis.",
+                "title": "Sustained quiet-window heart rate elevation relative to baseline",
+                "evidence": (
+                    f"Recent quiet-window HR median {recent['resting_hr_bpm']} bpm "
+                    f"(+{hr_rest_delta} bpm vs baseline {baseline['resting_hr_bpm']} bpm across {sustained_rest_days} day(s))."
+                ),
+                "policy_note": "Sustained across multiple quiet-window samples; excludes isolated brief excursions.",
             }
         )
-    elif hr_amb_delta is not None and hr_amb_delta >= 12.0:
+    elif hr_amb_delta is not None and hr_amb_delta >= 12.0 and (sustained_amb_days >= 2 or (sustained_amb_days >= 1 and has_other_adverse)):
         review_signals.append(
             {
                 "signal_id": "SIG-AMBULATORY-HR-RISE",
                 "severity": "moderate",
-                "title": "Elevated mixed/ambulatory heart rate trend",
-                "evidence": f"Recent mixed HR mean {recent['ambulatory_hr_bpm']} bpm (+{hr_amb_delta} bpm vs baseline {baseline['ambulatory_hr_bpm']} bpm).",
-                "policy_note": "Mixed activity HR can reflect exertion; confirm posture/activity context during outreach.",
+                "title": "Sustained mixed/ambulatory heart rate trend",
+                "evidence": (
+                    f"Recent mixed HR median {recent['ambulatory_hr_bpm']} bpm "
+                    f"(+{hr_amb_delta} bpm vs baseline {baseline['ambulatory_hr_bpm']} bpm across {sustained_amb_days} day(s))."
+                ),
+                "policy_note": "Median-filtered multi-day elevation; confirm activity context during outreach.",
             }
         )
+    elif (hr_amb_delta is not None and hr_amb_delta >= 12.0) or (hr_rest_delta is not None and hr_rest_delta >= 10.0):
+        # Single isolated day/sample elevation filtered as non-sustained excursion
+        transient_hr_spikes_filtered = max(1, transient_hr_spikes_filtered)
     if steps_pct_change is not None and steps_pct_change <= -40.0:
         review_signals.append(
             {
@@ -503,6 +555,15 @@ def analyze_longitudinal_recovery(
         },
         "coverage": coverage,
         "daily_series": daily_series,
+        "noise_filtering": {
+            "transient_hr_spikes_filtered": transient_hr_spikes_filtered,
+            "sustained_resting_hr_days": sustained_rest_days,
+            "sustained_ambulatory_hr_days": sustained_amb_days,
+            "note": (
+                "Brief momentary heart rate spikes (e.g., excitement, walking, or single isolated readings) "
+                "are excluded using daily medians and multi-day/symptom corroboration so healthy patients are not falsely escalated."
+            ),
+        },
         "review_signals": review_signals,
         "missing_information": missing_information,
         "latest_checkin": latest_checkin,
