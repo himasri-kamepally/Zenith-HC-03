@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileDown, CheckCircle2, RefreshCw, AlertTriangle, Search, Info, MessageSquarePlus, X } from "lucide-react";
 import { apiRequest, ApiError, downloadBlob } from "../api/client";
@@ -565,15 +566,16 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
         </div>
       )}
 
-      {callReviewRow && (
-        <div
-          className="modal-center-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Call Review and AI Analysis"
-          onClick={() => setCallReviewRow(null)}
-        >
-          <div className="modal-center" onClick={(e) => e.stopPropagation()}>
+      {callReviewRow &&
+        createPortal(
+          <div
+            className="modal-center-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Call Review and AI Analysis"
+            onClick={() => setCallReviewRow(null)}
+          >
+            <div className="modal-center" onClick={(e) => e.stopPropagation()}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", borderBottom: "1px solid var(--border)", paddingBottom: 12 }}>
               <div>
                 <div className="mono" style={{ fontSize: 12, color: "var(--teal-700)", fontWeight: 700 }}>
@@ -702,8 +704,9 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
               </div>
             </div>
           </div>
-        </div>
-      )}
+        </div>,
+        document.body
+        )}
 
       <PatientIntelligenceDrawer encounterId={selectedEncounter} onClose={() => setSelectedEncounter(null)} />
     </div>

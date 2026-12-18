@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { X, AlertTriangle, CheckCircle2, Info, ChevronDown } from "lucide-react";
 import { apiRequest, ApiError } from "../api/client";
@@ -111,7 +112,7 @@ export const PatientIntelligenceDrawer: React.FC<DrawerProps> = ({ encounterId, 
   const aiSynth = ex?.explanations?.ai_synthesis;
   const existingOutcome = d?.post_discharge_outcome;
 
-  return (
+  return createPortal(
     <div
       className="modal-center-backdrop"
       role="dialog"
@@ -467,6 +468,7 @@ export const PatientIntelligenceDrawer: React.FC<DrawerProps> = ({ encounterId, 
           </>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
