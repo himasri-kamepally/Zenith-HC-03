@@ -10,11 +10,11 @@ from pathlib import Path
 SCHEMA_VERSION = "1.1.0"
 
 INTERVENTION_TRANSITIONS: dict[str, set[str]] = {
-    "pending_review": {"approved", "rejected", "deferred", "escalated", "closed"},
-    "approved": {"assigned", "deferred", "escalated", "closed"},
+    "pending_review": {"approved", "rejected", "deferred", "escalated", "closed", "contact_attempted", "contact_completed", "follow_up_arranged"},
+    "approved": {"assigned", "deferred", "escalated", "closed", "contact_attempted", "contact_completed", "follow_up_arranged"},
     "deferred": {"approved", "assigned", "escalated", "closed"},
-    "assigned": {"reassigned", "contact_attempted", "escalated", "deferred", "closed"},
-    "reassigned": {"contact_attempted", "escalated", "deferred", "closed"},
+    "assigned": {"reassigned", "contact_attempted", "contact_completed", "follow_up_arranged", "escalated", "deferred", "closed"},
+    "reassigned": {"contact_attempted", "contact_completed", "follow_up_arranged", "escalated", "deferred", "closed"},
     "contact_attempted": {"contact_completed", "contact_unsuccessful", "follow_up_arranged", "escalated", "closed"},
     "contact_unsuccessful": {"contact_attempted", "escalated", "closed"},
     "contact_completed": {"follow_up_arranged", "completed", "escalated", "closed"},

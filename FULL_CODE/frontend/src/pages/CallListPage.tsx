@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileDown, CheckCircle2, RefreshCw, AlertTriangle, Search, Info } from "lucide-react";
+import { FileDown, CheckCircle2, RefreshCw, AlertTriangle, Search, Info, MessageSquarePlus, X } from "lucide-react";
 import { apiRequest, ApiError, downloadBlob } from "../api/client";
 import type { WorklistResponse } from "../api/types";
 import { useAuth } from "../context/AuthContext";
@@ -28,6 +28,10 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
   const [tab, setTab] = useState<"selected" | "waitlist" | "registry">(initialTab);
   const [quickFilter, setQuickFilter] = useState<"all" | "safety" | "nurse" | "pharmacist">("all");
   const [selectedEncounter, setSelectedEncounter] = useState<string | null>(null);
+  const [callReviewRow, setCallReviewRow] = useState<any | null>(null);
+  const [callStatus, setCallStatus] = useState<string>("follow_up_arranged");
+  const [spokenSummary, setSpokenSummary] = useState<string>("");
+  const [symptomState, setSymptomState] = useState<string>("stable");
   const [showAdvancedControls, setShowAdvancedControls] = useState(false);
 
   const listQ = useQuery({
@@ -35,6 +39,34 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
     queryFn: () => apiRequest<{ items: any[] }>(`/api/v1/worklists?week=${encodeURIComponent(selectedWeek)}`),
     enabled: Boolean(selectedWeek),
   });
+
+  const ivQ = useQuery({
+    queryKey: ["interventions", selectedWeek],
+    queryFn: () => apiRequest<{ items: any[] }>(`/api/v1/interventions?week=${encodeURIComponent(selectedWeek)}&page_size=200`),
+    enabled: Boolean(selectedWeek),
+  });
+
+  const reviewDetailQ = useQuery({
+    queryKey: ["patient-detail", callReviewRow?.primary_encounter_id],
+    queryFn: () => apiRequest<any>(`/api/v1/patients/${encodeURIComponent(callReviewRow!.primary_encounter_id)}`),
+    enabled: Boolean(callReviewRow?.primary_encounter_id),
+  });
+
+  const reviewExpQ = useQuery({
+    queryKey: ["patient-exp", callReviewRow?.primary_encounter_id],
+    queryFn: () => apiRequest<any>(`/api/v1/patients/${encodeURIComponent(callReviewRow!.primary_encounter_id)}/explanation`),
+    enabled: Boolean(callReviewRow?.primary_encounter_id),
+  });
+
+  const interventionByEnc = useMemo(() => {
+    const map: Record<string, any> = {};
+    for (const iv of ivQ.data?.items || []) {
+      if (!map[iv.encounter_id] || iv.is_primary) {
+        map[iv.encounter_id] = iv;
+      }
+    }
+    return map;
+  }, [ivQ.data]);
 
   const matchingWlMeta = useMemo(
     () => (listQ.data?.items || []).find((w) => w.mode === mode),
@@ -72,6 +104,56 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
       qc.invalidateQueries({ queryKey: ["worklists", selectedWeek] });
     },
     onError: (err) => pushToast(err instanceof ApiError ? err.detail : "Approval failed", "error"),
+  });
+
+  const saveCallReviewMut = useMutation({
+    mutationFn: async () => {
+      if (!callReviewRow) return;
+      const eid = callReviewRow.primary_encounter_id;
+      const iv = reviewDetailQ.data?.persisted_interventions?.[0] || interventionByEnc[eid];
+      const noteTxt = spokenSummary.trim();
+      if (!noteTxt) {
+        throw new Error("Please enter what was spoken on the call or follow-up summary.");
+      }
+      if (iv?.recommendation_id) {
+        const ivAction = callStatus === "readmitted" ? "escalate" : callStatus;
+        await apiRequest(`/api/v1/interventions/${encodeURIComponent(iv.recommendation_id)}/action`, {
+          method: "POST",
+          body: JSON.stringify({
+            action: ivAction,
+            reason: noteTxt,
+            note: noteTxt,
+          }),
+        });
+      }
+      await apiRequest(`/api/v1/outcomes/${encodeURIComponent(eid)}`, {
+        method: "POST",
+        body: JSON.stringify({
+          arrival_status:
+            callStatus === "readmitted"
+              ? "readmitted_unplanned"
+              : callStatus === "contact_completed"
+              ? "completed_home"
+              : "expected_followup",
+          reporting_status: "manual_checkin",
+          symptom_trajectory: symptomState,
+          surgical_complication_flag:
+            callReviewRow.clinical_risk_category_code === "SURGICAL_OPERATION" && symptomState === "worsening",
+          observed_readmitted_30d: callStatus === "readmitted" ? 1 : null,
+          clinical_notes: noteTxt,
+        }),
+      });
+    },
+    onSuccess: () => {
+      pushToast("Call discussion review & follow-up status saved.", "ok");
+      setSpokenSummary("");
+      setCallReviewRow(null);
+      qc.invalidateQueries({ queryKey: ["interventions", selectedWeek] });
+      qc.invalidateQueries({ queryKey: ["worklists", selectedWeek] });
+      qc.invalidateQueries({ queryKey: ["cohort-pulse"] });
+      qc.invalidateQueries({ queryKey: ["patient-detail"] });
+    },
+    onError: (err: any) => pushToast(err?.detail || err?.message || "Failed to save call review", "error"),
   });
 
   const wl = detailQ.data;
@@ -168,7 +250,7 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
                   disabled={genMut.isPending}
                   onClick={() => genMut.mutate()}
                 >
-                  <RefreshCw size={14} /> {wl ? "Refresh Draft" : "Build Weekly List"}
+                  <RefreshCw size={14} /> {wl ? "Refresh Top-50 List" : "Generate Top-50 Call List"}
                 </button>
               )}
             </div>
@@ -305,7 +387,7 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
           </p>
           {hasPermission("worklist:write") && (
             <button type="button" className="btn btn-primary" onClick={() => genMut.mutate()}>
-              Build Weekly List
+              Generate Top-50 Call List for {selectedWeek}
             </button>
           )}
         </div>
@@ -344,10 +426,10 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
                 <th>Priority</th>
                 <th>Patient &amp; Stay</th>
                 <th>30-Day Risk</th>
-                <th>Why Prioritized</th>
+                <th>AI Analysis — Why Selected</th>
                 <th>Recommended Action</th>
                 <th>Assigned To</th>
-                <th>Review &amp; Safety</th>
+                <th>Call Notes &amp; Follow-Up</th>
               </tr>
             </thead>
             <tbody>
@@ -422,16 +504,47 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
                         </span>
                       </td>
                       <td>
-                        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                          {r.requires_clinician_escalation && (
-                            <span className="badge badge-danger" title="Requires clinician safety review">
-                              <AlertTriangle size={11} /> Safety Review
+                        <div style={{ display: "flex", gap: 6, flexDirection: "column", alignItems: "flex-start" }}>
+                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                            {r.requires_clinician_escalation && (
+                              <span className="badge badge-danger" title="Requires clinician safety review">
+                                <AlertTriangle size={11} /> Safety Review
+                              </span>
+                            )}
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11.5, color: "var(--ink-secondary)" }}>
+                              <span
+                                style={{
+                                  width: 7,
+                                  height: 7,
+                                  borderRadius: 99,
+                                  background:
+                                    (interventionByEnc[r.primary_encounter_id]?.status || r.review_status).toLowerCase().includes("completed") ||
+                                    (interventionByEnc[r.primary_encounter_id]?.status || "").includes("follow_up")
+                                      ? "var(--ok)"
+                                      : "var(--warn)",
+                                }}
+                              />
+                              {interventionByEnc[r.primary_encounter_id]?.status?.replace(/_/g, " ") || r.review_status}
                             </span>
+                          </div>
+                          {interventionByEnc[r.primary_encounter_id]?.notes && (
+                            <div style={{ fontSize: 11.5, color: "var(--soot)", background: "var(--apple-surface-subtle)", padding: "3px 7px", borderRadius: 4, maxWidth: 230 }}>
+                              “{String(interventionByEnc[r.primary_encounter_id].notes).split("\n").slice(-1)[0]}”
+                            </div>
                           )}
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, color: "var(--ink-secondary)" }}>
-                            <span style={{ width: 7, height: 7, borderRadius: 99, background: r.review_status.toLowerCase().includes("approved") ? "var(--ok)" : "var(--warn)" }} />
-                            {r.review_status}
-                          </span>
+                          {hasPermission("workflow:write") && (
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSpokenSummary("");
+                                setCallReviewRow(r);
+                              }}
+                            >
+                              <MessageSquarePlus size={12} /> Log Call Review &amp; AI Why
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -440,6 +553,103 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
               )}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {callReviewRow && (
+        <div className="drawer-backdrop" role="dialog" aria-modal="true" aria-label="Call Review and AI Analysis">
+          <div className="drawer" style={{ maxWidth: 560 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", borderBottom: "1px solid var(--border)", paddingBottom: 12 }}>
+              <div>
+                <div className="mono" style={{ fontSize: 12, color: "var(--teal-700)", fontWeight: 700 }}>
+                  {callReviewRow.primary_encounter_id} · {callReviewRow.call_tier || "P2"} · {(callReviewRow.calibrated_risk_score * 100).toFixed(1)}% Risk
+                </div>
+                <h2 style={{ margin: "2px 0 0", fontSize: 18 }}>AI Selection Rationale &amp; Call Log</h2>
+              </div>
+              <button type="button" className="btn btn-sm" onClick={() => setCallReviewRow(null)}>
+                <X size={14} /> Close
+              </button>
+            </div>
+
+            <div className="glass-accent" style={{ padding: "12px 14px", fontSize: 12.5, display: "flex", flexDirection: "column", gap: 6 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <strong>AI Analysis — Why This Patient Was Selected</strong>
+                <span className="badge badge-neutral mono" style={{ fontSize: 10 }}>
+                  {reviewExpQ.data?.explanations?.ai_synthesis?.analysis_source === "groq_llm_grounded"
+                    ? `Groq · ${reviewExpQ.data.explanations.ai_synthesis.model}`
+                    : "TreeSHAP Grounded"}
+                </span>
+              </div>
+              {reviewExpQ.isLoading ? (
+                <div style={{ color: "var(--ink-muted)" }}>Loading AI clinical analysis...</div>
+              ) : (
+                <>
+                  <div>{reviewExpQ.data?.explanations?.ai_synthesis?.why_high_risk || callReviewRow.concise_risk_factors}</div>
+                  {reviewExpQ.data?.explanations?.clinical_risk_category?.category_reason && (
+                    <div style={{ color: "var(--ink-secondary)" }}>
+                      <strong>Category ({reviewExpQ.data.explanations.clinical_risk_category.category_label}):</strong>{" "}
+                      {reviewExpQ.data.explanations.clinical_risk_category.category_reason}
+                    </div>
+                  )}
+                  {(reviewExpQ.data?.explanations?.ai_clinical_notes?.risk_factor_points || []).length > 0 && (
+                    <ul style={{ margin: "4px 0 0 16px", padding: 0, fontSize: 12, color: "var(--ink-secondary)" }}>
+                      {reviewExpQ.data.explanations.ai_clinical_notes.risk_factor_points.slice(0, 3).map((pt: string, i: number) => (
+                        <li key={i}>{pt}</li>
+                      ))}
+                    </ul>
+                  )}
+                </>
+              )}
+            </div>
+
+            <div className="panel" style={{ padding: "14px 16px", display: "flex", flexDirection: "column", gap: 10 }}>
+              <h3 className="panel-title">Record What Was Spoken on Call (For Follow-Up)</h3>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, fontSize: 12.5 }}>
+                <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                  <span>Follow-Up Call Status</span>
+                  <select className="select" value={callStatus} onChange={(e) => setCallStatus(e.target.value)}>
+                    <option value="follow_up_arranged">Follow-Up Arranged</option>
+                    <option value="contact_completed">Contact Completed</option>
+                    <option value="contact_attempted">No Answer / Retry Needed</option>
+                    <option value="escalate">Worsening Symptoms — Escalate</option>
+                    <option value="readmitted">Readmitted Unplanned (+1)</option>
+                  </select>
+                </label>
+                <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                  <span>Reported Symptom Status</span>
+                  <select className="select" value={symptomState} onChange={(e) => setSymptomState(e.target.value)}>
+                    <option value="improving">Improving</option>
+                    <option value="stable">Stable</option>
+                    <option value="worsening">Worsening</option>
+                  </select>
+                </label>
+              </div>
+              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5 }}>
+                <span>What the Patient / Family Spoke About (Follow-Up Review Note)</span>
+                <textarea
+                  className="input"
+                  rows={4}
+                  style={{ padding: 10, resize: "vertical" }}
+                  placeholder="Example: Spoke with patient son — mild wound tenderness but taking antibiotics; clinic wound check scheduled Friday 10 AM."
+                  value={spokenSummary}
+                  onChange={(e) => setSpokenSummary(e.target.value)}
+                />
+              </label>
+              {interventionByEnc[callReviewRow.primary_encounter_id]?.notes && (
+                <div className="glass-subtle" style={{ padding: "8px 10px", fontSize: 12 }}>
+                  <strong>Previous Call Notes:</strong> {interventionByEnc[callReviewRow.primary_encounter_id].notes}
+                </div>
+              )}
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={saveCallReviewMut.isPending}
+                onClick={() => saveCallReviewMut.mutate()}
+              >
+                {saveCallReviewMut.isPending ? "Saving..." : "Save Call Discussion & Follow-Up Review"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

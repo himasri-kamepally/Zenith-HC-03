@@ -373,6 +373,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
         file: UploadFile = File(...),
         column_mapping: str | None = Form(None),
         skip_invalid: bool = Form(True),
+        target_discharge_date: str | None = Form(None),
         user: dict = Depends(require_permission("onboarding:write")),
         svc: H3ApplicationService = Depends(get_svc),
     ) -> dict[str, Any]:
@@ -385,6 +386,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
             file.filename or "upload.csv",
             column_mapping=parsed_map,
             skip_invalid=skip_invalid,
+            target_discharge_date=target_discharge_date,
             source_pathway="bulk_import",
             actor=user["sub"],
             actor_role=user["role"],

@@ -26,13 +26,13 @@ const OFFLINE_ROLE_DIRECTORY: Record<string, Omit<AuthUser, "offlineMode">> = {
     username: "nurse1",
     display_name: "Nurse Priya (Nurse-1)",
     role: "nurse",
-    permissions: ["read", "workflow:write", "intervention:complete", "documents:read"],
+    permissions: ["read", "worklist:write", "workflow:write", "intervention:complete", "documents:read"],
   },
   pharmacist1: {
     username: "pharmacist1",
     display_name: "Dr. Arjun (Pharmacist-1)",
     role: "pharmacist",
-    permissions: ["read", "workflow:write", "intervention:approve", "intervention:complete", "documents:read"],
+    permissions: ["read", "worklist:write", "workflow:write", "intervention:approve", "intervention:complete", "documents:read"],
   },
   reviewer: {
     username: "reviewer",

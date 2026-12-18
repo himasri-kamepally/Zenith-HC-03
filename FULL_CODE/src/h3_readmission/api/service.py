@@ -1131,16 +1131,30 @@ class H3ApplicationService:
         column_mapping: dict[str, str | None] | None = None,
         *,
         skip_invalid: bool = True,
+        target_discharge_date: str | None = None,
         source_pathway: str = "bulk_import",
         actor: str = "system",
         actor_role: str = "care_coordinator",
     ) -> dict[str, Any]:
+        from datetime import date
+
         from h3_readmission.onboarding import format_and_validate_upload, parse_tabular_upload
 
         assert self.engine is not None
         raw_df = parse_tabular_upload(raw_bytes, filename)
         if raw_df.empty:
             raise ValueError("Uploaded dataset contains 0 data rows.")
+        if target_discharge_date and target_discharge_date.strip():
+            target_iso = date.fromisoformat(target_discharge_date.strip()).isoformat()
+            raw_df["discharge_date"] = target_iso
+            if "admit_date" in raw_df.columns:
+                admits = pd.to_datetime(raw_df["admit_date"], errors="coerce")
+                target_ts = pd.Timestamp(target_iso)
+                bad_admit = admits.isna() | (admits > target_ts)
+                raw_df.loc[bad_admit, "admit_date"] = (target_ts - pd.Timedelta(days=3)).strftime("%Y-%m-%d")
+                raw_df.loc[~bad_admit, "admit_date"] = admits[~bad_admit].dt.strftime("%Y-%m-%d")
+                fixed_admits = pd.to_datetime(raw_df["admit_date"])
+                raw_df["length_of_stay_days"] = (target_ts - fixed_admits).dt.days.clip(lower=1)
         res = format_and_validate_upload(
             raw_df,
             column_mapping=column_mapping,

@@ -85,8 +85,8 @@ const AuthenticatedApp: React.FC = () => {
         element={wrap(
           "/registration",
           "Patient Registration & Intake",
-          "Upload discharge PDFs, review extracted clinical fields, import CSVs, and issue Android enrollment codes",
-          <RegistrationPage selectedWeek={selectedWeek} />,
+          "Upload discharge CSV/PDF lists for a selected date, score new patients, and forward them to the weekly call list",
+          <RegistrationPage selectedWeek={selectedWeek} onWeekChange={setSelectedWeek} />,
           "onboarding:write"
         )}
       />

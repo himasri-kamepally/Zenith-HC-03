@@ -69,8 +69,8 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
         "documents:write",
         "enrollment:manage",
     },
-    "nurse": {"read", "workflow:write", "intervention:complete", "documents:read"},
-    "pharmacist": {"read", "workflow:write", "intervention:approve", "intervention:complete", "documents:read"},
+    "nurse": {"read", "worklist:write", "workflow:write", "intervention:complete", "documents:read"},
+    "pharmacist": {"read", "worklist:write", "workflow:write", "intervention:approve", "intervention:complete", "documents:read"},
     "clinical_reviewer": {
         "read",
         "workflow:write",
