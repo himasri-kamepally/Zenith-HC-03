@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -186,3 +186,18 @@ class EnrollmentRevokeRequest(BaseModel):
 
 class EnrollmentRegenerateRequest(BaseModel):
     ttl_minutes: int = Field(60, ge=5, le=10080)
+
+
+class PostDischargeOutcomeRequest(BaseModel):
+    arrival_status: Literal["expected_followup", "arrived_clinic", "readmitted_unplanned", "completed_home"] = "expected_followup"
+    reporting_status: Literal["reporting_active", "manual_checkin", "silent_nonreporting"] = "manual_checkin"
+    symptom_trajectory: Literal["improving", "stable", "worsening"] = "stable"
+    surgical_complication_flag: bool = False
+    observed_readmitted_30d: Literal[0, 1] | None = None
+    clinical_notes: str = Field("", max_length=800)
+
+
+class ShadowRetrainRequest(BaseModel):
+    max_base_rows: int = Field(1200, ge=200, le=5000)
+    plus_one_weight: float = Field(3.0, ge=1.0, le=10.0)
+    reason: str = Field("Incorporate post-prediction +1 clinical outcomes for next-cohort shadow model", max_length=400)

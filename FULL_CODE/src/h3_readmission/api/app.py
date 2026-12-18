@@ -36,6 +36,8 @@ from h3_readmission.api.schemas import (
     LoginRequest,
     LoginResponse,
     PdfConfirmRequest,
+    PostDischargeOutcomeRequest,
+    ShadowRetrainRequest,
     SingleEncounterInput,
     SinglePatientRegisterRequest,
     WorklistApproveRequest,
@@ -664,6 +666,55 @@ def create_app(db_path: Path | None = None) -> FastAPI:
         svc: H3ApplicationService = Depends(get_svc),
     ) -> dict[str, Any]:
         return svc.get_model_verification_report()
+
+    @app.post("/api/v1/outcomes/{encounter_id}", tags=["Monitoring & +1 Outcomes"])
+    def record_outcome(
+        encounter_id: str,
+        body: PostDischargeOutcomeRequest,
+        user: dict = Depends(require_permission("workflow:write")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        return svc.record_post_discharge_outcome(
+            encounter_id=encounter_id,
+            arrival_status=body.arrival_status,
+            reporting_status=body.reporting_status,
+            symptom_trajectory=body.symptom_trajectory,
+            surgical_complication_flag=body.surgical_complication_flag,
+            observed_readmitted_30d=body.observed_readmitted_30d,
+            clinical_notes=body.clinical_notes,
+            actor=user["sub"],
+            actor_role=user["role"],
+        )
+
+    @app.get("/api/v1/monitoring/cohort-pulse", tags=["Monitoring & +1 Outcomes"])
+    def cohort_pulse(
+        week: str | None = Query(None),
+        limit: int = Query(80, ge=10, le=200),
+        _: dict = Depends(require_permission("read")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        return svc.get_cohort_recovery_pulse(week=week, limit=limit)
+
+    @app.get("/api/v1/model/shadow-status", tags=["Model"])
+    def shadow_status(
+        _: dict = Depends(require_permission("read")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        return svc.get_shadow_training_status()
+
+    @app.post("/api/v1/model/shadow-retrain", tags=["Model"])
+    def shadow_retrain(
+        body: ShadowRetrainRequest,
+        user: dict = Depends(require_permission("config:write")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        return svc.run_shadow_retraining(
+            actor=user["sub"],
+            actor_role=user["role"],
+            max_base_rows=body.max_base_rows,
+            plus_one_weight=body.plus_one_weight,
+            reason=body.reason,
+        )
 
     @app.get("/api/v1/config", tags=["Config"])
     def get_config(

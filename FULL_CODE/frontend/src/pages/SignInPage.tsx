@@ -7,39 +7,45 @@ import { BrandLogo } from "../components/VisualWidgets";
 
 const STAFF_ROLES = [
   {
+    username: "registrar1",
+    title: "Patient Registration Officer",
+    subtitle: "Meera · Patient intake, PDF extraction, CSV onboarding & enrollment codes only",
+    targetLabel: "Registration Desk",
+  },
+  {
     username: "coordinator",
-    title: "Care Coordinator & Registration",
-    subtitle: "Maya · Patient onboarding, PDF intake, weekly Top-50 prioritization",
-    targetLabel: "Overview & Registration",
+    title: "Care Coordinator",
+    subtitle: "Maya · Overview, P1/P2/P3 call list generation, staff workload & analytics",
+    targetLabel: "Operations Hub",
   },
   {
     username: "nurse1",
     title: "Ward Nurse / Outreach",
-    subtitle: "Nurse Priya · Weekly call list, recovery monitoring & follow-ups",
-    targetLabel: "Priority Call List",
+    subtitle: "Nurse Priya · Follow-up call queue, worsening recovery tracker & +1 updates",
+    targetLabel: "Nurse Call Queue",
   },
   {
     username: "pharmacist1",
     title: "Hospital Pharmacist",
-    subtitle: "Dr. Arjun · Medication review queue & adherence outcomes",
-    targetLabel: "Pharmacist Queue",
+    subtitle: "Dr. Arjun · Medication review care journey, proposals & patient profiles",
+    targetLabel: "Medication Queue",
   },
   {
     username: "reviewer",
     title: "Clinical Reviewer",
-    subtitle: "Dr. Rao · Agentic intervention proposals, approvals & audit trail",
-    targetLabel: "Proposal Review",
+    subtitle: "Dr. Rao · Approve worklists/agent proposals, fairness & audit verification",
+    targetLabel: "Reviewer Approvals",
   },
   {
     username: "admin",
     title: "Hospital Administrator",
-    subtitle: "System Admin · Staff capacity, config, model & fairness governance",
-    targetLabel: "Admin & Governance",
+    subtitle: "System Admin · Capacity config, +1 shadow retraining, audit & governance",
+    targetLabel: "Admin & Shadow ML",
   },
 ];
 
 export const SignInPage: React.FC = () => {
-  const { login, demoLogin, enterOfflineRole } = useAuth();
+  const { login, enterOfflineRole } = useAuth();
   const navigate = useNavigate();
 
   const [username, setUsername] = useState("");
@@ -47,6 +53,7 @@ export const SignInPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [backendDown, setBackendDown] = useState(false);
+  const passwordInputRef = React.useRef<HTMLInputElement | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,22 +74,12 @@ export const SignInPage: React.FC = () => {
     }
   };
 
-  const handleDemoRole = async (roleUsername: string) => {
+  const handleSelectRole = (roleUsername: string) => {
     setError(null);
     setBackendDown(false);
-    setLoading(true);
-    try {
-      const authed = await demoLogin(roleUsername);
-      navigate(roleHomePath(authed.role));
-    } catch (err) {
-      const msg = err instanceof ApiError ? err.detail : "Unable to reach the local FastAPI backend.";
-      setError(msg);
-      if (err instanceof ApiError && (err.status === 0 || err.status >= 500)) {
-        setBackendDown(true);
-      }
-    } finally {
-      setLoading(false);
-    }
+    setUsername(roleUsername);
+    setPassword("");
+    window.setTimeout(() => passwordInputRef.current?.focus(), 0);
   };
 
   return (
@@ -131,7 +128,7 @@ export const SignInPage: React.FC = () => {
                     type="text"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    placeholder="e.g. coordinator, nurse1, pharmacist1, reviewer, admin"
+                    placeholder="e.g. registrar1, coordinator, nurse1, pharmacist1, reviewer, admin"
                     required
                     autoComplete="username"
                   />
@@ -140,11 +137,12 @@ export const SignInPage: React.FC = () => {
                 <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                   <span style={{ fontSize: 12.5, fontWeight: 600 }}>Password</span>
                   <input
+                    ref={passwordInputRef}
                     className="input"
                     type="password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Enter staff password"
+                    placeholder={username ? `Enter assigned password for ${username}` : "Enter staff password"}
                     required
                     autoComplete="current-password"
                   />
@@ -188,11 +186,11 @@ export const SignInPage: React.FC = () => {
           {/* Right: Prototype Demo Role Selector */}
           <div className="glass-panel" style={{ padding: 28 }}>
             <div className="mono" style={{ fontSize: 10.5, fontWeight: 600, color: "var(--ink-muted)", letterSpacing: "0.1em", marginBottom: 8 }}>
-              PROTOTYPE ROLE DIRECTORY
+              ROLE CREDENTIAL DIRECTORY (SELECT TO FILL USERNAME)
             </div>
-            <h2 style={{ margin: "0 0 6px", fontSize: 18, fontWeight: 600 }}>Quick Demo Role Access</h2>
+            <h2 style={{ margin: "0 0 6px", fontSize: 18, fontWeight: 600 }}>Role-Specific Workspaces</h2>
             <p style={{ margin: "0 0 16px", fontSize: 12.5, color: "var(--ink-secondary)" }}>
-              Authenticates via <code>/api/v1/auth/demo-login</code> and routes to each role&apos;s authorized workspace.
+              Each hospital account has its own password (<code>H3_STAFF_PASSWORD_&lt;ROLE&gt;</code>) and opens only the screens authorized for that clinical role.
             </p>
 
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -201,7 +199,7 @@ export const SignInPage: React.FC = () => {
                   key={r.username}
                   type="button"
                   disabled={loading}
-                  onClick={() => handleDemoRole(r.username)}
+                  onClick={() => handleSelectRole(r.username)}
                   className="glass-subtle"
                   style={{
                     padding: "12px 14px",
@@ -211,7 +209,7 @@ export const SignInPage: React.FC = () => {
                     alignItems: "center",
                     justifyContent: "space-between",
                     gap: 12,
-                    border: "1px solid var(--hairline)",
+                    border: username === r.username ? "1.5px solid var(--moss)" : "1px solid var(--hairline)",
                     transition: "transform 0.15s ease, border-color 0.15s ease",
                   }}
                 >

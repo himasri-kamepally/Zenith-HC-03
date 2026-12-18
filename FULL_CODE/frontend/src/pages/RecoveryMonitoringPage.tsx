@@ -10,8 +10,14 @@ export const RecoveryMonitoringPage: React.FC<{ selectedWeek: string }> = ({ sel
   const { pushToast } = useToast();
   const qc = useQueryClient();
 
-  const [subTab, setSubTab] = useState<"enrolled" | "queue">("enrolled");
+  const [subTab, setSubTab] = useState<"pulse" | "enrolled" | "queue">("pulse");
   const [selectedEnrId, setSelectedEnrId] = useState<string | null>(null);
+
+  const pulseQ = useQuery({
+    queryKey: ["cohort-pulse", selectedWeek],
+    queryFn: () => apiRequest<any>(`/api/v1/monitoring/cohort-pulse?week=${encodeURIComponent(selectedWeek)}`),
+    enabled: Boolean(selectedWeek),
+  });
 
   const overviewQ = useQuery({
     queryKey: ["wearables-overview", selectedWeek],
@@ -62,7 +68,14 @@ export const RecoveryMonitoringPage: React.FC<{ selectedWeek: string }> = ({ sel
             Enrolled patient telemetry, Fire-Boltt FB BSW052 device sync state, and recovery priority queue.
           </p>
         </div>
-        <div style={{ display: "flex", gap: 8 }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className={`btn btn-sm ${subTab === "pulse" ? "btn-primary" : ""}`}
+            onClick={() => setSubTab("pulse")}
+          >
+            <ShieldAlert size={13} /> Coming / Reporting / Worsening ({pulseQ.data?.worsening_count ?? 0})
+          </button>
           <button
             type="button"
             className={`btn btn-sm ${subTab === "enrolled" ? "btn-primary" : ""}`}
@@ -81,6 +94,7 @@ export const RecoveryMonitoringPage: React.FC<{ selectedWeek: string }> = ({ sel
             type="button"
             className="btn btn-sm"
             onClick={() => {
+              pulseQ.refetch();
               overviewQ.refetch();
               queueQ.refetch();
             }}
@@ -89,6 +103,98 @@ export const RecoveryMonitoringPage: React.FC<{ selectedWeek: string }> = ({ sel
           </button>
         </div>
       </div>
+
+      {subTab === "pulse" && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
+            <div className="panel" style={{ padding: "12px 14px" }}>
+              <div style={{ fontSize: 11.5, color: "var(--ink-muted)" }}>Expected Follow-up / Coming</div>
+              <div className="mono" style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>
+                {(pulseQ.data?.coming_summary?.expected_followup ?? 0) + (pulseQ.data?.coming_summary?.arrived_clinic ?? 0)}
+              </div>
+              <div style={{ fontSize: 11, color: "var(--ink-secondary)" }}>
+                Readmitted (+1): {pulseQ.data?.coming_summary?.readmitted_unplanned ?? 0}
+              </div>
+            </div>
+            <div className="panel" style={{ padding: "12px 14px" }}>
+              <div style={{ fontSize: 11.5, color: "var(--ink-muted)" }}>Actively Reporting</div>
+              <div className="mono" style={{ fontSize: 22, fontWeight: 700, marginTop: 4, color: "var(--moss)" }}>
+                {(pulseQ.data?.reporting_summary?.reporting_active ?? 0) + (pulseQ.data?.reporting_summary?.manual_checkin ?? 0)}
+              </div>
+              <div style={{ fontSize: 11, color: "var(--ink-secondary)" }}>
+                Silent / Unreported: {pulseQ.data?.reporting_summary?.silent_nonreporting ?? 0}
+              </div>
+            </div>
+            <div className="panel" style={{ padding: "12px 14px" }}>
+              <div style={{ fontSize: 11.5, color: "var(--ink-muted)" }}>Worsening Symptoms</div>
+              <div className="mono" style={{ fontSize: 22, fontWeight: 700, marginTop: 4, color: "var(--danger)" }}>
+                {pulseQ.data?.worsening_count ?? 0}
+              </div>
+              <div style={{ fontSize: 11, color: "var(--ink-secondary)" }}>Prioritized for immediate clinician contact</div>
+            </div>
+          </div>
+
+          <div className="panel">
+            <h3 className="panel-title" style={{ marginBottom: 10 }}>
+              Post-Prediction Cohort Pulse ({selectedWeek}) — Sorted by Worsening &amp; Risk
+            </h3>
+            {pulseQ.isLoading ? (
+              <div className="panel-sub">Loading cohort pulse...</div>
+            ) : (
+              <div className="table-wrap">
+                <table className="clinical">
+                  <thead>
+                    <tr>
+                      <th>Encounter</th>
+                      <th>Clinical Category</th>
+                      <th>Risk</th>
+                      <th>Arrival (Coming)</th>
+                      <th>Reporting</th>
+                      <th>Symptoms</th>
+                      <th>+1 Label</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(pulseQ.data?.items || []).slice(0, 25).map((it: any) => {
+                      const cat = it.clinical_risk_category;
+                      const isWorse = it.effective_symptom_trajectory === "worsening" || it.arrival_status === "readmitted_unplanned";
+                      return (
+                        <tr key={it.encounter_id}>
+                          <td className="mono">{it.encounter_id}</td>
+                          <td>
+                            <span
+                              className={`badge ${
+                                cat?.category_code === "SURGICAL_OPERATION"
+                                  ? "badge-danger"
+                                  : cat?.category_code === "MILD_FEBRILE_LOW_ACUITY"
+                                  ? "badge-ok"
+                                  : "badge-neutral"
+                              }`}
+                            >
+                              {cat?.category_label || it.department}
+                            </span>
+                          </td>
+                          <td className="mono">{(Number(it.calibrated_risk_score || 0) * 100).toFixed(1)}%</td>
+                          <td className="mono" style={{ fontSize: 11.5 }}>{it.arrival_status || "expected_followup"}</td>
+                          <td className="mono" style={{ fontSize: 11.5 }}>{it.effective_reporting_status}</td>
+                          <td>
+                            <span className={`badge ${isWorse ? "badge-danger" : "badge-neutral"}`}>
+                              {it.effective_symptom_trajectory}
+                            </span>
+                          </td>
+                          <td className="mono">
+                            {it.observed_readmitted_30d === 1 ? "Readmitted (1)" : it.observed_readmitted_30d === 0 ? "Safe (0)" : "Open"}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {subTab === "enrolled" && (
         <div className="grid-2" style={{ gap: 18, alignItems: "start" }}>

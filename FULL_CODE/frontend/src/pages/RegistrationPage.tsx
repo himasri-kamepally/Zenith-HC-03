@@ -495,16 +495,44 @@ export const RegistrationPage: React.FC<{ selectedWeek: string }> = ({ selectedW
 
             {scoredResult && (
               <div className="glass-accent" style={{ padding: 16 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, gap: 8, flexWrap: "wrap" }}>
                   <span style={{ fontSize: 13.5, fontWeight: 600, display: "flex", alignItems: "center", gap: 6 }}>
-                    <CheckCircle2 size={16} style={{ color: "var(--moss)" }} /> Encounter Registered & Scored
+                    <CheckCircle2 size={16} style={{ color: "var(--moss)" }} /> Encounter Registered &amp; Scored
                   </span>
-                  <span className="badge badge-teal mono">
-                    {((scoredResult.calibrated_risk ?? 0) * 100).toFixed(1)}% · {scoredResult.risk_band}
-                  </span>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    {scoredResult.clinical_risk_category && (
+                      <span
+                        className={`badge ${
+                          scoredResult.clinical_risk_category.category_code === "SURGICAL_OPERATION"
+                            ? "badge-danger"
+                            : scoredResult.clinical_risk_category.category_code === "MILD_FEBRILE_LOW_ACUITY"
+                            ? "badge-ok"
+                            : "badge-warn"
+                        }`}
+                      >
+                        {scoredResult.clinical_risk_category.category_label}
+                      </span>
+                    )}
+                    <span className="badge badge-teal mono">
+                      {((scoredResult.calibrated_risk ?? 0) * 100).toFixed(1)}% · {scoredResult.risk_band}
+                    </span>
+                  </div>
                 </div>
+                {scoredResult.ai_synthesis?.why_high_risk && (
+                  <div style={{ fontSize: 12.5, color: "var(--soot)", marginBottom: 6 }}>
+                    <strong>Why rated ({scoredResult.ai_synthesis.analysis_source === "groq_llm_grounded" ? "Groq AI" : "AI SHAP"}):</strong>{" "}
+                    {scoredResult.ai_synthesis.why_high_risk}
+                  </div>
+                )}
+                {scoredResult.ai_clinical_notes?.risk_factor_points?.length > 0 && (
+                  <ul style={{ margin: "0 0 8px 18px", padding: 0, fontSize: 12, color: "var(--ink-secondary)" }}>
+                    {scoredResult.ai_clinical_notes.risk_factor_points.slice(0, 3).map((pt: string, idx: number) => (
+                      <li key={idx}>{pt}</li>
+                    ))}
+                  </ul>
+                )}
                 <div style={{ fontSize: 12, color: "var(--ink-secondary)", marginBottom: 10 }}>
-                  Saved directly to the shared backend cohort. Ready to issue an Android enrollment code.
+                  {scoredResult.ai_clinical_notes?.demographic_bias_guardrail || "Scored without demographic bias. Ready to issue an Android enrollment code."}
                 </div>
                 <button type="button" className="btn btn-primary btn-sm" onClick={() => setTab("enrollment")}>
                   <QrCode size={13} /> Generate Enrollment Code

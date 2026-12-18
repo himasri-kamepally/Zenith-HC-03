@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from typing import Any
+from typing import Any, Mapping
 
 import numpy as np
 import pandas as pd
@@ -240,6 +240,94 @@ def format_actionable_driver_summary(feat_row: pd.Series, pos_contribs: list[dic
     return "; ".join(parts[:4])
 
 
+_MILD_FEBRILE_DX_PREFIXES = ("B34", "R50", "A01", "J06", "B50", "B51", "B54", "A09", "K29", "J00", "J02")
+_SURGICAL_DX_PREFIXES = ("T81", "K35", "K80", "K81", "O82", "O85", "O86", "S72", "S82", "S42")
+
+
+def classify_clinical_risk_category(
+    feat_row: Mapping[str, Any],
+    raw_row: Mapping[str, Any],
+    calibrated_risk_score: float,
+) -> dict[str, Any]:
+    """Stratify encounter into Operation/Surgical, Complex Medical, or Mild/Febrile category.
+
+    Clearly distinguishes operative/surgical and major organ discharges from mild febrile
+    presentations without overwriting frozen calibrated ML probabilities.
+    """
+    dept = str(raw_row.get("department") or feat_row.get("department") or "")
+    dept_low = dept.lower()
+    procs = str(raw_row.get("procedures") or "").strip()
+    procs_low = procs.lower()
+    dx_norm = str(feat_row.get("primary_dx_norm") or raw_row.get("primary_dx_code") or "").upper()
+    dx_cat3 = str(feat_row.get("primary_dx_cat3") or dx_norm[:3]).upper()
+    meds = int(feat_row.get("n_discharge_medications", 0) or 0)
+    p6 = int(feat_row.get("prior_admissions_6m", 0) or 0)
+
+    is_surgical_proc = int(feat_row.get("proc_surgery", 0) or 0) == 1 or any(
+        k in procs_low for k in ("surgery", "lapar", "appendic", "cholecyst", "fixation", "debridement", "caesarean", "lscs", "resection", "arthroplasty")
+    )
+    is_surgical_dept = any(k in dept_low for k in ("surg", "orthop")) or (
+        "obstet" in dept_low and dx_cat3 in ("O82", "O85", "O86", "O72")
+    )
+    is_surgical_dx = dx_cat3 in _SURGICAL_DX_PREFIXES
+
+    has_major_organ = any(
+        int(feat_row.get(flag, 0) or 0) == 1
+        for flag in ("comorb_sepsis", "comorb_stroke", "comorb_malignancy")
+    ) or dx_cat3 in ("I50", "I21", "I61", "I63", "I64", "N18", "J44", "J18", "K75", "A41")
+
+    if is_surgical_proc or is_surgical_dept or is_surgical_dx:
+        evidence = []
+        if is_surgical_proc and procs:
+            evidence.append(f"recorded procedure '{procs}'")
+        elif is_surgical_proc:
+            evidence.append("recorded surgical procedure")
+        if is_surgical_dept:
+            evidence.append(f"surgical service ({dept})")
+        if is_surgical_dx:
+            evidence.append(f"operative/post-op code {dx_norm}")
+        return {
+            "category_code": "SURGICAL_OPERATION",
+            "category_label": "Operation / Surgical Care",
+            "category_rank": 1,
+            "priority_tier_hint": "P1" if calibrated_risk_score >= 0.18 else "P2",
+            "category_reason": f"Classified as Operation / Surgical ({', '.join(evidence)}); requires surgical wound, complication, and post-op follow-up tracking.",
+        }
+
+    is_mild_dx = dx_cat3 in _MILD_FEBRILE_DX_PREFIXES or "fever" in procs_low
+    if is_mild_dx and not has_major_organ and p6 == 0 and meds < 6 and calibrated_risk_score < 0.20:
+        return {
+            "category_code": "MILD_FEBRILE_LOW_ACUITY",
+            "category_label": "Mild / Febrile Low Acuity",
+            "category_rank": 3,
+            "priority_tier_hint": "P3",
+            "category_reason": (
+                f"Classified as Mild / Febrile ({dx_norm}, {dept or 'General Medicine'}) with no surgical procedure, "
+                f"no recorded organ failure, and {calibrated_risk_score:.1%} discharge risk; standard care unless worsening symptoms appear."
+            ),
+        }
+
+    if has_major_organ or calibrated_risk_score >= 0.12 or meds >= 5 or p6 >= 1:
+        reasons = [f"primary code {dx_norm}", f"{meds} discharge meds"]
+        if p6 >= 1:
+            reasons.append(f"{p6} prior admit(s) in 6m")
+        return {
+            "category_code": "ACUTE_COMPLEX_MEDICAL",
+            "category_label": "Complex Medical / Organ Acuity",
+            "category_rank": 2,
+            "priority_tier_hint": "P1" if calibrated_risk_score >= 0.25 else "P2",
+            "category_reason": f"Classified as Complex Medical ({', '.join(reasons)}); prioritize medical follow-up or medication reconciliation over mild febrile discharges.",
+        }
+
+    return {
+        "category_code": "MILD_FEBRILE_LOW_ACUITY",
+        "category_label": "Mild / Low Acuity Recovery",
+        "category_rank": 3,
+        "priority_tier_hint": "P3",
+        "category_reason": f"Uncomplicated non-surgical discharge ({dx_norm}, {calibrated_risk_score:.1%} discharge risk); lower priority than surgical or complex medical cohorts.",
+    }
+
+
 def build_ai_clinical_notes(
     *,
     calibrated_risk_score: float,
@@ -249,12 +337,16 @@ def build_ai_clinical_notes(
     pos_contribs: list[dict[str, Any]],
     neg_contribs: list[dict[str, Any]],
     observed_facts: list[str],
+    clinical_risk_category: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Generate clear clinician-facing AI notes explaining why risk occurred and how it was processed."""
     band = "High" if calibrated_risk_score >= 0.25 else ("Moderate" if calibrated_risk_score >= 0.12 else "Low")
     top_driver = pos_contribs[0]["readable"] if pos_contribs else "Baseline clinical discharge profile"
+    cat_label = (clinical_risk_category or {}).get("category_label", "General Clinical Care")
 
     risk_points: list[str] = []
+    if clinical_risk_category and clinical_risk_category.get("category_reason"):
+        risk_points.append(f"Clinical/Surgical Category ({cat_label}): {clinical_risk_category['category_reason']}")
     for p in pos_contribs[:4]:
         risk_points.append(
             f"Risk-increasing factor: {p['readable']} (TreeSHAP +{float(p.get('shap_log_odds_raw_model', 0.0)):.3f} raw log-odds)."
@@ -265,19 +357,20 @@ def build_ai_clinical_notes(
         )
 
     pipeline_points = [
-        "1. Intake & Feature Engineering: Validated discharge inputs into 95 clinical features (ICD-10 groups, inpatient history, medication burden, procedures, and lab abnormality/missingness flags) without inventing missing values.",
+        "1. Intake & Feature Engineering: Validated discharge inputs into 95 clinical features (ICD-10 groups, surgical procedures, inpatient history, medication burden, and lab abnormality/missingness flags) without inventing missing values.",
         f"2. Calibrated ML Scoring ({model_version}): CatBoostClassifier computed raw score {raw_risk_score:.1%} and calibrated 30-day unplanned readmission probability to {calibrated_risk_score:.1%} via {calibration_method}.",
-        "3. Explainability (TreeSHAP): Ranked individual risk-increasing and protective drivers using additive SHAP contributions mapped back to recorded discharge facts.",
-        "4. Demographic Neutrality & Fairness Guardrail: Operational P1/P2/P3 outreach triage and nurse/pharmacist assignment apply identical rules regardless of sex or age; subgroup calibration and recall disparities are tracked under GET /api/v1/fairness.",
-        "5. Operations Triage (50 Calls/Week): Prioritizes P1 (immediate high-probability call) and P2 (scheduled follow-up call) inside the 50-call budget; lower-risk P3 stays remain on standard care without an outreach call.",
+        f"3. Clinical Acuity Discrimination ({cat_label}): Explicitly separates Operation/Surgical and Complex Medical cases ahead of mild febrile discharges ({(clinical_risk_category or {}).get('priority_tier_hint', 'P2')} tier guidance).",
+        "4. Explainability (TreeSHAP + Grounded AI Notes): Ranked individual risk-increasing and protective drivers using additive SHAP contributions mapped back to recorded discharge facts.",
+        "5. Demographic Neutrality & 50-Call Triage: P1 (urgent call), P2 (scheduled follow-up), and P3 (no call / standard care) apply identical clinical rules regardless of sex or age (audited via GET /api/v1/fairness).",
     ]
     return {
-        "summary_headline": f"Calibrated 30-day unplanned readmission probability: {calibrated_risk_score:.1%} ({band} band) — primary model driver: {top_driver}.",
+        "summary_headline": f"{cat_label} · Calibrated 30-day risk: {calibrated_risk_score:.1%} ({band} band) — primary model driver: {top_driver}.",
+        "clinical_risk_category": clinical_risk_category,
         "observed_facts": observed_facts,
         "risk_factor_points": risk_points,
         "processing_pipeline_points": pipeline_points,
         "demographic_bias_guardrail": (
-            "No sex- or age-penalizing rules are used in prioritization, call-tier assignment, or wearable recovery heuristics."
+            "No sex- or age-penalizing rules are used in prioritization, call-tier assignment, surgical category discrimination, or wearable recovery heuristics."
         ),
     }
 
@@ -385,6 +478,7 @@ def build_patient_intelligence_batch(
                     })
 
         actionable_summary = format_actionable_driver_summary(feat_row, pos_contribs)
+        clinical_risk_cat = classify_clinical_risk_category(feat_row, raw_row, final_prob_i)
 
         harm_note = None
         if abs(harm_delta) > 1e-6:
@@ -396,6 +490,7 @@ def build_patient_intelligence_batch(
         explanations = {
             "observed_patient_facts": observed_facts,
             "actionable_call_list_summary": actionable_summary,
+            "clinical_risk_category": clinical_risk_cat,
             "ai_clinical_notes": build_ai_clinical_notes(
                 calibrated_risk_score=final_prob_i,
                 raw_risk_score=float(p_raw_all[i]),
@@ -404,6 +499,7 @@ def build_patient_intelligence_batch(
                 pos_contribs=pos_contribs,
                 neg_contribs=neg_contribs,
                 observed_facts=observed_facts,
+                clinical_risk_category=clinical_risk_cat,
             ),
             "model_associated_risk_contributors": {
                 "space_note": (
@@ -433,6 +529,8 @@ def build_patient_intelligence_batch(
                 "sex": str(raw_row["sex"]),
                 "payer_type": str(raw_row["payer_type"]),
                 "department": str(raw_row["department"]),
+                "admission_type": str(raw_row.get("admission_type", "")),
+                "procedures": None if pd.isna(raw_row.get("procedures")) else str(raw_row.get("procedures")),
                 "primary_dx_code_raw": str(raw_row["primary_dx_code"]),
                 "followup_scheduled_raw": None if pd.isna(raw_row["followup_scheduled"]) else str(raw_row["followup_scheduled"]),
             },
@@ -448,6 +546,7 @@ def build_patient_intelligence_batch(
             inferred_attributes={
                 "entity_patient_id": str(feat_row["entity_patient_id"]),
                 "duplicate_confidence": str(feat_row["suspected_duplicate_confidence"]),
+                "clinical_risk_category": clinical_risk_cat,
                 "standalone_single_inference_limitation": "Single-encounter API calls lack batch duplicate context.",
             },
             model_predictions={

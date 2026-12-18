@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 import shap
 
+from h3_readmission.ai_analysis import synthesize_clinical_explanation
 from h3_readmission.api.storage import INTERVENTION_TRANSITIONS, CareAppDB, ConflictError
 from h3_readmission.call_list import export_monday_morning_call_list
 from h3_readmission.cds_config import load_cds_config
@@ -24,6 +25,7 @@ from h3_readmission.patient_intelligence import (
     PatientIntelligenceRecord,
     _humanize_feature,
     build_patient_intelligence_batch,
+    classify_clinical_risk_category,
 )
 from h3_readmission.prioritization import build_operational_weekly_call_list, select_official_top_k_encounters
 
@@ -526,12 +528,29 @@ class H3ApplicationService:
                 [*params, page_size, offset],
             ).fetchall()
 
+        items = []
+        for r in rows:
+            d = dict(r)
+            cat = classify_clinical_risk_category(
+                {
+                    "primary_dx_norm": d.get("primary_dx_norm", ""),
+                    "primary_dx_cat3": str(d.get("primary_dx_norm", ""))[:3],
+                    "department": d.get("department", ""),
+                    "n_discharge_medications": d.get("n_discharge_medications", 0),
+                    "prior_admissions_6m": d.get("prior_admissions_6m", 0),
+                },
+                {"department": d.get("department", ""), "primary_dx_code": d.get("primary_dx_norm", "")},
+                float(d.get("calibrated_risk_score", 0.0)),
+            )
+            d["clinical_risk_category"] = cat
+            items.append(d)
+
         return {
             "page": page,
             "page_size": page_size,
             "total": total,
             "operational_risk_band_definitions": OPERATIONAL_RISK_BANDS,
-            "items": [dict(r) for r in rows],
+            "items": items,
         }
 
     def get_patient_detail(self, encounter_id: str, *, include_wearables: bool = True) -> dict[str, Any]:
@@ -620,7 +639,12 @@ class H3ApplicationService:
                 "SELECT document_id, draft_id, document_type, filename, page_count, status, uploaded_at, confirmed_at FROM uploaded_documents WHERE encounter_id = ? ORDER BY uploaded_at DESC",
                 (encounter_id,),
             ).fetchall()
+            out_row = conn_docs.execute(
+                "SELECT * FROM post_discharge_outcomes WHERE encounter_id = ?",
+                (encounter_id,),
+            ).fetchone()
         rec["documents"] = [dict(d) for d in doc_rows]
+        rec["post_discharge_outcome"] = dict(out_row) if out_row else None
         rec["activity_history"] = [dict(a) for a in audit_rows]
         return rec
 
@@ -676,6 +700,14 @@ class H3ApplicationService:
         exp = detail["explanations"]
         exp["model_associated_risk_contributors"]["risk_increasing"] = shap_data["risk_increasing"]
         exp["model_associated_risk_contributors"]["protective"] = shap_data["protective"]
+        if "clinical_risk_category" not in exp:
+            obs = detail.get("source_observations", {})
+            cln = detail.get("cleaned_values", {})
+            exp["clinical_risk_category"] = classify_clinical_risk_category(
+                cln,
+                obs,
+                float(detail["model_predictions"]["calibrated_risk_score"]),
+            )
         if "ai_clinical_notes" not in exp:
             from h3_readmission.patient_intelligence import build_ai_clinical_notes
 
@@ -687,7 +719,23 @@ class H3ApplicationService:
                 pos_contribs=shap_data["risk_increasing"],
                 neg_contribs=shap_data["protective"],
                 observed_facts=exp.get("observed_patient_facts", []),
+                clinical_risk_category=exp.get("clinical_risk_category"),
             )
+        exp["ai_synthesis"] = synthesize_clinical_explanation(
+            {
+                "calibrated_risk_score": detail["model_predictions"]["calibrated_risk_score"],
+                "clinical_risk_category": exp.get("clinical_risk_category"),
+                "primary_dx": detail.get("cleaned_values", {}).get("primary_dx_norm"),
+                "department": detail.get("source_observations", {}).get("department"),
+                "procedures": detail.get("source_observations", {}).get("procedures"),
+                "n_discharge_medications": detail.get("cleaned_values", {}).get("n_discharge_medications"),
+                "prior_admissions_6m": detail.get("cleaned_values", {}).get("prior_admissions_6m"),
+                "followup_scheduled": detail.get("cleaned_values", {}).get("followup_scheduled_clean"),
+                "top_risk_increasing": shap_data["risk_increasing"],
+                "top_protective": shap_data["protective"],
+                "post_discharge_outcome": detail.get("post_discharge_outcome"),
+            }
+        )
         return {
             "encounter_id": encounter_id,
             "model_version": self.engine.version,
@@ -710,11 +758,65 @@ class H3ApplicationService:
         t0 = time.perf_counter()
         res = self.engine.predict_single(payload)
         exp = self.engine.explain_patient(payload)
+        risk_val = float(res["risk_score"])
+        raw_val = float(res["raw_risk_score"])
+        feat_proxy = pd.Series(payload)
+        clinical_cat = classify_clinical_risk_category(feat_proxy, payload, risk_val)
+        from h3_readmission.patient_intelligence import build_ai_clinical_notes
+
+        assoc = exp.get("model_associations_not_causal", {})
+        pos_contribs = [
+            {
+                "feature": c["feature"],
+                "readable": c.get("readable") or _humanize_feature(str(c["feature"]), feat_proxy),
+                "shap_log_odds_raw_model": float(c.get("weighted_log_odds_contrib", 0.0)),
+            }
+            for c in assoc.get("risk_increasing", [])
+        ]
+        neg_contribs = [
+            {
+                "feature": c["feature"],
+                "readable": c.get("readable") or _humanize_feature(str(c["feature"]), feat_proxy),
+                "shap_log_odds_raw_model": float(c.get("weighted_log_odds_contrib", 0.0)),
+            }
+            for c in assoc.get("protective", [])
+        ]
+
+        ai_notes = build_ai_clinical_notes(
+            calibrated_risk_score=risk_val,
+            raw_risk_score=raw_val,
+            model_version=self.engine.version,
+            calibration_method=str(self.engine.manifest.get("calibration_method", "first_stay_oof_platt")),
+            pos_contribs=pos_contribs,
+            neg_contribs=neg_contribs,
+            observed_facts=exp.get("observed_patient_facts", []),
+            clinical_risk_category=clinical_cat,
+        )
+        ai_synthesis = synthesize_clinical_explanation(
+            {
+                "calibrated_risk_score": risk_val,
+                "clinical_risk_category": clinical_cat,
+                "primary_dx": payload.get("primary_dx_code"),
+                "department": payload.get("department"),
+                "procedures": payload.get("procedures"),
+                "n_discharge_medications": payload.get("n_discharge_medications"),
+                "prior_admissions_6m": payload.get("prior_admissions_6m"),
+                "followup_scheduled": payload.get("followup_scheduled"),
+                "top_risk_increasing": pos_contribs,
+                "top_protective": neg_contribs,
+            }
+        )
         dt_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        risk_band = "High" if risk_val >= 0.20 else ("Moderate" if risk_val >= 0.10 else "Low")
         return {
             **res,
+            "calibrated_risk": risk_val,
+            "risk_band": risk_band,
             "model_version": self.engine.version,
             "inference_ms": dt_ms,
+            "clinical_risk_category": clinical_cat,
+            "ai_clinical_notes": ai_notes,
+            "ai_synthesis": ai_synthesis,
             "duplicate_context_disclosure": "Standalone single-encounter inference cannot apply batch-level HIGH-confidence duplicate harmonization.",
             "explanation": exp,
         }
@@ -1841,3 +1943,374 @@ class H3ApplicationService:
             except Exception as exc:  # Preserve core config flow if agent subsystem is unavailable
                 logging.getLogger(__name__).warning("Agent replanning skipped during config update: %s", exc)
         return {"preview_only": False, "config": self.cfg, "agent_replanned": replanned}
+
+    # ---------------------------- Post-Prediction Outcomes (+1) & Shadow Retraining ----------------------------
+    def record_post_discharge_outcome(
+        self,
+        *,
+        encounter_id: str,
+        arrival_status: str,
+        reporting_status: str,
+        symptom_trajectory: str,
+        surgical_complication_flag: bool,
+        observed_readmitted_30d: int | None,
+        clinical_notes: str,
+        actor: str,
+        actor_role: str,
+    ) -> dict[str, Any]:
+        assert self.engine is not None
+        ts = datetime.now(timezone.utc).isoformat()
+        with self.db._connect() as conn:
+            enc = conn.execute(
+                "SELECT encounter_id, entity_patient_id, discharge_week_start FROM encounters_index WHERE encounter_id = ?",
+                (encounter_id,),
+            ).fetchone()
+            if not enc:
+                raise KeyError(f"Encounter not found: {encounter_id}")
+            existing = conn.execute(
+                "SELECT outcome_id FROM post_discharge_outcomes WHERE encounter_id = ?",
+                (encounter_id,),
+            ).fetchone()
+            outcome_id = existing["outcome_id"] if existing else f"out-{uuid.uuid4().hex[:10]}"
+            effective_readmit = 1 if (observed_readmitted_30d == 1 or arrival_status == "readmitted_unplanned") else observed_readmitted_30d
+            conn.execute(
+                """
+                INSERT INTO post_discharge_outcomes(
+                    outcome_id, encounter_id, entity_patient_id, discharge_week_start,
+                    arrival_status, reporting_status, symptom_trajectory,
+                    surgical_complication_flag, observed_readmitted_30d, clinical_notes,
+                    recorded_by, recorded_role, recorded_at, used_in_shadow_training
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+                ON CONFLICT(encounter_id) DO UPDATE SET
+                    arrival_status = excluded.arrival_status,
+                    reporting_status = excluded.reporting_status,
+                    symptom_trajectory = excluded.symptom_trajectory,
+                    surgical_complication_flag = excluded.surgical_complication_flag,
+                    observed_readmitted_30d = excluded.observed_readmitted_30d,
+                    clinical_notes = excluded.clinical_notes,
+                    recorded_by = excluded.recorded_by,
+                    recorded_role = excluded.recorded_role,
+                    recorded_at = excluded.recorded_at,
+                    used_in_shadow_training = 0
+                """,
+                (
+                    outcome_id,
+                    encounter_id,
+                    enc["entity_patient_id"],
+                    enc["discharge_week_start"],
+                    arrival_status,
+                    reporting_status,
+                    symptom_trajectory,
+                    int(bool(surgical_complication_flag)),
+                    effective_readmit,
+                    clinical_notes.strip(),
+                    actor,
+                    actor_role,
+                    ts,
+                ),
+            )
+            self.db.append_audit(
+                actor,
+                actor_role,
+                "POST_DISCHARGE_OUTCOME_RECORDED",
+                "encounter",
+                encounter_id,
+                None,
+                f"arrival={arrival_status};reporting={reporting_status};symptoms={symptom_trajectory};readmit={effective_readmit}",
+                clinical_notes or f"Recorded +1 post-discharge status ({symptom_trajectory})",
+                str(self.cfg.get("version", "1.0.0")),
+                self.engine.version,
+                conn=conn,
+            )
+            conn.commit()
+            saved = dict(conn.execute("SELECT * FROM post_discharge_outcomes WHERE encounter_id = ?", (encounter_id,)).fetchone())
+        return saved
+
+    def get_cohort_recovery_pulse(self, week: str | None = None, limit: int = 80) -> dict[str, Any]:
+        with self.db._connect() as conn:
+            week_filter = "WHERE e.discharge_week_start = ?" if week else ""
+            params: list[Any] = [week] if week else []
+            rows = conn.execute(
+                f"""
+                SELECT e.encounter_id, e.patient_id, e.entity_patient_id, e.discharge_date, e.discharge_week_start,
+                       e.department, e.primary_dx_norm, e.calibrated_risk_score, e.n_discharge_medications,
+                       e.prior_admissions_6m,
+                       o.arrival_status, o.reporting_status, o.symptom_trajectory,
+                       o.surgical_complication_flag, o.observed_readmitted_30d, o.clinical_notes AS outcome_notes,
+                       o.recorded_at AS outcome_recorded_at,
+                       (SELECT MAX(me.status) FROM monitoring_enrollments me WHERE me.encounter_id = e.encounter_id) AS enrollment_status,
+                       (SELECT COUNT(*) FROM patient_checkins pc JOIN monitoring_enrollments me ON me.enrollment_id = pc.enrollment_id
+                        WHERE me.encounter_id = e.encounter_id AND pc.provenance = 'synthetic') AS synthetic_checkin_count,
+                       (SELECT MIN(pc.feeling_score) FROM patient_checkins pc JOIN monitoring_enrollments me ON me.enrollment_id = pc.enrollment_id
+                        WHERE me.encounter_id = e.encounter_id AND pc.provenance = 'synthetic') AS lowest_feeling_score
+                FROM encounters_index e
+                LEFT JOIN post_discharge_outcomes o ON o.encounter_id = e.encounter_id
+                {week_filter}
+                ORDER BY
+                    CASE WHEN o.symptom_trajectory = 'worsening' OR o.arrival_status = 'readmitted_unplanned' THEN 0 ELSE 1 END ASC,
+                    CASE WHEN o.outcome_id IS NOT NULL THEN 0 ELSE 1 END ASC,
+                    e.calibrated_risk_score DESC
+                LIMIT ?
+                """,
+                [*params, limit],
+            ).fetchall()
+
+            coming_counts = {"expected_followup": 0, "arrived_clinic": 0, "readmitted_unplanned": 0, "completed_home": 0}
+            reporting_counts = {"reporting_active": 0, "manual_checkin": 0, "silent_nonreporting": 0}
+            worsening_patients: list[dict[str, Any]] = []
+            items: list[dict[str, Any]] = []
+
+            for r in rows:
+                d = dict(r)
+                cat = classify_clinical_risk_category(
+                    {
+                        "primary_dx_norm": d.get("primary_dx_norm", ""),
+                        "primary_dx_cat3": str(d.get("primary_dx_norm", ""))[:3],
+                        "department": d.get("department", ""),
+                        "n_discharge_medications": d.get("n_discharge_medications", 0),
+                        "prior_admissions_6m": d.get("prior_admissions_6m", 0),
+                    },
+                    {"department": d.get("department", ""), "primary_dx_code": d.get("primary_dx_norm", "")},
+                    float(d.get("calibrated_risk_score", 0.0)),
+                )
+                d["clinical_risk_category"] = cat
+                arr = d.get("arrival_status") or "expected_followup"
+                coming_counts[arr] = coming_counts.get(arr, 0) + 1
+
+                if d.get("reporting_status"):
+                    rep_st = d["reporting_status"]
+                elif int(d.get("synthetic_checkin_count") or 0) > 0:
+                    rep_st = "reporting_active"
+                else:
+                    rep_st = "silent_nonreporting"
+                d["effective_reporting_status"] = rep_st
+                reporting_counts[rep_st] = reporting_counts.get(rep_st, 0) + 1
+
+                traj = d.get("symptom_trajectory")
+                if not traj and d.get("lowest_feeling_score") is not None and int(d["lowest_feeling_score"]) <= 2:
+                    traj = "worsening"
+                d["effective_symptom_trajectory"] = traj or "unreported"
+
+                if d["effective_symptom_trajectory"] == "worsening" or arr == "readmitted_unplanned" or d.get("surgical_complication_flag"):
+                    worsening_patients.append(d)
+                items.append(d)
+
+        return {
+            "week": week,
+            "total_evaluated": len(items),
+            "coming_summary": coming_counts,
+            "reporting_summary": reporting_counts,
+            "worsening_count": len(worsening_patients),
+            "worsening_patients": worsening_patients,
+            "items": items,
+        }
+
+    def get_shadow_training_status(self) -> dict[str, Any]:
+        assert self.engine is not None
+        with self.db._connect() as conn:
+            total_outcomes = int(conn.execute("SELECT COUNT(*) FROM post_discharge_outcomes").fetchone()[0])
+            labeled = int(conn.execute("SELECT COUNT(*) FROM post_discharge_outcomes WHERE observed_readmitted_30d IS NOT NULL").fetchone()[0])
+            readmitted = int(conn.execute("SELECT COUNT(*) FROM post_discharge_outcomes WHERE observed_readmitted_30d = 1").fetchone()[0])
+            worsening = int(conn.execute("SELECT COUNT(*) FROM post_discharge_outcomes WHERE symptom_trajectory = 'worsening'").fetchone()[0])
+            pending = int(
+                conn.execute(
+                    "SELECT COUNT(*) FROM post_discharge_outcomes WHERE observed_readmitted_30d IS NOT NULL AND used_in_shadow_training = 0"
+                ).fetchone()[0]
+            )
+            runs = [
+                dict(r)
+                for r in conn.execute("SELECT * FROM shadow_training_runs ORDER BY created_at DESC LIMIT 10").fetchall()
+            ]
+        return {
+            "frozen_production_model": self.engine.version,
+            "frozen_production_intact": True,
+            "total_post_discharge_outcomes": total_outcomes,
+            "labeled_plus_one_outcomes": labeled,
+            "plus_one_readmitted_count": readmitted,
+            "worsening_symptom_count": worsening,
+            "pending_plus_one_for_retrain": pending,
+            "runs": runs,
+        }
+
+    def run_shadow_retraining(
+        self,
+        *,
+        actor: str,
+        actor_role: str,
+        max_base_rows: int = 1200,
+        plus_one_weight: float = 3.0,
+        reason: str = "Shadow retrain with +1 outcomes",
+    ) -> dict[str, Any]:
+        assert self.engine is not None
+        if not self.paths.train_csv.exists() or not self.paths.train_labels_csv.exists():
+            raise FileNotFoundError("Base training dataset is required for shadow retraining.")
+
+        with self.db._connect() as conn:
+            plus_rows = [
+                dict(r)
+                for r in conn.execute(
+                    """
+                    SELECT o.*, e.record_json, ore.raw_row_json
+                    FROM post_discharge_outcomes o
+                    JOIN encounters_index e ON e.encounter_id = o.encounter_id
+                    LEFT JOIN onboarded_raw_encounters ore ON ore.encounter_id = o.encounter_id
+                    WHERE o.observed_readmitted_30d IS NOT NULL
+                    ORDER BY o.recorded_at ASC
+                    """
+                ).fetchall()
+            ]
+
+        if not plus_rows:
+            raise ValueError("Record at least one +1 post-discharge outcome (readmitted 0/1) before running shadow retraining.")
+
+        import joblib
+        from catboost import CatBoostClassifier
+        from sklearn.metrics import brier_score_loss, roc_auc_score
+        from sklearn.model_selection import train_test_split
+
+        raw_train = pd.read_csv(self.paths.train_csv, dtype={"encounter_id": str, "patient_id": str})
+        if "unplanned_30d" not in raw_train.columns:
+            labels_train = pd.read_csv(self.paths.train_labels_csv, dtype={"encounter_id": str})
+            merged_base = raw_train.merge(labels_train[["encounter_id", "unplanned_30d"]], on="encounter_id", how="inner")
+        else:
+            merged_base = raw_train.copy()
+        merged_base = merged_base.dropna(subset=["unplanned_30d"])
+        if len(merged_base) > max_base_rows:
+            merged_base = merged_base.sample(n=max_base_rows, random_state=42)
+
+        raw_test_lookup: dict[str, dict[str, Any]] = {}
+        missing_raw_ids = [r["encounter_id"] for r in plus_rows if not r.get("raw_row_json")]
+        if missing_raw_ids and self.paths.test_csv.exists():
+            test_df = pd.read_csv(self.paths.test_csv, dtype={"encounter_id": str, "patient_id": str})
+            sub_df = test_df[test_df["encounter_id"].isin(set(missing_raw_ids))]
+            raw_test_lookup = {str(row["encounter_id"]): row.to_dict() for _, row in sub_df.iterrows()}
+
+        plus_raw_records: list[dict[str, Any]] = []
+        plus_targets: list[int] = []
+        for r in plus_rows:
+            raw_obj: dict[str, Any] | None = None
+            if r.get("raw_row_json"):
+                raw_obj = json.loads(r["raw_row_json"])
+            elif r["encounter_id"] in raw_test_lookup:
+                raw_obj = dict(raw_test_lookup[r["encounter_id"]])
+            if raw_obj is None:
+                continue
+            raw_obj["unplanned_30d"] = int(r["observed_readmitted_30d"])
+            plus_raw_records.append(raw_obj)
+            plus_targets.append(int(r["observed_readmitted_30d"]))
+
+        if not plus_raw_records:
+            raise ValueError("Unable to resolve raw feature rows for recorded +1 outcomes.")
+
+        plus_df = pd.DataFrame(plus_raw_records)
+        base_targets = merged_base["unplanned_30d"].astype(int).tolist()
+        drop_target_cols = ["unplanned_30d", "readmitted_30d", "readmission_type"]
+        base_features_df = merged_base.drop(columns=drop_target_cols, errors="ignore")
+        plus_features_df = plus_df.drop(columns=drop_target_cols, errors="ignore")
+
+        combined_raw = pd.concat([base_features_df, plus_features_df], ignore_index=True)
+        for col in REQUIRED_INPUT_COLS:
+            if col not in combined_raw.columns:
+                combined_raw[col] = np.nan
+
+        feat_df, _ = self.engine.validate_and_prepare(combined_raw)
+        comp_wrapper = self.engine.components[0]["model"]
+        X_all = comp_wrapper._prepare_X(feat_df, fit=False)
+        y_all = np.array(base_targets + plus_targets, dtype=int)
+        weights = np.array([1.0] * len(base_targets) + [float(plus_one_weight)] * len(plus_targets), dtype=float)
+
+        X_tr, X_val, y_tr, y_val, w_tr, _ = train_test_split(
+            X_all, y_all, weights, test_size=0.2, random_state=42, stratify=y_all if len(np.unique(y_all)) > 1 else None
+        )
+        cat_idx = [X_all.columns.get_loc(c) for c in comp_wrapper.cat_cols]
+        shadow_cb = CatBoostClassifier(
+            iterations=180,
+            depth=4,
+            learning_rate=0.05,
+            l2_leaf_reg=10.0,
+            random_seed=42,
+            verbose=0,
+        )
+        shadow_cb.fit(X_tr, y_tr, cat_features=cat_idx, sample_weight=w_tr)
+        val_probs = shadow_cb.predict_proba(X_val)[:, 1]
+        auc = round(float(roc_auc_score(y_val, val_probs)), 4) if len(np.unique(y_val)) > 1 else None
+        brier = round(float(brier_score_loss(y_val, val_probs)), 4)
+
+        shadow_dir = self.paths.full_code_root / "data" / "shadow_models"
+        shadow_dir.mkdir(parents=True, exist_ok=True)
+        run_id = f"shadow-{uuid.uuid4().hex[:10]}"
+        ts = datetime.now(timezone.utc).isoformat()
+        model_path = shadow_dir / f"{run_id}.joblib"
+        joblib.dump(
+            {
+                "run_id": run_id,
+                "created_at": ts,
+                "base_version": self.engine.version,
+                "n_base_rows": len(base_targets),
+                "n_plus_one_rows": len(plus_targets),
+                "plus_one_weight": plus_one_weight,
+                "shadow_auc_roc": auc,
+                "shadow_brier": brier,
+                "model": shadow_cb,
+                "feature_cols": list(X_all.columns),
+            },
+            model_path,
+        )
+
+        n_readmit_plus = int(sum(plus_targets))
+        with self.db._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO shadow_training_runs(
+                    run_id, created_at, triggered_by, n_base_rows, n_plus_one_rows,
+                    n_plus_one_readmitted, shadow_auc_roc, shadow_brier, model_path, status, notes
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed', ?)
+                """,
+                (
+                    run_id,
+                    ts,
+                    actor,
+                    len(base_targets),
+                    len(plus_targets),
+                    n_readmit_plus,
+                    auc,
+                    brier,
+                    str(model_path),
+                    reason,
+                ),
+            )
+            conn.execute(
+                "UPDATE post_discharge_outcomes SET used_in_shadow_training = 1 WHERE encounter_id IN ({})".format(
+                    ",".join("?" for _ in plus_rows)
+                ),
+                [r["encounter_id"] for r in plus_rows],
+            )
+            self.db.append_audit(
+                actor,
+                actor_role,
+                "SHADOW_MODEL_RETRAINED",
+                "shadow_model",
+                run_id,
+                self.engine.version,
+                run_id,
+                f"Trained shadow candidate on {len(base_targets)} base + {len(plus_targets)} (+1) rows (readmitted={n_readmit_plus}); frozen {self.engine.version} preserved.",
+                str(self.cfg.get("version", "1.0.0")),
+                self.engine.version,
+                conn=conn,
+            )
+            conn.commit()
+
+        return {
+            "run_id": run_id,
+            "created_at": ts,
+            "frozen_production_model": self.engine.version,
+            "frozen_production_intact": True,
+            "n_base_rows": len(base_targets),
+            "n_plus_one_rows": len(plus_targets),
+            "n_plus_one_readmitted": n_readmit_plus,
+            "plus_one_weight": plus_one_weight,
+            "shadow_auc_roc": auc,
+            "shadow_brier": brier,
+            "model_path": str(model_path),
+            "status": "completed",
+        }

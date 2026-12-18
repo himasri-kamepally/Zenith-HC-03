@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import { apiRequest } from "../api/client";
 import type { HealthResponse, WeekSummary } from "../api/types";
-import { roleHomePath, useAuth } from "../context/AuthContext";
+import { isPathAllowedForRole, useAuth } from "../context/AuthContext";
 import { BrandLogo } from "./VisualWidgets";
 
 interface AppShellProps {
@@ -44,7 +44,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   actions,
   children,
 }) => {
-  const { user, demoLogin, enterOfflineRole, logout, hasPermission } = useAuth();
+  const { user, logout, hasPermission } = useAuth();
   const navigate = useNavigate();
   const [navOpen, setNavOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
@@ -64,23 +64,23 @@ export const AppShell: React.FC<AppShellProps> = ({
 
   const primaryNav = [
     { to: "/dashboard", label: "Overview", icon: Home, perm: "read" },
-    { to: "/registration", label: "Registration & PDF", icon: UserPlus, perm: "workflow:write" },
-    { to: "/patients", label: "Patients", icon: Users, perm: "read" },
+    { to: "/registration", label: "Registration & PDF", icon: UserPlus, perm: "onboarding:write" },
+    { to: "/patients", label: "Patients & AI Notes", icon: Users, perm: "read" },
     { to: "/call-list", label: "Priority Call List", icon: ClipboardList, perm: "read" },
-    { to: "/recovery", label: "Recovery Monitoring", icon: Activity, perm: "read" },
+    { to: "/recovery", label: "Recovery & Worsening", icon: Activity, perm: "read" },
     { to: "/agent-activity", label: "Clinical Proposals", icon: Bot, perm: "read" },
     { to: "/risk-analytics", label: "Risk Analytics", icon: BarChart3, perm: "read" },
     { to: "/fairness", label: "Fairness & Validation", icon: Scale, perm: "read" },
     { to: "/model-info", label: "Model Information", icon: Cpu, perm: "read" },
     { to: "/connected-care", label: "Connected Care", icon: Smartphone, perm: "read" },
-  ].filter((item) => hasPermission(item.perm));
+  ].filter((item) => hasPermission(item.perm) && isPathAllowedForRole(user?.role, item.to));
 
   const secondaryNav = [
-    { to: "/care-journey", label: "Care Journey", icon: HeartHandshake, perm: "read" },
+    { to: "/care-journey", label: "Care Journey & +1", icon: HeartHandshake, perm: "read" },
     { to: "/team-workload", label: "Team Workload", icon: UserCheck, perm: "read" },
-    { to: "/config", label: "Configuration", icon: Settings, perm: "read" },
+    { to: "/config", label: "Config & +1 Retrain", icon: Settings, perm: "read" },
     { to: "/audit", label: "Audit History", icon: ShieldCheck, perm: "audit:read" },
-  ].filter((item) => hasPermission(item.perm));
+  ].filter((item) => hasPermission(item.perm) && isPathAllowedForRole(user?.role, item.to));
 
   return (
     <div className="app-shell">
@@ -134,6 +134,29 @@ export const AppShell: React.FC<AppShellProps> = ({
               </NavLink>
             );
           })}
+          {secondaryNav.length > 0 && (
+            <>
+              <div className="nav-section-label" style={{ marginTop: 10 }}>
+                {collapsed ? "Ops" : "Role Operations"}
+              </div>
+              {secondaryNav.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    className={({ isActive }) => `nav-link ${isActive ? "active" : ""}`}
+                    onClick={() => setNavOpen(false)}
+                    title={collapsed ? item.label : undefined}
+                    aria-label={item.label}
+                  >
+                    <Icon size={17} strokeWidth={1.7} aria-hidden="true" />
+                    {!collapsed && <span>{item.label}</span>}
+                  </NavLink>
+                );
+              })}
+            </>
+          )}
         </nav>
 
         <div className="sidebar-footer">
@@ -210,32 +233,21 @@ export const AppShell: React.FC<AppShellProps> = ({
                 ? "Backend offline"
                 : `${healthQ.data?.indexed_encounters ?? "..."} discharges indexed`}
             </span>
-            <select
-              aria-label="Switch workspace role"
-              className="select"
-              style={{ fontSize: 12.5, height: 32 }}
-              value={user?.username || "coordinator"}
-              onChange={async (e) => {
-                const nextUsername = e.target.value;
-                if (user?.offlineMode) {
-                  enterOfflineRole(nextUsername);
-                  return;
-                }
-                try {
-                  const nextUser = await demoLogin(nextUsername);
-                  navigate(roleHomePath(nextUser.role));
-                } catch {
-                  // Ignore if backend unavailable
-                }
+            <span
+              className="badge badge-neutral mono"
+              title={`Signed in as ${user?.display_name || "Staff"} (${user?.role || "unknown"})`}
+              style={{ fontSize: 12, padding: "5px 10px" }}
+            >
+              {user?.display_name || user?.username} · {user?.role?.replace("_", " ")}
+            </span>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => {
+                logout();
+                navigate("/signin");
               }}
             >
-              <option value="coordinator">Maya (Coordinator / Reg)</option>
-              <option value="nurse1">Nurse Priya (Nurse)</option>
-              <option value="pharmacist1">Dr. Arjun (Pharmacist)</option>
-              <option value="reviewer">Dr. Rao (Reviewer)</option>
-              <option value="admin">System Admin</option>
-            </select>
-            <button type="button" className="btn btn-sm" onClick={logout}>
               <LogOut size={13} /> Sign out
             </button>
           </div>

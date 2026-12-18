@@ -4,6 +4,7 @@ import "@testing-library/jest-dom/vitest";
 import App from "./App";
 import { SimpleBars } from "./components/SimpleBars";
 import { ConnectedCarePage } from "./pages/ConnectedCarePage";
+import { isPathAllowedForRole, roleHomePath } from "./context/AuthContext";
 
 describe("Lumera HC-03 Frontend Unit Tests", () => {
   beforeEach(() => {
@@ -39,5 +40,25 @@ describe("Lumera HC-03 Frontend Unit Tests", () => {
     expect(screen.getByText(/Heart Rate/i)).toBeInTheDocument();
     expect(screen.getByText(/Blood Pressure/i)).toBeInTheDocument();
     expect(screen.getByText(/No Live Hardware Connected/i)).toBeInTheDocument();
+  });
+
+  it("enforces distinct role home paths and strict workspace isolation boundaries", () => {
+    expect(roleHomePath("registration_officer")).toBe("/registration");
+    expect(roleHomePath("nurse")).toBe("/call-list");
+    expect(roleHomePath("pharmacist")).toBe("/care-journey");
+    expect(roleHomePath("clinical_reviewer")).toBe("/agent-activity");
+    expect(roleHomePath("admin")).toBe("/config");
+
+    expect(isPathAllowedForRole("registration_officer", "/registration")).toBe(true);
+    expect(isPathAllowedForRole("registration_officer", "/config")).toBe(false);
+    expect(isPathAllowedForRole("registration_officer", "/call-list")).toBe(false);
+
+    expect(isPathAllowedForRole("nurse", "/call-list")).toBe(true);
+    expect(isPathAllowedForRole("nurse", "/recovery")).toBe(true);
+    expect(isPathAllowedForRole("nurse", "/registration")).toBe(false);
+    expect(isPathAllowedForRole("nurse", "/config")).toBe(false);
+
+    expect(isPathAllowedForRole("admin", "/config")).toBe(true);
+    expect(isPathAllowedForRole("admin", "/audit")).toBe(true);
   });
 });

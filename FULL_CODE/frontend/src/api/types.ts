@@ -75,6 +75,13 @@ export interface PatientListItem {
   calibrated_risk_score: number;
   requires_escalation: number;
   primary_intervention: string;
+  clinical_risk_category?: {
+    category_code: string;
+    category_label: string;
+    category_rank: number;
+    priority_tier_hint: string;
+    category_reason: string;
+  };
 }
 
 export interface WorklistEntry {
@@ -94,6 +101,12 @@ export interface WorklistEntry {
   assigned_staff_slot: string;
   review_status: string;
   concise_risk_factors: string;
+  call_tier?: "P1" | "P2" | "P3" | string;
+  call_required?: boolean;
+  tier_reason?: string;
+  clinical_risk_category?: string;
+  clinical_risk_category_code?: string;
+  clinical_risk_category_rank?: number;
   override_note?: string | null;
 }
 
@@ -113,5 +126,11 @@ export interface WorklistResponse {
   approved_at?: string | null;
   selected: any[];
   waitlist: WorklistEntry[];
+  tier_summary?: {
+    P1: number;
+    P2: number;
+    P3: number;
+    total_calls_required: number;
+  };
   staff_workload: Record<string, any>;
 }

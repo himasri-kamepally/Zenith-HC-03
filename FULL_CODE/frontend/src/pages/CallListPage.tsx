@@ -278,9 +278,16 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
             Showing <strong>{rows.length}</strong> prioritized patients for <strong>{selectedWeek}</strong> · Average 30-day risk{" "}
             <strong className="mono">{(stats.avgRisk * 100).toFixed(1)}%</strong>
           </div>
-          <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            {wl.tier_summary && (
+              <>
+                <span className="badge badge-danger mono">P1 Urgent Calls: {wl.tier_summary.P1 ?? 0}</span>
+                <span className="badge badge-warn mono">P2 Follow-Up Calls: {wl.tier_summary.P2 ?? 0}</span>
+                <span className="badge badge-ok mono">P3 No Call Needed: {wl.tier_summary.P3 ?? 0}</span>
+              </>
+            )}
             <span className="badge badge-danger">{stats.escalations} Safety Reviews</span>
-            <span style={{ fontSize: 12, color: "var(--ink-muted)" }}>Click any patient row to open their care story</span>
+            <span style={{ fontSize: 12, color: "var(--ink-muted)" }}>Click any patient row to view AI &amp; surgical analysis</span>
           </div>
         </div>
       )}
@@ -354,6 +361,13 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
                 rows.map((r: any) => {
                   const rb = riskBadge(r.calibrated_risk_score);
                   const deferred = String(r.assigned_staff_slot || "").includes("DEFERRED");
+                  const tierCls = r.call_tier === "P1" ? "badge-danger" : r.call_tier === "P2" ? "badge-warn" : "badge-ok";
+                  const catCls =
+                    r.clinical_risk_category_code === "SURGICAL_OPERATION"
+                      ? "badge-danger"
+                      : r.clinical_risk_category_code === "MILD_FEBRILE_LOW_ACUITY"
+                      ? "badge-ok"
+                      : "badge-neutral";
                   return (
                     <tr
                       key={r.primary_encounter_id}
@@ -361,7 +375,13 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
                       className={selectedEncounter === r.primary_encounter_id ? "selected-row" : ""}
                       style={{ cursor: "pointer" }}
                     >
-                      <td className="mono" style={{ fontWeight: 700 }}>#{r.rank}</td>
+                      <td className="mono" style={{ fontWeight: 700 }}>
+                        <div>#{r.rank}</div>
+                        <span className={`badge ${tierCls} mono`} style={{ fontSize: 10, marginTop: 3 }}>
+                          {r.call_tier || (r.call_required === false ? "P3" : "P2")}
+                          {r.call_required === false ? " · No Call" : ""}
+                        </span>
+                      </td>
                       <td>
                         <div className="mono" style={{ fontWeight: 600, color: "var(--teal-700)" }}>{r.primary_encounter_id}</div>
                         <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
@@ -372,6 +392,11 @@ export const CallListPage: React.FC<{ selectedWeek: string; initialTab?: "select
                             </span>
                           )}
                         </div>
+                        {r.clinical_risk_category && (
+                          <span className={`badge ${catCls}`} style={{ fontSize: 10, marginTop: 4 }}>
+                            {r.clinical_risk_category}
+                          </span>
+                        )}
                       </td>
                       <td>
                         <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 105 }}>

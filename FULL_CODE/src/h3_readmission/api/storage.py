@@ -255,6 +255,38 @@ class CareAppDB:
                     raw_row_json TEXT NOT NULL,
                     created_at TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS post_discharge_outcomes (
+                    outcome_id TEXT PRIMARY KEY,
+                    encounter_id TEXT NOT NULL UNIQUE,
+                    entity_patient_id TEXT NOT NULL,
+                    discharge_week_start TEXT NOT NULL,
+                    arrival_status TEXT NOT NULL DEFAULT 'expected_followup',
+                    reporting_status TEXT NOT NULL DEFAULT 'silent_nonreporting',
+                    symptom_trajectory TEXT NOT NULL DEFAULT 'stable',
+                    surgical_complication_flag INTEGER NOT NULL DEFAULT 0,
+                    observed_readmitted_30d INTEGER,
+                    clinical_notes TEXT NOT NULL DEFAULT '',
+                    recorded_by TEXT NOT NULL,
+                    recorded_role TEXT NOT NULL,
+                    recorded_at TEXT NOT NULL,
+                    used_in_shadow_training INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE INDEX IF NOT EXISTS idx_pdo_week ON post_discharge_outcomes(discharge_week_start);
+
+                CREATE TABLE IF NOT EXISTS shadow_training_runs (
+                    run_id TEXT PRIMARY KEY,
+                    created_at TEXT NOT NULL,
+                    triggered_by TEXT NOT NULL,
+                    n_base_rows INTEGER NOT NULL,
+                    n_plus_one_rows INTEGER NOT NULL,
+                    n_plus_one_readmitted INTEGER NOT NULL,
+                    shadow_auc_roc REAL,
+                    shadow_brier REAL,
+                    model_path TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    notes TEXT NOT NULL
+                );
             """)
             # Safe idempotent migration for existing databases
             existing_cols = {
