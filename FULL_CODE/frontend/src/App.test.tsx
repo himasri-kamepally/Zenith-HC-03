@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import App from "./App";
 import { SimpleBars } from "./components/SimpleBars";
@@ -79,6 +79,7 @@ describe("Lumera HC-03 Frontend Unit Tests", () => {
         compact
       />
     );
+    fireEvent.click(screen.getByRole("button", { name: "2D body map" }));
     expect(screen.getByRole("img", { name: /Abdomen & Operative Site/i })).toBeInTheDocument();
     expect(screen.getByText(/Operative \/ High Attention/i)).toBeInTheDocument();
   });

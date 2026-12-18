@@ -1,4 +1,5 @@
-import React, { useId, useMemo, useState } from "react";
+import React, { useCallback, useId, useMemo, useState } from "react";
+import { AnatomyAtlasFrame } from "./AnatomyAtlasFrame";
 import "./AnatomyFocusViewer.css";
 
 export type AnatomyRegionId =
@@ -168,8 +169,10 @@ export const AnatomyFocusViewer: React.FC<AnatomyFocusViewerProps> = ({
     [dxCode, department, procedures, categoryCode]
   );
   const gradientId = useId();
+  const [atlasVisible, setAtlasVisible] = useState(true);
   const [selection, setSelection] = useState<{ context: string; region: AnatomyRegionId } | null>(null);
   const context = `${dxCode ?? ""}/${department ?? ""}/${procedures ?? ""}/${categoryCode ?? ""}`;
+  const selectAtlasRegion = useCallback((region: AnatomyRegionId) => setSelection({ context, region }), [context]);
   const active = REGIONS[selection?.context === context ? selection.region : primary.id];
   const isPrimaryView = active.id === primary.id;
   const isSurgical = categoryCode === "SURGICAL_OPERATION";
@@ -200,8 +203,12 @@ export const AnatomyFocusViewer: React.FC<AnatomyFocusViewerProps> = ({
   });
 
   return (
-    <section className={`panel anatomy-focus${compact ? " anatomy-focus--compact" : ""}`}>
-      <div className="anatomy-map">
+    <section className={`panel anatomy-focus${compact ? " anatomy-focus--compact" : ""}${atlasVisible ? " anatomy-focus--atlas" : ""}`}>
+      <div className="anatomy-focus__view-switch" role="group" aria-label="Anatomy view">
+        <button type="button" aria-pressed={atlasVisible} onClick={() => setAtlasVisible(true)}>3D anatomy atlas</button>
+        <button type="button" aria-pressed={!atlasVisible} onClick={() => setAtlasVisible(false)}>2D body map</button>
+      </div>
+      {atlasVisible ? <AnatomyAtlasFrame primary={primary.id} onSelect={selectAtlasRegion} onFallback={() => setAtlasVisible(false)} /> : <div className="anatomy-map">
         <div className="anatomy-map__heading"><span>Body map</span><span>Anterior</span></div>
         <svg viewBox="0 0 200 290" role="img" aria-label={`Human anatomy map highlighting ${active.label}`}>
           <defs>
@@ -305,7 +312,7 @@ export const AnatomyFocusViewer: React.FC<AnatomyFocusViewerProps> = ({
           <span>Choose a body region</span>
           {!isPrimaryView && <button type="button" onClick={() => setSelection(null)}>Reset focus</button>}
         </div>
-      </div>
+      </div>}
       <div className="anatomy-focus__details">
         <div className="anatomy-focus__eyebrow"><span className="anatomy-focus__dot" style={{ background: highlightColor }} />{isPrimaryView ? "Primary clinical focus" : "Region reference"}</div>
         <h3>{active.organTitle}</h3>
