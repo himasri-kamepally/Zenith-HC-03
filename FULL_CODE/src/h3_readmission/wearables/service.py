@@ -20,6 +20,7 @@ from h3_readmission.wearables.recovery_engine import (
     analyze_longitudinal_recovery,
     build_synthetic_scenario_measurements,
     generate_grounded_report,
+    normalize_measurement,
 )
 
 
@@ -42,6 +43,7 @@ class WearableCareService:
         ttl_minutes: int = 60,
     ) -> dict[str, Any]:
         with self.app.db._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
             enc = conn.execute(
                 "SELECT encounter_id, patient_id, entity_patient_id, discharge_week_start FROM encounters_index WHERE encounter_id = ?",
                 (encounter_id,),
@@ -55,35 +57,48 @@ class WearableCareService:
             now = datetime.now(timezone.utc)
             expires = (now + timedelta(minutes=ttl_minutes)).isoformat()
 
-            conn.execute(
-                """
-                INSERT INTO monitoring_enrollments(
-                    enrollment_id, encounter_id, patient_id, entity_patient_id, discharge_week_start,
-                    enrollment_code_hash, code_expires_at, consent_granted, data_sharing_json,
-                    status, created_by, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, '{}', 'pending_code', ?, ?, ?)
-                """,
-                (
-                    enr_id,
-                    enc["encounter_id"],
-                    enc["patient_id"],
-                    enc["entity_patient_id"],
-                    enc["discharge_week_start"],
-                    code_hash,
-                    expires,
-                    actor,
-                    now.isoformat(),
-                    now.isoformat(),
-                ),
-            )
+            current = conn.execute(
+                """SELECT enrollment_id, status FROM monitoring_enrollments WHERE encounter_id = ?
+                   AND status IN ('active', 'paused', 'pending_code') ORDER BY created_at DESC LIMIT 1""",
+                (encounter_id,),
+            ).fetchone()
+            if current:
+                enr_id = current["enrollment_id"]
+                conn.execute(
+                    """UPDATE monitoring_enrollments SET enrollment_code_hash = ?, code_expires_at = ?,
+                       code_redeemed_at = NULL, updated_at = ? WHERE enrollment_id = ?""",
+                    (code_hash, expires, now.isoformat(), enr_id),
+                )
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO monitoring_enrollments(
+                        enrollment_id, encounter_id, patient_id, entity_patient_id, discharge_week_start,
+                        enrollment_code_hash, code_expires_at, consent_granted, data_sharing_json,
+                        status, created_by, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, '{}', 'pending_code', ?, ?, ?)
+                    """,
+                    (
+                        enr_id,
+                        enc["encounter_id"],
+                        enc["patient_id"],
+                        enc["entity_patient_id"],
+                        enc["discharge_week_start"],
+                        code_hash,
+                        expires,
+                        actor,
+                        now.isoformat(),
+                        now.isoformat(),
+                    ),
+                )
             self.app.db.append_audit(
                 actor=actor,
                 actor_role=actor_role,
                 action="WEARABLE_ENROLLMENT_CODE_GENERATED",
                 target_type="monitoring_enrollment",
                 target_id=enr_id,
-                previous_state=None,
-                updated_state="pending_code",
+                previous_state=current["status"] if current else None,
+                updated_state=current["status"] if current else "pending_code",
                 reason=f"Generated time-limited enrollment code for {encounter_id}",
                 config_version=str(self.app.cfg.get("version", "1.0.0")),
                 model_version=self.app.engine.version,
@@ -122,6 +137,7 @@ class WearableCareService:
         now_iso = now.isoformat()
 
         with self.app.db._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
             row = conn.execute(
                 "SELECT * FROM monitoring_enrollments WHERE enrollment_code_hash = ?",
                 (code_hash,),
@@ -591,20 +607,27 @@ class WearableCareService:
         notes: str,
         provenance: str = "patient_reported",
         trigger_agent: bool = True,
+        client_submission_id: str | None = None,
+        details: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         enr = self.get_enrollment(enrollment_id)
+        prefs = enr["sharing_preferences"]
+        if provenance == "patient_reported" and (not enr["consent_granted"] or not prefs.get("checkins", True)):
+            raise ConflictError("Check-in sharing is paused. Review your privacy settings.")
         if enr["status"] != "active":
             raise ConflictError("Cannot submit check-in for non-active enrollment.")
         now = self._now()
-        chk_id = f"chk-{uuid.uuid4().hex[:10]}"
-        evt_id = f"evt-{uuid.uuid4().hex[:10]}"
+        key = uuid.uuid5(uuid.NAMESPACE_URL, f"lumera:{enrollment_id}:{client_submission_id}") if client_submission_id else uuid.uuid4()
+        chk_id = f"chk-{key.hex}"
+        evt_id = f"evt-{key.hex}"
         with self.app.db._connect() as conn:
-            conn.execute(
+            written = conn.execute(
                 """
                 INSERT INTO patient_checkins(
                     checkin_id, enrollment_id, entity_patient_id, submitted_at, feeling_score,
                     symptoms_json, medication_taken, callback_requested, callback_reason, notes, provenance
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(checkin_id) DO NOTHING
                 """,
                 (
                     chk_id,
@@ -620,6 +643,15 @@ class WearableCareService:
                     provenance,
                 ),
             )
+            if not written.rowcount:
+                timestamp = conn.execute(
+                    "SELECT submitted_at FROM patient_checkins WHERE checkin_id = ?", (chk_id,)
+                ).fetchone()["submitted_at"]
+                return {"checkin_id": chk_id, "event_id": evt_id, "submitted_at": timestamp, "agent_result": None}
+            if details:
+                conn.execute(
+                    "INSERT INTO patient_checkin_details VALUES (?, ?)", (chk_id, json.dumps(details))
+                )
             conn.execute(
                 """
                 INSERT INTO monitoring_events(
@@ -651,12 +683,15 @@ class WearableCareService:
     def list_checkins(self, enrollment_id: str, limit: int = 50) -> list[dict[str, Any]]:
         with self.app.db._connect() as conn:
             rows = conn.execute(
-                "SELECT * FROM patient_checkins WHERE enrollment_id = ? ORDER BY submitted_at DESC LIMIT ?",
+                """SELECT c.*, d.details_json FROM patient_checkins c
+                   LEFT JOIN patient_checkin_details d USING (checkin_id)
+                   WHERE c.enrollment_id = ? ORDER BY c.submitted_at DESC LIMIT ?""",
                 (enrollment_id, limit),
             ).fetchall()
         out = []
         for r in rows:
             d = dict(r)
+            d.update(json.loads(d.pop("details_json") or "{}"))
             d["symptoms"] = json.loads(d.pop("symptoms_json") or "[]")
             d["medication_taken"] = bool(d["medication_taken"])
             d["callback_requested"] = bool(d["callback_requested"])
@@ -776,10 +811,10 @@ class WearableCareService:
         enr = self.get_enrollment(enrollment_id)
         devices = self.list_devices(enrollment_id)
         measurements = self.list_measurements(enrollment_id, limit=500)
-        checkins = self.list_checkins(enrollment_id, limit=10)
+        checkins = self.list_checkins(enrollment_id, limit=30)
         analytics = analyze_longitudinal_recovery(measurements, checkins, devices)
         interventions = self.orchestrator.tool_get_previous_interventions(enr["encounter_id"])
-        rec_detail = self.app.get_patient_detail(enr["encounter_id"])
+        rec_detail = self.app.get_patient_detail(enr["encounter_id"], include_wearables=False)
         weekly_rep = generate_grounded_report(enr, rec_detail, analytics, interventions, [], window_type="weekly", audience="patient")
         daily_rep = generate_grounded_report(enr, rec_detail, analytics, interventions, [], window_type="daily", audience="patient")
 
@@ -788,9 +823,47 @@ class WearableCareService:
                 "SELECT * FROM sync_history WHERE enrollment_id = ? ORDER BY completed_at DESC LIMIT 1",
                 (enrollment_id,),
             ).fetchone()
+            last_device_sync = conn.execute(
+                """SELECT completed_at, provenance, status, device_id FROM sync_history
+                   WHERE enrollment_id = ? AND provenance = 'hardware_test' AND status = 'completed'
+                   ORDER BY completed_at DESC LIMIT 1""",
+                (enrollment_id,),
+            ).fetchone()
+            device_history = conn.execute(
+                """SELECT * FROM (
+                       SELECT t.*, ROW_NUMBER() OVER (
+                           PARTITION BY measurement_type ORDER BY measured_at DESC
+                       ) AS type_rank
+                       FROM telemetry_measurements t
+                       WHERE enrollment_id = ? AND provenance = 'hardware_test'
+                         AND measurement_type IN ('heart_rate', 'resting_heart_rate', 'spo2', 'steps')
+                   ) WHERE type_rank <= CASE WHEN measurement_type = 'steps' THEN 1500 ELSE 400 END
+                   ORDER BY measured_at DESC""",
+                (enrollment_id,),
+            ).fetchall()
 
+        portal = self.get_patient_care(enrollment_id)
+        # Never mix synthetic demonstration readings into the device display.
+        visible_measurements = []
+        for row in device_history:
+            normalized = normalize_measurement(dict(row))
+            if normalized["is_valid"]:
+                visible_measurements.append({
+                    "type": normalized["measurement_type"],
+                    "value": normalized["normalized_value"],
+                    "unit": normalized["normalized_unit"],
+                    "measured_at": row["measured_at"],
+                    "device_id": row["device_id"],
+                    "source_adapter": row["source_adapter"],
+                    "metadata": json.loads(row["metadata_json"] or "{}"),
+                })
+        active_checkins = [c for c in checkins if c["provenance"] == "patient_reported"]
         return {
-            "enrollment": enr,
+            **portal,
+            "measurement_history": visible_measurements,
+            "last_device_sync": dict(last_device_sync) if last_device_sync else None,
+            "patient_checkins": active_checkins,
+            "enrollment": {k: v for k, v in enr.items() if k not in {"patient_token_jti", "created_by"}},
             "devices": devices,
             "last_sync": dict(last_sync) if last_sync else None,
             "analytics_summary": {
@@ -811,8 +884,125 @@ class WearableCareService:
             "recent_checkins": checkins,
             "daily_report": daily_rep,
             "weekly_report": weekly_rep,
-            "non_emergency_notice": "Not an emergency response service. Contact emergency medical services for acute chest pain or severe shortness of breath.",
+            "non_emergency_notice": "For an emergency, call your local emergency number. Messages are reviewed during care-team hours.",
         }
+
+    def get_patient_care(self, enrollment_id: str) -> dict[str, Any]:
+        enr = self.get_enrollment(enrollment_id)
+        with self.app.db._connect() as conn:
+            discharge = conn.execute(
+                """SELECT encounter_id, discharge_date, department, followup_scheduled_clean,
+                          n_discharge_medications FROM encounters_index WHERE encounter_id = ?""",
+                (enr["encounter_id"],),
+            ).fetchone()
+            plan = conn.execute(
+                "SELECT plan_json, published_at FROM patient_care_plans WHERE enrollment_id = ?", (enrollment_id,)
+            ).fetchone()
+            responses = conn.execute(
+                """SELECT item_id, response_date, response, recorded_at FROM patient_care_responses
+                   WHERE enrollment_id = ? ORDER BY response_date DESC LIMIT 300""", (enrollment_id,)
+            ).fetchall()
+            requests = conn.execute(
+                """SELECT request_id, kind, message, received_at, status FROM patient_contact_requests
+                   WHERE enrollment_id = ? ORDER BY received_at DESC LIMIT 30""", (enrollment_id,)
+            ).fetchall()
+            approved = conn.execute(
+                """SELECT status, reviewed_at FROM proposed_care_changes
+                   WHERE enrollment_id = ? AND status IN ('approved', 'applied', 'applied_to_worklist')
+                   ORDER BY reviewed_at DESC LIMIT 10""", (enrollment_id,)
+            ).fetchall()
+        return {
+            "hospital_name": self.app.cfg.get("hospital_name"),
+            "discharge_record": dict(discharge) if discharge else {},
+            "monitoring_days": 30,
+            "care_plan": {**json.loads(plan["plan_json"]), "published_at": plan["published_at"]} if plan else {},
+            "care_responses": [dict(row) for row in responses],
+            "contact_requests": [dict(row) for row in requests],
+            "approved_reviews": [dict(row) for row in approved],
+        }
+
+    def publish_patient_care_plan(self, enrollment_id: str, plan: dict, actor: str, role: str) -> dict:
+        self.get_enrollment(enrollment_id)
+        if len({item["id"] for item in plan["items"]}) != len(plan["items"]):
+            raise ValueError("Use a unique identifier for each care plan item.")
+        now = self._now()
+        with self.app.db._connect() as conn:
+            conn.execute(
+                """INSERT INTO patient_care_plans VALUES (?, ?, ?)
+                   ON CONFLICT(enrollment_id) DO UPDATE SET
+                       plan_json = excluded.plan_json, published_at = excluded.published_at""",
+                (enrollment_id, json.dumps(plan), now),
+            )
+            self.app.db.append_audit(
+                actor=actor, actor_role=role, action="PATIENT_CARE_PLAN_PUBLISHED",
+                target_type="monitoring_enrollment", target_id=enrollment_id,
+                previous_state=None, updated_state="published",
+                reason="Staff published a patient-facing care plan",
+                config_version=str(self.app.cfg.get("version", "1.0.0")),
+                model_version=self.app.engine.version, conn=conn,
+            )
+            conn.commit()
+        return {"published_at": now}
+
+    def record_patient_care_response(self, enrollment_id: str, item_id: str, day: str, response: str) -> dict:
+        if self.get_enrollment(enrollment_id)["status"] != "active":
+            raise ConflictError("Monitoring is paused.")
+        now = self._now()
+        with self.app.db._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            plan = conn.execute(
+                "SELECT plan_json FROM patient_care_plans WHERE enrollment_id = ?", (enrollment_id,)
+            ).fetchone()
+            items = json.loads(plan["plan_json"])["items"] if plan else []
+            kind = next((item["kind"] for item in items if item["id"] == item_id), None)
+            if response not in {"medication": {"taken", "missed"}, "task": {"done"}}.get(kind, set()):
+                raise ValueError("This response is unavailable for the published care item.")
+            conn.execute(
+                """INSERT INTO patient_care_responses VALUES (?, ?, ?, ?, ?)
+                   ON CONFLICT(enrollment_id, item_id, response_date) DO UPDATE SET
+                       response = excluded.response, recorded_at = excluded.recorded_at""",
+                (enrollment_id, item_id, day, response, now),
+            )
+            conn.commit()
+        return {"response": response, "recorded_at": now}
+
+    def submit_patient_contact(self, enrollment_id: str, request_id: str, kind: str, message: str) -> dict:
+        enr = self.get_enrollment(enrollment_id)
+        if enr["status"] in {"revoked", "terminated"}:
+            raise ConflictError("Contact your hospital to reconnect your account.")
+        if kind == "concern" and not message.strip():
+            raise ValueError("Describe the concern you would like to share.")
+        now = self._now()
+        event_id = f"evt-{uuid.uuid5(uuid.NAMESPACE_URL, f'lumera:contact:{enrollment_id}:{request_id}').hex}"
+        with self.app.db._connect() as conn:
+            inserted = conn.execute(
+                """INSERT INTO patient_contact_requests (enrollment_id, request_id, kind, message, received_at)
+                   VALUES (?, ?, ?, ?, ?) ON CONFLICT(enrollment_id, request_id) DO NOTHING""",
+                (enrollment_id, request_id, kind, message, now),
+            ).rowcount
+            if inserted:
+                conn.execute(
+                    """INSERT INTO monitoring_events (event_id, enrollment_id, entity_patient_id, event_type,
+                           severity, payload_json, created_at) VALUES (?, ?, ?, ?, 'info', ?, ?)""",
+                    (event_id, enrollment_id, enr["entity_patient_id"], f"patient_{kind}",
+                     json.dumps({"request_id": request_id}), now),
+                )
+            row = conn.execute(
+                "SELECT received_at, status FROM patient_contact_requests WHERE enrollment_id = ? AND request_id = ?",
+                (enrollment_id, request_id),
+            ).fetchone()
+            conn.commit()
+        return dict(row)
+
+    def set_patient_contact_status(self, enrollment_id: str, request_id: str, status: str) -> dict:
+        with self.app.db._connect() as conn:
+            if not conn.execute(
+                "UPDATE patient_contact_requests SET status = ? WHERE enrollment_id = ? AND request_id = ?",
+                (status, enrollment_id, request_id),
+            ).rowcount:
+                raise KeyError("Request not found.")
+            conn.commit()
+        return {"status": status}
 
     def get_hospital_monitoring_overview(self, discharge_week_start: str | None = None) -> dict[str, Any]:
         with self.app.db._connect() as conn:
@@ -841,10 +1031,13 @@ class WearableCareService:
                         (enr_id,),
                     ).fetchall()
                 ]
-                last_sync = conn.execute(
-                    "SELECT * FROM sync_history WHERE enrollment_id = ? ORDER BY completed_at DESC LIMIT 1",
-                    (enr_id,),
-                ).fetchone()
+                sync_rows = [
+                    dict(s)
+                    for s in conn.execute(
+                        "SELECT * FROM sync_history WHERE enrollment_id = ? ORDER BY completed_at DESC LIMIT 10",
+                        (enr_id,),
+                    ).fetchall()
+                ]
                 reports = [
                     json.loads(r["summary_json"])
                     for r in conn.execute(
@@ -852,6 +1045,9 @@ class WearableCareService:
                         (enr_id,),
                     ).fetchall()
                 ]
+            last_sync = sync_rows[0] if sync_rows else None
+            freshness = self._compute_freshness(last_sync["completed_at"] if last_sync else None)
+            annotated_meas = self._annotate_measurements(measurements[:40], last_sync["completed_at"] if last_sync else None)
             enrolled_patients.append(
                 {
                     "enrollment": enr,
@@ -860,7 +1056,10 @@ class WearableCareService:
                     "department": rec["source_observations"].get("department"),
                     "primary_dx_norm": rec["cleaned_values"].get("primary_dx_norm"),
                     "devices": devices,
-                    "last_sync": dict(last_sync) if last_sync else None,
+                    "last_sync": last_sync,
+                    "sync_logs": sync_rows,
+                    "data_freshness": freshness,
+                    "recent_measurements": annotated_meas,
                     "analytics": analytics,
                     "recent_checkins": checkins,
                     "proposals": props,
@@ -872,6 +1071,97 @@ class WearableCareService:
             "policy_disclaimer": POLICY_DISCLAIMER,
             "enrolled_count": len(enrolled_patients),
             "enrolled_patients": enrolled_patients,
+        }
+
+    def _compute_freshness(self, ts_iso: str | None) -> dict[str, Any]:
+        if not ts_iso:
+            return {"status": "missing", "hours_since_last_sync": None, "label": "No telemetry synced yet"}
+        try:
+            dt = datetime.fromisoformat(str(ts_iso).replace("Z", "+00:00"))
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            hrs = round(max(0.0, (datetime.now(timezone.utc) - dt).total_seconds() / 3600.0), 2)
+        except Exception:  # noqa: BLE001
+            return {"status": "unknown", "hours_since_last_sync": None, "label": "Timestamp unparseable"}
+        if hrs <= 1.0:
+            return {"status": "fresh", "hours_since_last_sync": hrs, "label": f"Fresh ({round(hrs * 60)} min ago)"}
+        if hrs <= 24.0:
+            return {"status": "recent", "hours_since_last_sync": hrs, "label": f"Recent ({hrs:.1f}h ago)"}
+        return {"status": "stale", "hours_since_last_sync": hrs, "label": f"Stale ({hrs:.1f}h ago — verify device sync)"}
+
+    def _annotate_measurements(self, measurements: list[dict[str, Any]], latest_sync_at: str | None) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for m in measurements:
+            item = dict(m)
+            item["is_new_in_latest_sync"] = bool(latest_sync_at and str(item.get("synced_at", "")) >= str(latest_sync_at))
+            out.append(item)
+        return out
+
+    def get_hardware_diagnostics_overview(self) -> dict[str, Any]:
+        """Return isolated hardware_test smartwatch telemetry, freshness, capabilities & sync logs."""
+        with self.app.db._connect() as conn:
+            dev_rows = [
+                dict(r)
+                for r in conn.execute(
+                    "SELECT * FROM registered_devices WHERE provenance = 'hardware_test' ORDER BY updated_at DESC"
+                ).fetchall()
+            ]
+            devices_out: list[dict[str, Any]] = []
+            for dev in dev_rows:
+                dev["capabilities"] = json.loads(dev.pop("capabilities_json") or "[]")
+                dev["unverified_capabilities"] = (
+                    ["live_continuous_hr_streaming", "clinical_sleep_staging"]
+                    if dev["adapter_type"] == "moyoung_ble"
+                    else []
+                )
+                did = dev["device_id"]
+                sync_rows = [
+                    dict(s)
+                    for s in conn.execute(
+                        "SELECT * FROM sync_history WHERE device_id = ? AND provenance = 'hardware_test' ORDER BY completed_at DESC LIMIT 15",
+                        (did,),
+                    ).fetchall()
+                ]
+                meas_rows = [
+                    dict(m)
+                    for m in conn.execute(
+                        """
+                        SELECT * FROM telemetry_measurements
+                        WHERE device_id = ? AND provenance = 'hardware_test'
+                        ORDER BY measured_at DESC LIMIT 80
+                        """,
+                        (did,),
+                    ).fetchall()
+                ]
+                last_sync = sync_rows[0] if sync_rows else None
+                latest_sync_at = last_sync["completed_at"] if last_sync else dev.get("last_sync_at")
+                freshness = self._compute_freshness(latest_sync_at)
+                annotated = self._annotate_measurements(meas_rows, latest_sync_at)
+                hr_hist = [m for m in annotated if m["measurement_type"] in ("heart_rate", "resting_heart_rate")][:20]
+                spo2_hist = [m for m in annotated if m["measurement_type"] == "spo2"][:15]
+                steps_hist = [m for m in annotated if m["measurement_type"] == "steps"][:15]
+                devices_out.append(
+                    {
+                        "device": dev,
+                        "freshness": freshness,
+                        "last_sync": last_sync,
+                        "sync_logs": sync_rows,
+                        "new_records_count": sum(1 for m in annotated if m["is_new_in_latest_sync"]),
+                        "historical_records_count": sum(1 for m in annotated if not m["is_new_in_latest_sync"]),
+                        "latest_heart_rate": hr_hist,
+                        "latest_spo2": spo2_hist,
+                        "latest_steps": steps_hist,
+                    }
+                )
+        return {
+            "isolated_hardware_mode": True,
+            "excluded_from_clinical_queue": True,
+            "isolation_notice": (
+                "HARDWARE DIAGNOSTIC MODE: Physical smartwatch streams (`provenance=hardware_test`) remain strictly "
+                "isolated from synthetic patient records, official CatBoost probabilities, and clinical agent decisions."
+            ),
+            "device_count": len(devices_out),
+            "devices": devices_out,
         }
 
     def _decode_proposal(self, row: dict[str, Any]) -> dict[str, Any]:

@@ -3,14 +3,20 @@
 from __future__ import annotations
 
 import io
+import json
+import os
+import threading
+import time
+from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
-from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile, status
+
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from h3_readmission.api.auth import (
@@ -23,23 +29,27 @@ from h3_readmission.api.auth import (
 from h3_readmission.api.schemas import (
     ConfigUpdateRequest,
     DemoResetRequest,
+    HospitalApiDischargesRequest,
     ImpactSimulationRequest,
     InterventionActionRequest,
     LoginRequest,
     LoginResponse,
     SingleEncounterInput,
+    SinglePatientRegisterRequest,
     WorklistApproveRequest,
     WorklistGenerateRequest,
 )
 from h3_readmission.api.service import H3ApplicationService
 from h3_readmission.api.storage import ConflictError
 
-MAX_UPLOAD_BYTES = 2 * 1024 * 1024  # 2 MB limit
+MAX_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB limit for CSV / Excel onboarding
 MAX_UPLOAD_ROWS = 2000
 
 
 def create_app(db_path: Path | None = None) -> FastAPI:
-    service = H3ApplicationService(db_path=db_path)
+    env_db = os.environ.get("H3_DB_PATH")
+    resolved_db = db_path or (Path(env_db) if env_db else None)
+    service = H3ApplicationService(db_path=resolved_db)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -49,23 +59,80 @@ def create_app(db_path: Path | None = None) -> FastAPI:
 
     app = FastAPI(
         title="ZENITH'26 HC-03 — Readmission Risk & Care Coordination API",
-        version="1.0.0",
-        description="Offline clinical decision-support API backed by frozen CatBoost model h3_prod_v1.0.0.",
+        version="1.1.0",
+        description="Offline and cloud-compatible clinical decision-support API backed by calibrated CatBoost model h3_prod_v1.1.0.",
         lifespan=lifespan,
     )
 
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=[
-            "http://localhost:3000",
-            "http://127.0.0.1:3000",
-            "http://localhost:5173",
-            "http://127.0.0.1:5173",
-        ],
-        allow_credentials=True,
-        allow_methods=["GET", "POST", "PUT", "PATCH"],
-        allow_headers=["Authorization", "Content-Type"],
-    )
+    cors_raw = os.environ.get("H3_CORS_ORIGINS", "").strip()
+    demo_mode_on = os.environ.get("H3_LOCAL_DEMO_MODE", "0").strip().lower() in ("1", "true", "yes")
+    if cors_raw == "*":
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=["*"],
+            allow_credentials=False,
+            allow_methods=["GET", "POST", "PUT", "PATCH"],
+            allow_headers=["Authorization", "Content-Type"],
+        )
+    else:
+        default_origins = (
+            [
+                "http://localhost:3000",
+                "http://127.0.0.1:3000",
+                "http://localhost:5173",
+                "http://127.0.0.1:5173",
+            ]
+            if demo_mode_on
+            else []
+        )
+        extra = [o.strip() for o in cors_raw.split(",") if o.strip()]
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=list(dict.fromkeys([*default_origins, *extra])),
+            allow_credentials=True,
+            allow_methods=["GET", "POST", "PUT", "PATCH"],
+            allow_headers=["Authorization", "Content-Type"],
+        )
+
+    rate_limit_enabled = os.environ.get("H3_RATE_LIMIT_ENABLED", "1").strip().lower() not in ("0", "false", "no")
+    auth_rpm = int(os.environ.get("H3_AUTH_RATE_LIMIT_PER_MIN", "30"))
+    api_rpm = int(os.environ.get("H3_API_RATE_LIMIT_PER_MIN", "600"))
+    _rate_lock = threading.Lock()
+    _rate_buckets: dict[str, deque[float]] = defaultdict(deque)
+
+    @app.middleware("http")
+    async def security_headers_and_rate_limit(request: Request, call_next):
+        if rate_limit_enabled:
+            client_ip = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip() or (
+                request.client.host if request.client else "unknown"
+            )
+            path = request.url.path
+            is_auth = path.startswith("/api/v1/auth/")
+            limit = auth_rpm if is_auth else api_rpm
+            bucket_key = f"{client_ip}:{'auth' if is_auth else 'api'}"
+            now = time.monotonic()
+            with _rate_lock:
+                dq = _rate_buckets[bucket_key]
+                while dq and (now - dq[0]) > 60.0:
+                    dq.popleft()
+                if len(dq) >= limit:
+                    return JSONResponse(
+                        status_code=429,
+                        content={"error": "rate_limit_exceeded", "detail": "Too many requests; retry shortly."},
+                    )
+                dq.append(now)
+
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+        if request.url.path.startswith("/api/"):
+            response.headers.setdefault("Cache-Control", "no-store")
+        fwd_proto = request.headers.get("x-forwarded-proto", "").lower()
+        if request.url.scheme == "https" or fwd_proto == "https":
+            response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        return response
 
     @app.exception_handler(KeyError)
     async def key_error_handler(_: Request, exc: KeyError):
@@ -87,10 +154,21 @@ def create_app(db_path: Path | None = None) -> FastAPI:
     # ---------------------------- Health & Auth ----------------------------
     @app.get("/api/v1/health", tags=["Health"])
     def health(svc: H3ApplicationService = Depends(get_svc)) -> dict[str, Any]:
-        import os
-
         demo_enabled = os.environ.get("H3_LOCAL_DEMO_MODE", "0").strip().lower() in ("1", "true", "yes")
         return {"status": "ok", "local_demo_mode_enabled": demo_enabled, **svc.startup_stats}
+
+    @app.get("/api/v1/health/ready", tags=["Health"])
+    def readiness(svc: H3ApplicationService = Depends(get_svc)) -> dict[str, Any]:
+        if not svc.ready or svc.engine is None or svc._count_indexed() < 1:
+            raise HTTPException(status_code=503, detail="Service initializing or model/database not ready.")
+        with svc.db._connect() as conn:
+            conn.execute("SELECT 1").fetchone()
+        return {
+            "status": "ready",
+            "model_version": svc.engine.version,
+            "model_sha256": svc.engine.manifest.get("artifact_sha256"),
+            "indexed_encounters": svc._count_indexed(),
+        }
 
     @app.get("/api/v1/public/summary", tags=["Public"])
     def public_summary(svc: H3ApplicationService = Depends(get_svc)) -> dict[str, Any]:
@@ -114,7 +192,6 @@ def create_app(db_path: Path | None = None) -> FastAPI:
 
     @app.post("/api/v1/auth/demo-login", response_model=LoginResponse, tags=["Auth"])
     def demo_login(body: LoginRequest, request: Request) -> LoginResponse:
-        import os
         from h3_readmission.api.auth import DEMO_USERS
 
         demo_enabled = os.environ.get("H3_LOCAL_DEMO_MODE", "0").strip().lower() in ("1", "true", "yes")
@@ -212,14 +289,120 @@ def create_app(db_path: Path | None = None) -> FastAPI:
     ) -> dict[str, Any]:
         raw_bytes = await file.read()
         if len(raw_bytes) > MAX_UPLOAD_BYTES:
-            raise HTTPException(status_code=413, detail="Uploaded CSV exceeds 2 MB limit.")
+            raise HTTPException(status_code=413, detail="Uploaded dataset exceeds 5 MB limit.")
         try:
-            df = pd.read_csv(io.BytesIO(raw_bytes), dtype={"encounter_id": str, "patient_id": str})
+            fname = (file.filename or "upload.csv").lower()
+            if fname.endswith((".xlsx", ".xlsm")):
+                from h3_readmission.onboarding import format_and_validate_upload, parse_tabular_upload
+
+                raw_df = parse_tabular_upload(raw_bytes, file.filename or "upload.xlsx")
+                fmt = format_and_validate_upload(raw_df, normalizer=svc.engine.normalizer if svc.engine else None)
+                if fmt["valid_count"] == 0:
+                    raise ValueError("No valid rows in uploaded workbook.")
+                df = fmt["formatted_df"]
+            else:
+                df = pd.read_csv(io.BytesIO(raw_bytes), dtype={"encounter_id": str, "patient_id": str})
         except Exception as exc:  # noqa: BLE001
-            raise HTTPException(status_code=400, detail=f"Invalid CSV format: {exc}") from exc
+            raise HTTPException(status_code=400, detail=f"Invalid CSV/Excel format: {exc}") from exc
         if len(df) == 0 or len(df) > MAX_UPLOAD_ROWS:
-            raise HTTPException(status_code=400, detail=f"CSV must contain 1..{MAX_UPLOAD_ROWS} synthetic rows.")
+            raise HTTPException(status_code=400, detail=f"Dataset must contain 1..{MAX_UPLOAD_ROWS} synthetic rows.")
         return svc.predict_batch_records(df)
+
+    # ---------------------------- Hospital Data Onboarding & HIS Integration ----------------------------
+    @app.get("/api/v1/onboarding/template.csv", tags=["Onboarding"])
+    def download_template_csv(_: dict = Depends(require_permission("read"))) -> Response:
+        from h3_readmission.onboarding import generate_onboarding_template_csv
+
+        return Response(
+            content=generate_onboarding_template_csv(),
+            media_type="text/csv",
+            headers={"Content-Disposition": 'attachment; filename="hc03_discharge_onboarding_template.csv"'},
+        )
+
+    @app.get("/api/v1/onboarding/template.xlsx", tags=["Onboarding"])
+    def download_template_xlsx(_: dict = Depends(require_permission("read"))) -> Response:
+        from h3_readmission.onboarding import generate_onboarding_template_xlsx
+
+        return Response(
+            content=generate_onboarding_template_xlsx(),
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": 'attachment; filename="hc03_discharge_onboarding_template.xlsx"'},
+        )
+
+    @app.post("/api/v1/onboarding/register", tags=["Onboarding"])
+    def register_single_patient(
+        body: SinglePatientRegisterRequest,
+        user: dict = Depends(require_permission("onboarding:write")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        return svc.register_single_patient(body.model_dump(), actor=user["sub"], actor_role=user["role"])
+
+    @app.post("/api/v1/onboarding/preview", tags=["Onboarding"])
+    async def preview_bulk_onboarding(
+        file: UploadFile = File(...),
+        column_mapping: str | None = Form(None),
+        _: dict = Depends(require_permission("onboarding:write")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        raw_bytes = await file.read()
+        if len(raw_bytes) > MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail="Uploaded dataset exceeds 5 MB limit.")
+        parsed_map: dict[str, str | None] | None = None
+        if column_mapping:
+            try:
+                parsed_map = json.loads(column_mapping)
+            except json.JSONDecodeError as exc:
+                raise HTTPException(status_code=400, detail=f"Invalid column_mapping JSON: {exc}") from exc
+        return svc.preview_onboarding_upload(raw_bytes, file.filename or "upload.csv", column_mapping=parsed_map)
+
+    @app.post("/api/v1/onboarding/commit", tags=["Onboarding"])
+    async def commit_bulk_onboarding(
+        file: UploadFile = File(...),
+        column_mapping: str | None = Form(None),
+        skip_invalid: bool = Form(True),
+        user: dict = Depends(require_permission("onboarding:write")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        raw_bytes = await file.read()
+        if len(raw_bytes) > MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail="Uploaded dataset exceeds 5 MB limit.")
+        parsed_map: dict[str, str | None] | None = None
+        if column_mapping:
+            try:
+                parsed_map = json.loads(column_mapping)
+            except json.JSONDecodeError as exc:
+                raise HTTPException(status_code=400, detail=f"Invalid column_mapping JSON: {exc}") from exc
+        return svc.commit_onboarding_upload(
+            raw_bytes,
+            file.filename or "upload.csv",
+            column_mapping=parsed_map,
+            skip_invalid=skip_invalid,
+            source_pathway="bulk_import",
+            actor=user["sub"],
+            actor_role=user["role"],
+        )
+
+    @app.get("/api/v1/onboarding/batches", tags=["Onboarding"])
+    def list_onboarding_batches(
+        limit: int = Query(25, ge=1, le=100),
+        _: dict = Depends(require_permission("read")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        return {"items": svc.list_onboarding_batches(limit=limit)}
+
+    @app.post("/api/v1/integrations/discharges", tags=["Hospital Integration API"])
+    def ingest_his_discharges(
+        body: HospitalApiDischargesRequest,
+        user: dict = Depends(require_permission("onboarding:write")),
+        svc: H3ApplicationService = Depends(get_svc),
+    ) -> dict[str, Any]:
+        return svc.ingest_hospital_discharges(
+            body.records,
+            source_system=body.source_system,
+            column_mapping=body.column_mapping,
+            actor=user["sub"],
+            actor_role=user["role"],
+        )
 
     # ---------------------------- Worklists & Exports ----------------------------
     @app.post("/api/v1/worklists/generate", tags=["Worklists"])
@@ -426,7 +609,6 @@ def create_app(db_path: Path | None = None) -> FastAPI:
         return {"status": "reset_complete"}
 
     import logging
-    import os
 
     if os.environ.get("H3_ENABLE_WEARABLES", "1").strip().lower() not in ("0", "false", "no"):
         try:

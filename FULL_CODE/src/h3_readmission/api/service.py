@@ -76,7 +76,7 @@ class H3ApplicationService:
         cache_key = f"{model_sha}:{cfg_ver}"
         cached_key = self.db.get_meta("index_cache_key")
 
-        warm_start = cached_key == cache_key and self._count_indexed() == len(self.raw_test_df)
+        warm_start = cached_key == cache_key and self._count_official_indexed() == len(self.raw_test_df)
         if not warm_start:
             self._rebuild_index_and_interventions(cache_key)
 
@@ -96,6 +96,14 @@ class H3ApplicationService:
         with self.db._connect() as conn:
             return int(conn.execute("SELECT COUNT(*) FROM encounters_index").fetchone()[0])
 
+    def _count_official_indexed(self) -> int:
+        with self.db._connect() as conn:
+            return int(
+                conn.execute(
+                    "SELECT COUNT(*) FROM encounters_index WHERE COALESCE(source_pathway, 'official_test_dataset') = 'official_test_dataset'"
+                ).fetchone()[0]
+            )
+
     def _rebuild_index_and_interventions(self, cache_key: str) -> None:
         assert self.engine is not None and self.raw_test_df is not None
         records, _, _ = build_patient_intelligence_batch(
@@ -104,8 +112,7 @@ class H3ApplicationService:
         ts = datetime.now(timezone.utc).isoformat()
         model_sha = self.engine.manifest.get("artifact_sha256", "")
         with self.db._connect() as conn:
-            conn.execute("DELETE FROM encounters_index")
-            conn.execute("DELETE FROM shap_cache")
+            conn.execute("DELETE FROM encounters_index WHERE COALESCE(source_pathway, 'official_test_dataset') = 'official_test_dataset'")
             enc_rows = []
             int_rows = []
             shap_rows = []
@@ -136,6 +143,7 @@ class H3ApplicationService:
                     r.model_predictions["calibrated_risk_score"], r.model_predictions["harmonization_delta"],
                     1 if r.safety["requires_clinician_escalation"] else 0,
                     prim_cat, r.model_predictions["model_version"], json.dumps(r.to_dict()),
+                    "official_test_dataset", ts, None,
                 ))
                 for idx_rec, iv in enumerate(r.interventions):
                     rec_id = f"{r.encounter_id}:{iv['rule_id']}:{idx_rec}"
@@ -149,7 +157,15 @@ class H3ApplicationService:
                     ))
             conn.executemany(
                 """
-                INSERT INTO encounters_index VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                INSERT OR REPLACE INTO encounters_index(
+                    encounter_id, patient_id, entity_patient_id, admit_date, discharge_date, discharge_week_start,
+                    age, sex, payer_type, admission_type, department, primary_dx_code_raw, primary_dx_norm,
+                    primary_dx_cat3, primary_dx_chapter, discharge_disposition, followup_scheduled_clean,
+                    n_discharge_medications, prior_admissions_6m, prior_admissions_12m, duplicate_confidence,
+                    raw_risk_score, calibrated_unharmonized_score, calibrated_risk_score, harmonization_delta,
+                    requires_escalation, primary_intervention, model_version, record_json,
+                    source_pathway, prediction_timestamp, onboarding_batch_id
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 enc_rows,
             )
@@ -342,7 +358,9 @@ class H3ApplicationService:
                        e.discharge_week_start, e.age, e.sex, e.payer_type, e.department,
                        e.primary_dx_norm, e.discharge_disposition, e.followup_scheduled_clean,
                        e.n_discharge_medications, e.prior_admissions_6m, e.duplicate_confidence,
-                       e.calibrated_risk_score, e.requires_escalation, e.primary_intervention
+                       e.calibrated_risk_score, e.requires_escalation, e.primary_intervention,
+                       COALESCE(e.source_pathway, 'official_test_dataset') AS source_pathway,
+                       e.prediction_timestamp
                 FROM encounters_index e
                 WHERE {where_sql}
                 ORDER BY e.calibrated_risk_score {order_sql}, e.encounter_id ASC
@@ -359,7 +377,7 @@ class H3ApplicationService:
             "items": [dict(r) for r in rows],
         }
 
-    def get_patient_detail(self, encounter_id: str) -> dict[str, Any]:
+    def get_patient_detail(self, encounter_id: str, *, include_wearables: bool = True) -> dict[str, Any]:
         with self.db._connect() as conn:
             row = conn.execute("SELECT * FROM encounters_index WHERE encounter_id = ?", (encounter_id,)).fetchone()
             if not row:
@@ -373,8 +391,74 @@ class H3ApplicationService:
                 "SELECT * FROM interventions WHERE encounter_id = ? ORDER BY is_primary DESC",
                 (encounter_id,),
             ).fetchall()
+            wl_rows = conn.execute(
+                "SELECT worklist_id, status, payload_json FROM worklists WHERE discharge_week_start = ? ORDER BY created_at DESC LIMIT 3",
+                (row["discharge_week_start"],),
+            ).fetchall()
+            enr_row = conn.execute(
+                "SELECT * FROM monitoring_enrollments WHERE encounter_id = ? ORDER BY created_at DESC LIMIT 1",
+                (encounter_id,),
+            ).fetchone()
+            batch_ref = row["onboarding_batch_id"] if "onboarding_batch_id" in row.keys() else None
+            audit_rows = conn.execute(
+                """
+                SELECT seq, timestamp_utc, actor, actor_role, action, previous_state, updated_state, reason
+                FROM audit_log
+                WHERE target_id IN (?, ?, COALESCE(?, '__NONE__'))
+                   OR target_id IN (SELECT recommendation_id FROM interventions WHERE encounter_id = ?)
+                   OR target_id IN (SELECT enrollment_id FROM monitoring_enrollments WHERE encounter_id = ?)
+                ORDER BY seq DESC LIMIT 15
+                """,
+                (encounter_id, row["entity_patient_id"], batch_ref, encounter_id, encounter_id),
+            ).fetchall()
+
+        iv_list = [dict(r) for r in ivs]
+        in_worklist = False
+        for wl in wl_rows:
+            payload = json.loads(wl["payload_json"])
+            if any(
+                s.get("primary_encounter_id") == encounter_id
+                or encounter_id in (s.get("source_encounter_ids") or [])
+                or s.get("entity_patient_id") == row["entity_patient_id"]
+                for s in payload.get("selected", [])
+            ):
+                in_worklist = True
+                break
+
+        any_reviewed = any(iv["status"] in ("approved", "assigned", "reassigned", "contact_attempted", "contact_completed", "follow_up_arranged", "escalated", "completed", "deferred") for iv in iv_list)
+        any_completed = any(iv["status"] in ("completed", "contact_completed", "follow_up_arranged") for iv in iv_list)
+        wearable_summary = None
+        enr_active = False
+        if enr_row:
+            enr_dict = dict(enr_row)
+            enr_active = enr_dict["status"] == "active"
+            ws = self._get_wearable_service() if include_wearables else None
+            if ws is not None:
+                try:
+                    wearable_summary = ws.get_patient_portal_dashboard(enr_dict["enrollment_id"])
+                except Exception:  # noqa: BLE001
+                    wearable_summary = {"enrollment": enr_dict}
+
+        src_pathway = str(row["source_pathway"] or "official_test_dataset") if "source_pathway" in row.keys() else "official_test_dataset"
+        pred_ts = row["prediction_timestamp"] if "prediction_timestamp" in row.keys() else None
+        care_journey_steps = [
+            {"key": "registered", "label": "Registered / Imported", "completed": True, "detail": src_pathway.replace("_", " ")},
+            {"key": "validated", "label": "Validated", "completed": True, "detail": f"ICD-10 {row['primary_dx_norm']}"},
+            {"key": "risk_predicted", "label": "Risk Predicted", "completed": True, "detail": f"{round(float(row['calibrated_risk_score']) * 100, 1)}% ({row['model_version']})"},
+            {"key": "priority_assigned", "label": "Priority Assigned", "completed": in_worklist or any_reviewed, "detail": row["primary_intervention"] if in_worklist else "Indexed in weekly cohort"},
+            {"key": "discharged", "label": "Discharged", "completed": True, "detail": row["discharge_date"]},
+            {"key": "recovery_enrolled", "label": "Recovery Monitoring", "completed": enr_active, "detail": "Enrolled" if enr_row else "Optional (not enrolled)"},
+            {"key": "staff_reviewed", "label": "Staff Reviewed", "completed": any_reviewed, "detail": iv_list[0]["status"] if iv_list else "pending_review"},
+            {"key": "followup_completed", "label": "Follow-up Completed", "completed": any_completed, "detail": "Completed" if any_completed else "Pending"},
+        ]
+
         rec["related_encounters"] = [dict(r) for r in related]
-        rec["persisted_interventions"] = [dict(r) for r in ivs]
+        rec["persisted_interventions"] = iv_list
+        rec["source_pathway"] = src_pathway
+        rec["prediction_timestamp"] = pred_ts
+        rec["care_journey_steps"] = care_journey_steps
+        rec["wearable_summary"] = wearable_summary
+        rec["activity_history"] = [dict(a) for a in audit_rows]
         return rec
 
     # ---------------------------- Lazy TreeSHAP Explanation ----------------------------
@@ -393,7 +477,15 @@ class H3ApplicationService:
             else:
                 feat_row_df = self.feat_test_df[self.feat_test_df["encounter_id"] == encounter_id]
                 if feat_row_df.empty:
-                    raise KeyError(f"Encounter not in feature cache: {encounter_id}")
+                    with self.db._connect() as c2:
+                        raw_onb = c2.execute(
+                            "SELECT raw_row_json FROM onboarded_raw_encounters WHERE encounter_id = ?",
+                            (encounter_id,),
+                        ).fetchone()
+                    if not raw_onb:
+                        raise KeyError(f"Encounter not in feature cache: {encounter_id}")
+                    onb_df = pd.DataFrame([json.loads(raw_onb["raw_row_json"])])
+                    feat_row_df, _ = self.engine.validate_and_prepare(onb_df)
                 feat_row = feat_row_df.iloc[0]
                 comp = self.engine.components[0]
                 X_p = comp["model"]._prepare_X(feat_row_df, fit=False)
@@ -463,6 +555,396 @@ class H3ApplicationService:
             "inference_ms": dt_ms,
             "predictions": preds.to_dict("records"),
         }
+
+    # ---------------------------- Hospital Data Onboarding ----------------------------
+    def _existing_encounter_ids(self) -> set[str]:
+        with self.db._connect() as conn:
+            return {str(r[0]) for r in conn.execute("SELECT encounter_id FROM encounters_index").fetchall()}
+
+    def _persist_onboarded_dataframe(
+        self,
+        formatted_df: pd.DataFrame,
+        *,
+        source_pathway: str,
+        batch_id: str,
+        filename: str,
+        total_rows: int,
+        invalid_rows: int,
+        actor: str,
+        actor_role: str,
+    ) -> dict[str, Any]:
+        assert self.engine is not None
+        if formatted_df.empty:
+            raise ValueError("No valid records to predict and persist.")
+
+        t0 = time.perf_counter()
+        records, _, _ = build_patient_intelligence_batch(
+            self.engine, formatted_df, cfg=self.cfg, harmonize_duplicates=True, compute_shap=True
+        )
+        ts = datetime.now(timezone.utc).isoformat()
+        model_sha = self.engine.manifest.get("artifact_sha256", "")
+        cfg_ver = str(self.cfg.get("version", "1.1.0"))
+        raw_lookup = formatted_df.set_index("encounter_id").to_dict("index")
+
+        enc_rows = []
+        raw_rows = []
+        int_rows = []
+        shap_rows = []
+        items_out = []
+        weeks_touched: set[str] = set()
+
+        for r in records:
+            weeks_touched.add(r.discharge_week_start)
+            contrib_block = r.explanations["model_associated_risk_contributors"]
+            shap_rows.append((
+                r.encounter_id,
+                model_sha,
+                json.dumps({
+                    "risk_increasing": contrib_block["risk_increasing"],
+                    "protective": contrib_block["protective"],
+                }),
+            ))
+            prim_cat = r.interventions[0]["category"] if r.interventions else "Nurse outreach"
+            raw_rec = raw_lookup.get(r.encounter_id, {})
+            enc_rows.append((
+                r.encounter_id,
+                r.patient_id,
+                r.inferred_attributes["entity_patient_id"],
+                r.admit_date,
+                r.discharge_date,
+                r.discharge_week_start,
+                r.source_observations["age"],
+                r.source_observations["sex"],
+                r.source_observations["payer_type"],
+                str(raw_rec.get("admission_type", "Emergency")),
+                str(raw_rec.get("department", "General Medicine")),
+                r.source_observations["primary_dx_code_raw"],
+                r.cleaned_values["primary_dx_norm"],
+                r.cleaned_values["primary_dx_cat3"],
+                r.cleaned_values["primary_dx_chapter"],
+                str(raw_rec.get("discharge_disposition", "Home")),
+                r.cleaned_values["followup_scheduled_clean"],
+                r.cleaned_values["n_discharge_medications"],
+                r.cleaned_values["prior_admissions_6m"],
+                r.cleaned_values["prior_admissions_12m"],
+                r.inferred_attributes["duplicate_confidence"],
+                r.model_predictions["raw_risk_score"],
+                r.model_predictions["calibrated_unharmonized_score"],
+                r.model_predictions["calibrated_risk_score"],
+                r.model_predictions["harmonization_delta"],
+                1 if r.safety["requires_clinician_escalation"] else 0,
+                prim_cat,
+                r.model_predictions["model_version"],
+                json.dumps(r.to_dict()),
+                source_pathway,
+                ts,
+                batch_id,
+            ))
+            raw_clean = {k: (None if pd.isna(v) else (v.item() if hasattr(v, "item") else v)) for k, v in raw_rec.items()}
+            raw_rows.append((r.encounter_id, batch_id, source_pathway, ts, json.dumps(raw_clean), ts))
+
+            for idx_rec, iv in enumerate(r.interventions):
+                rec_id = f"{r.encounter_id}:{iv['rule_id']}:{idx_rec}"
+                status = "deferred" if iv.get("deferred_reason") else "pending_review"
+                int_rows.append((
+                    rec_id, r.encounter_id, r.inferred_attributes["entity_patient_id"], r.discharge_week_start,
+                    iv["rule_id"], iv["rule_version"], iv["category"], 1 if iv["is_primary"] else 0,
+                    iv["responsible_role"], None, status, iv["reason"],
+                    json.dumps(iv["triggering_facts"]), json.dumps(iv["missing_info"]),
+                    iv["evidence_source"], iv["limitations"], iv.get("deferred_reason"), "", 1, 1, ts,
+                ))
+
+            items_out.append({
+                "encounter_id": r.encounter_id,
+                "patient_id": r.patient_id,
+                "entity_patient_id": r.inferred_attributes["entity_patient_id"],
+                "discharge_date": r.discharge_date,
+                "discharge_week_start": r.discharge_week_start,
+                "department": str(raw_rec.get("department", "")),
+                "primary_dx_norm": r.cleaned_values["primary_dx_norm"],
+                "raw_risk_score": r.model_predictions["raw_risk_score"],
+                "calibrated_risk_score": r.model_predictions["calibrated_risk_score"],
+                "requires_escalation": bool(r.safety["requires_clinician_escalation"]),
+                "primary_intervention": prim_cat,
+                "observed_clinical_facts": r.explanations["observed_patient_facts"],
+                "risk_increasing_drivers": contrib_block["risk_increasing"],
+                "protective_drivers": contrib_block["protective"],
+                "model_version": r.model_predictions["model_version"],
+                "prediction_timestamp": ts,
+            })
+
+        dups_cnt = sum(1 for r in records if r.inferred_attributes.get("duplicate_confidence") in ("HIGH", "MEDIUM"))
+        batch_summary = {
+            "batch_id": batch_id,
+            "source_pathway": source_pathway,
+            "filename": filename,
+            "total_rows": total_rows,
+            "valid_rows": len(records),
+            "invalid_rows": invalid_rows,
+            "duplicates_detected": dups_cnt,
+            "weeks_touched": sorted(weeks_touched),
+            "model_version": self.engine.version,
+            "prediction_timestamp": ts,
+        }
+
+        with self.db._connect() as conn:
+            conn.executemany(
+                """
+                INSERT INTO encounters_index(
+                    encounter_id, patient_id, entity_patient_id, admit_date, discharge_date, discharge_week_start,
+                    age, sex, payer_type, admission_type, department, primary_dx_code_raw, primary_dx_norm,
+                    primary_dx_cat3, primary_dx_chapter, discharge_disposition, followup_scheduled_clean,
+                    n_discharge_medications, prior_admissions_6m, prior_admissions_12m, duplicate_confidence,
+                    raw_risk_score, calibrated_unharmonized_score, calibrated_risk_score, harmonization_delta,
+                    requires_escalation, primary_intervention, model_version, record_json,
+                    source_pathway, prediction_timestamp, onboarding_batch_id
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                enc_rows,
+            )
+            conn.executemany(
+                "INSERT OR REPLACE INTO onboarded_raw_encounters VALUES (?,?,?,?,?,?)",
+                raw_rows,
+            )
+            conn.executemany(
+                "INSERT OR IGNORE INTO interventions VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                int_rows,
+            )
+            conn.executemany(
+                "INSERT OR REPLACE INTO shap_cache(encounter_id, model_sha256, shap_json) VALUES (?, ?, ?)",
+                shap_rows,
+            )
+            conn.execute(
+                "INSERT INTO onboarding_batches VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    batch_id, source_pathway, filename, actor, actor_role,
+                    total_rows, len(records), invalid_rows, dups_cnt,
+                    self.engine.version, json.dumps(batch_summary), ts,
+                ),
+            )
+            self.db.append_audit(
+                actor=actor,
+                actor_role=actor_role,
+                action="PATIENTS_ONBOARDED",
+                target_type="onboarding_batch",
+                target_id=batch_id,
+                previous_state=None,
+                updated_state=f"valid={len(records)},weeks={','.join(sorted(weeks_touched))}",
+                reason=f"Onboarded {len(records)} synthetic record(s) via {source_pathway} ({filename})",
+                config_version=cfg_ver,
+                model_version=self.engine.version,
+                conn=conn,
+            )
+            conn.commit()
+
+        dt_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        self.startup_stats["indexed_encounters"] = self._count_indexed()
+        return {
+            **batch_summary,
+            "inference_ms": dt_ms,
+            "patients": items_out,
+        }
+
+    def _get_wearable_service(self):
+        import os
+
+        if os.environ.get("H3_ENABLE_WEARABLES", "1").strip().lower() in ("0", "false", "no"):
+            return None
+        if not hasattr(self, "wearable_service") or self.wearable_service is None:
+            from h3_readmission.wearables.service import WearableCareService
+
+            self.wearable_service = WearableCareService(self)
+        return self.wearable_service
+
+    def register_single_patient(self, payload: dict[str, Any], actor: str, actor_role: str) -> dict[str, Any]:
+        from datetime import date as _date
+
+        from h3_readmission.onboarding import format_and_validate_upload
+
+        assert self.engine is not None
+        enc_id = (payload.get("encounter_id") or "").strip() or f"ONB-{uuid.uuid4().hex[:8].upper()}"
+        pat_id = (payload.get("patient_id") or "").strip() or f"UHID-{enc_id}"
+        adm = _date.fromisoformat(str(payload["admit_date"]).strip())
+        dis = _date.fromisoformat(str(payload["discharge_date"]).strip())
+        if dis < adm:
+            raise ValueError(f"discharge_date ({dis}) cannot precede admit_date ({adm}).")
+        los = payload.get("length_of_stay_days") or max(1, (dis - adm).days)
+        sec_codes = payload.get("secondary_dx_codes") or ""
+        n_sec = payload.get("n_secondary_dx")
+        if n_sec is None:
+            tokens = [t.strip() for t in str(sec_codes).replace(";", ",").split(",") if t.strip()]
+            n_sec = len(tokens)
+        p6 = int(payload.get("prior_admissions_6m") or 0)
+        p12 = int(payload.get("prior_admissions_12m") if payload.get("prior_admissions_12m") is not None else p6)
+        if p12 < p6:
+            p12 = p6
+
+        row = {
+            **payload,
+            "encounter_id": enc_id,
+            "patient_id": pat_id,
+            "length_of_stay_days": int(los),
+            "n_secondary_dx": int(n_sec),
+            "prior_admissions_6m": p6,
+            "prior_admissions_12m": p12,
+        }
+        enroll_req = bool(row.pop("enroll_for_recovery", False))
+        fmt_res = format_and_validate_upload(
+            pd.DataFrame([row]),
+            existing_encounter_ids=self._existing_encounter_ids(),
+            normalizer=self.engine.normalizer,
+        )
+        if fmt_res["invalid_count"] > 0:
+            err_msg = "; ".join(f"{e['column']}: {e['reason']}" for e in fmt_res["error_rows"])
+            raise ValueError(f"Validation failed: {err_msg}")
+
+        batch_id = f"ONB-REG-{uuid.uuid4().hex[:8]}"
+        res = self._persist_onboarded_dataframe(
+            fmt_res["formatted_df"],
+            source_pathway="individual_registration",
+            batch_id=batch_id,
+            filename="guided_form",
+            total_rows=1,
+            invalid_rows=0,
+            actor=actor,
+            actor_role=actor_role,
+        )
+        res["derived_fields_applied"] = {
+            "encounter_id": enc_id,
+            "patient_id": pat_id,
+            "length_of_stay_days": int(los),
+            "n_secondary_dx": int(n_sec),
+            "prior_admissions_12m": p12,
+        }
+        res["cleaning_summary"] = fmt_res["cleaning_summary"]
+        if enroll_req:
+            ws = self._get_wearable_service()
+            if ws is not None:
+                res["recovery_enrollment_code"] = ws.generate_enrollment_code_for_encounter(
+                    encounter_id=enc_id, actor=actor, actor_role=actor_role, ttl_minutes=120
+                )
+        return res
+
+    def preview_onboarding_upload(
+        self,
+        raw_bytes: bytes,
+        filename: str,
+        column_mapping: dict[str, str | None] | None = None,
+    ) -> dict[str, Any]:
+        from h3_readmission.onboarding import format_and_validate_upload, parse_tabular_upload
+
+        assert self.engine is not None
+        raw_df = parse_tabular_upload(raw_bytes, filename)
+        if raw_df.empty:
+            raise ValueError("Uploaded dataset contains 0 data rows.")
+        res = format_and_validate_upload(
+            raw_df,
+            column_mapping=column_mapping,
+            existing_encounter_ids=self._existing_encounter_ids(),
+            normalizer=self.engine.normalizer,
+        )
+        res.pop("formatted_df", None)
+        return {"filename": filename, **res}
+
+    def commit_onboarding_upload(
+        self,
+        raw_bytes: bytes,
+        filename: str,
+        column_mapping: dict[str, str | None] | None = None,
+        *,
+        skip_invalid: bool = True,
+        source_pathway: str = "bulk_import",
+        actor: str = "system",
+        actor_role: str = "care_coordinator",
+    ) -> dict[str, Any]:
+        from h3_readmission.onboarding import format_and_validate_upload, parse_tabular_upload
+
+        assert self.engine is not None
+        raw_df = parse_tabular_upload(raw_bytes, filename)
+        if raw_df.empty:
+            raise ValueError("Uploaded dataset contains 0 data rows.")
+        res = format_and_validate_upload(
+            raw_df,
+            column_mapping=column_mapping,
+            existing_encounter_ids=self._existing_encounter_ids(),
+            normalizer=self.engine.normalizer,
+        )
+        if res["invalid_count"] > 0 and not skip_invalid:
+            raise ValueError(f"{res['invalid_count']} row(s) failed validation; download error report or enable skip_invalid=true.")
+        if res["valid_count"] == 0:
+            raise ValueError("Zero valid rows remain after validation; cannot onboard batch.")
+
+        batch_id = f"ONB-BULK-{uuid.uuid4().hex[:8]}"
+        persisted = self._persist_onboarded_dataframe(
+            res["formatted_df"],
+            source_pathway=source_pathway,
+            batch_id=batch_id,
+            filename=filename,
+            total_rows=res["total_rows"],
+            invalid_rows=res["invalid_count"],
+            actor=actor,
+            actor_role=actor_role,
+        )
+        return {
+            **persisted,
+            "cleaning_summary": res["cleaning_summary"],
+            "duplication_summary": res["duplication_summary"],
+            "error_rows": res["error_rows"],
+            "validation_error_report_csv": res["validation_error_report_csv"],
+        }
+
+    def ingest_hospital_discharges(
+        self,
+        records: list[dict[str, Any]],
+        *,
+        source_system: str,
+        column_mapping: dict[str, str | None] | None,
+        actor: str,
+        actor_role: str,
+    ) -> dict[str, Any]:
+        from h3_readmission.onboarding import format_and_validate_upload
+
+        assert self.engine is not None
+        raw_df = pd.DataFrame(records)
+        res = format_and_validate_upload(
+            raw_df,
+            column_mapping=column_mapping,
+            existing_encounter_ids=self._existing_encounter_ids(),
+            normalizer=self.engine.normalizer,
+        )
+        if res["valid_count"] == 0:
+            raise ValueError("All API discharge records failed schema validation.")
+
+        batch_id = f"ONB-HIS-{uuid.uuid4().hex[:8]}"
+        persisted = self._persist_onboarded_dataframe(
+            res["formatted_df"],
+            source_pathway="hospital_api",
+            batch_id=batch_id,
+            filename=source_system,
+            total_rows=res["total_rows"],
+            invalid_rows=res["invalid_count"],
+            actor=actor,
+            actor_role=actor_role,
+        )
+        return {
+            **persisted,
+            "source_system": source_system,
+            "integration_boundary_note": "Authenticated HIS/EHR REST ingestion endpoint active; not pre-connected to an external live hospital EHR.",
+            "error_rows": res["error_rows"],
+        }
+
+    def list_onboarding_batches(self, limit: int = 25) -> list[dict[str, Any]]:
+        with self.db._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM onboarding_batches ORDER BY created_at DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["summary"] = json.loads(d.pop("summary_json") or "{}")
+            out.append(d)
+        return out
 
     # ---------------------------- Worklists & Exports ----------------------------
     def generate_worklist(

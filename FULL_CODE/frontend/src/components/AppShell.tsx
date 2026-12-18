@@ -15,6 +15,7 @@ import {
   Watch,
   Bot,
   Search,
+  UserPlus,
 } from "lucide-react";
 import { apiRequest } from "../api/client";
 import type { HealthResponse, WeekSummary } from "../api/types";
@@ -56,6 +57,7 @@ export const AppShell: React.FC<AppShellProps> = ({
 
   const primaryNav = [
     { to: "/", label: "Home", icon: Home, perm: "read" },
+    { to: "/add-patients", label: "Add patients", icon: UserPlus, perm: "read" },
     { to: "/priority-patients", label: "Priority patients", icon: Users, perm: "read" },
     { to: "/recovery-monitoring", label: "Recovery monitoring", icon: Watch, perm: "read" },
     { to: "/care-journey", label: "Care journey", icon: HeartHandshake, perm: "read" },

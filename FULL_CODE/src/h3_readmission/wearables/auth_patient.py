@@ -13,7 +13,7 @@ from typing import Any
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from h3_readmission.api.auth import _RUNTIME_SECRET
+from h3_readmission.api.auth import get_signing_secret
 
 _PATIENT_BEARER = HTTPBearer(auto_error=False)
 
@@ -50,7 +50,7 @@ def create_patient_token(
         "exp": int(time.time()) + ttl_seconds,
     }
     b64 = base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode("utf-8")).decode("ascii")
-    sig = hmac.new(_RUNTIME_SECRET.encode("utf-8"), b64.encode("utf-8"), hashlib.sha256).hexdigest()
+    sig = hmac.new(get_signing_secret().encode("utf-8"), b64.encode("utf-8"), hashlib.sha256).hexdigest()
     return f"{b64}.{sig}"
 
 
@@ -58,7 +58,7 @@ def verify_patient_token(token: str) -> dict[str, Any]:
     """Verify HMAC signature, expiry, and strict patient role."""
     try:
         b64, sig = token.split(".", 1)
-        expected = hmac.new(_RUNTIME_SECRET.encode("utf-8"), b64.encode("utf-8"), hashlib.sha256).hexdigest()
+        expected = hmac.new(get_signing_secret().encode("utf-8"), b64.encode("utf-8"), hashlib.sha256).hexdigest()
         if not hmac.compare_digest(sig, expected):
             raise ValueError("Invalid token signature")
         payload = json.loads(base64.urlsafe_b64decode(b64.encode("ascii")).decode("utf-8"))

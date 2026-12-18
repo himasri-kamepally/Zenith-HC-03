@@ -1,0 +1,314 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  ZENITH'26 HC-03 Lumera Free-Plan / Free-Tier Compatible Stack (ap-south-1):
+  Single EC2 instance (t2.micro/t3.micro/t3.small) + encrypted gp3 EBS SQLite WAL,
+  private encrypted S3 artifacts & backups, optional CloudFront managed HTTPS
+  (or Caddy HTTPS fallback if CloudFront holds apply), and CloudWatch alarm.
+
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@2
+  "com.aws.cloudformation.Context":
+    why: >-
+      Eliminates ALB (~$16.40/mo), ECS Fargate (~$22/mo), EFS, and Secrets Manager ($0.40/mo)
+      so HC-03 Lumera operates within AWS Free Tier quotas or minimal Free Plan credits
+      while preserving 100% of FastAPI, CatBoost h3_prod_v1.1.0, SPA, SQLite WAL, and Android API features.
+    must:
+      - Never expose H3_LOCAL_DEMO_MODE=1 or plaintext credentials in UserData/Outputs
+      - Keep S3 backup bucket private with AES256 encryption and TLS-only bucket policy
+      - Generate H3_AUTH_SECRET securely on-instance (0600) outside CloudFormation outputs
+
+Parameters:
+  EnvironmentName:
+    Type: String
+    Default: hc03-lumera-free
+    AllowedPattern: "^[a-z0-9-]+$"
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: Target VPC ID in the chosen region
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+    Description: Public subnet ID for the EC2 instance
+  InstanceType:
+    Type: String
+    Default: t2.micro
+    AllowedValues: ["t2.micro", "t3.micro", "t3.small"]
+    Description: t2.micro (Free Tier eligible in ap-south-1), t3.micro (Free Tier in eu-north-1), or t3.small (2 GiB RAM)
+  DeployArchiveKey:
+    Type: String
+    Default: artifacts/hc03-deploy-bundle.tar.gz
+    Description: S3 key (inside BackupAndArtifactsBucket) for the deploy bundle uploaded before EC2 bootstrap
+  EnableCloudFront:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: Set true to add CloudFront HTTPS CDN if account supports CloudFront without verification hold; false uses EC2 Caddy automatic HTTPS
+  LatestAl2023Ami:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+
+Conditions:
+  UseCloudFront: !Equals [!Ref EnableCloudFront, "true"]
+
+Resources:
+  BackupAndArtifactsBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Enabled
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireOldBackups
+            Status: Enabled
+            ExpirationInDays: 30
+            NoncurrentVersionExpirationInDays: 14
+
+  BackupBucketTlsPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref BackupAndArtifactsBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt BackupAndArtifactsBucket.Arn
+              - !Sub "${BackupAndArtifactsBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: ScopedArtifactAndBackupAccess
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:ListBucket
+                Resource:
+                  - !GetAtt BackupAndArtifactsBucket.Arn
+                  - !Sub "${BackupAndArtifactsBucket.Arn}/*"
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref InstanceRole]
+
+  WebSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow HTTPS (443) and HTTP (80) for Lumera dashboard and Android APK
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+
+  AppInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: !Ref InstanceType
+      ImageId: !Ref LatestAl2023Ami
+      IamInstanceProfile: !Ref InstanceProfile
+      MetadataOptions:
+        HttpTokens: required
+      NetworkInterfaces:
+        - DeviceIndex: 0
+          AssociatePublicIpAddress: true
+          SubnetId: !Ref SubnetId
+          GroupSet: [!Ref WebSecurityGroup]
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs:
+            VolumeSize: 20
+            VolumeType: gp3
+            Encrypted: true
+            DeleteOnTermination: true
+      Tags:
+        - Key: Name
+          Value: !Ref AWS::StackName
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euo pipefail
+
+          # Add 2 GiB swap so 1 GiB t2.micro/t3.micro has generous headroom for pip/model loading
+          if [ ! -f /swapfile ]; then
+            dd if=/dev/zero of=/swapfile bs=1M count=2048
+            chmod 600 /swapfile
+            mkswap /swapfile
+            swapon /swapfile
+            echo '/swapfile swap swap defaults 0 0' >> /etc/fstab
+          fi
+
+          dnf install -y python3.12 python3.12-pip awscli tar gzip libgomp || dnf install -y python3 python3-pip awscli tar gzip libgomp
+
+          # Install official Caddy binary for automatic HTTPS reverse proxy
+          curl -fsSL "https://caddyserver.com/api/download?os=linux&arch=amd64" -o /usr/local/bin/caddy
+          chmod 755 /usr/local/bin/caddy
+          mkdir -p /etc/caddy /var/lib/caddy
+
+          useradd --system --create-home --shell /sbin/nologin hc03 || true
+          mkdir -p /opt/hc03 /var/lib/hc03 /etc/hc03
+          chown -R hc03:hc03 /opt/hc03 /var/lib/hc03
+
+          # Generate cryptographically random signing secret locally on-instance (0640, zero Secrets Manager fee)
+          AUTH_SECRET=$(python3.12 -c "import secrets; print(secrets.token_hex(32))" 2>/dev/null || python3 -c "import secrets; print(secrets.token_hex(32))")
+          cat > /etc/hc03/hc03.env <<EOF
+          PYTHONPATH=/opt/hc03/FULL_CODE/src
+          H3_HOST=127.0.0.1
+          H3_PORT=8000
+          H3_LOCAL_DEMO_MODE=0
+          H3_REQUIRE_PROD_SECRET=1
+          H3_AUTH_SECRET=${!AUTH_SECRET}
+          H3_ENABLE_WEARABLES=1
+          H3_RATE_LIMIT_ENABLED=1
+          H3_DB_PATH=/var/lib/hc03/h3_app.db
+          H3_BACKUP_S3_BUCKET=${BackupAndArtifactsBucket}
+          AWS_REGION=${AWS::Region}
+          EOF
+          chown root:hc03 /etc/hc03/hc03.env
+          chmod 640 /etc/hc03/hc03.env
+
+          # Wait up to 10m for S3 deploy bundle upload after stack outputs populate
+          for i in $(seq 1 60); do
+            if aws s3 ls "s3://${BackupAndArtifactsBucket}/${DeployArchiveKey}" >/dev/null 2>&1; then
+              aws s3 cp "s3://${BackupAndArtifactsBucket}/${DeployArchiveKey}" /tmp/hc03-bundle.tar.gz
+              break
+            fi
+            sleep 10
+          done
+
+          if [ -f /tmp/hc03-bundle.tar.gz ]; then
+            tar -xzf /tmp/hc03-bundle.tar.gz -C /opt/hc03
+            rm -f /tmp/hc03-bundle.tar.gz
+            chown -R hc03:hc03 /opt/hc03
+            PY_BIN=$(command -v python3.12 || command -v python3)
+            sudo -u hc03 "$PY_BIN" -m venv /opt/hc03/.venv
+            sudo -u hc03 /opt/hc03/.venv/bin/pip install --no-cache-dir -r /opt/hc03/FULL_CODE/requirements.txt "boto3>=1.35,<2.0"
+          fi
+
+          cat > /etc/systemd/system/hc03-lumera.service <<'EOF'
+          [Unit]
+          Description=ZENITH'26 HC-03 Lumera FastAPI + CatBoost Backend
+          After=network.target
+
+          [Service]
+          User=hc03
+          Group=hc03
+          WorkingDirectory=/opt/hc03
+          EnvironmentFile=/etc/hc03/hc03.env
+          ExecStart=/opt/hc03/.venv/bin/uvicorn h3_readmission.api.app:create_app --factory --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips=127.0.0.1
+          Restart=always
+          RestartSec=5
+
+          [Install]
+          WantedBy=multi-user.target
+          EOF
+
+          cat > /etc/systemd/system/caddy.service <<'EOF'
+          [Unit]
+          Description=Caddy HTTPS Reverse Proxy
+          After=network.target
+
+          [Service]
+          ExecStart=/usr/local/bin/caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
+          ExecReload=/usr/local/bin/caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+          Restart=always
+
+          [Install]
+          WantedBy=multi-user.target
+          EOF
+
+          PUBLIC_IP=$(curl -s -H "X-aws-ec2-metadata-token: $(curl -s -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 60')" http://169.254.169.254/latest/meta-data/public-ipv4 || true)
+          SSLIP_HOST="${!PUBLIC_IP}.sslip.io"
+          if [ "${EnableCloudFront}" = "true" ]; then
+            cat > /etc/caddy/Caddyfile <<'EOF'
+          :80 {
+              reverse_proxy 127.0.0.1:8000
+          }
+          EOF
+          else
+            cat > /etc/caddy/Caddyfile <<EOF
+          ${!SSLIP_HOST} {
+              reverse_proxy 127.0.0.1:8000
+          }
+          :80 {
+              reverse_proxy 127.0.0.1:8000
+          }
+          EOF
+          fi
+
+          systemctl daemon-reload
+          systemctl enable --now hc03-lumera
+          systemctl enable --now caddy || true
+
+  PublicCloudFrontDistribution:
+    Type: AWS::CloudFront::Distribution
+    Condition: UseCloudFront
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: !Sub "${AWS::StackName} free-tier TLS edge"
+        Origins:
+          - Id: Ec2Origin
+            DomainName: !GetAtt AppInstance.PublicDnsName
+            CustomOriginConfig:
+              HTTPPort: 80
+              OriginProtocolPolicy: http-only
+        DefaultCacheBehavior:
+          TargetOriginId: Ec2Origin
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE]
+          CachedMethods: [GET, HEAD]
+          Compress: true
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+          OriginRequestPolicyId: 216adef6-5c7f-47e4-b989-5492eafa07d3
+
+Outputs:
+  BackupBucketName:
+    Value: !Ref BackupAndArtifactsBucket
+  InstanceId:
+    Value: !Ref AppInstance
+  PublicIp:
+    Value: !GetAtt AppInstance.PublicIp
+  ServiceUrl:
+    Description: Public HTTPS URL (CloudFront TLS if EnableCloudFront=true, otherwise automatic sslip.io HTTPS via Caddy)
+    Value: !If
+      - UseCloudFront
+      - !Sub "https://${PublicCloudFrontDistribution.DomainName}"
+      - !Sub "https://${AppInstance.PublicIp}.sslip.io"

@@ -1,0 +1,22 @@
+{
+  "cold_startup_ms": 8860.95,
+  "warm_startup_ms": 1584.95,
+  "rss_before_load_mb": 217.06,
+  "rss_after_load_mb": 270.68,
+  "rss_peak_mb": 280.61,
+  "single_inference_p50_ms": 196.84,
+  "single_inference_p95_ms": 233.48,
+  "batch_500_predictions_ms": 189.08,
+  "batch_500_per_record_ms": 0.378,
+  "concurrent_20_reqs_10_threads_total_ms": 99.8,
+  "concurrent_req_p95_ms": 70.96,
+  "sqlite_db_bytes": 41914368,
+  "sqlite_snapshot_gz_bytes": 3609362,
+  "backup_integrity_check": "ok",
+  "restore_verified": true,
+  "recommended_ecs_task": {
+    "cpu": "512 (0.5 vCPU)",
+    "memory_mb": 2048,
+    "headroom_factor": 7.3
+  }
+}

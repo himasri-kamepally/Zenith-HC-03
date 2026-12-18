@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { ArrowRight, Smartphone } from "lucide-react";
+import { ArrowRight, Smartphone, UserPlus } from "lucide-react";
 import { apiRequest } from "../api/client";
 import type { DashboardResponse, PatientListItem, WeekSummary } from "../api/types";
 import { CapacityRing, InfoTooltip, RiskSpectrumBar } from "../components/VisualWidgets";
@@ -57,9 +57,14 @@ export const OverviewPage: React.FC<{ selectedWeek: string }> = ({ selectedWeek 
           <strong className="num">{d.weekly_patient_volume}</strong> unique patients;{" "}
           <strong>{d.weekly_outreach_capacity}</strong> weekly outreach slots are governed across two ward nurses and one pharmacist.
         </span>
-        <button type="button" className="btn btn-primary btn-sm" onClick={() => navigate("/priority-patients")}>
-          Open Call List <ArrowRight size={13} />
-        </button>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button type="button" className="btn btn-sm" onClick={() => navigate("/add-patients")}>
+            <UserPlus size={13} /> Add / Import Patients
+          </button>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => navigate("/priority-patients")}>
+            Open Call List <ArrowRight size={13} />
+          </button>
+        </div>
       </div>
 
       {/* 4 KPI Cards with (i) Info Tooltips */}

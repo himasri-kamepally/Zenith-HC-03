@@ -15,6 +15,10 @@ from h3_readmission.wearables.schemas import (
     DeviceStatusUpdateRequest,
     EnrollmentCodeRequest,
     PatientCheckinRequest,
+    PatientCarePlan,
+    PatientCareResponse,
+    PatientContactRequest,
+    PatientContactStatus,
     PatientEnrollRequest,
     ProposalReviewRequest,
     RecoveryScenarioLoadRequest,
@@ -31,6 +35,12 @@ def build_wearable_router(get_svc) -> APIRouter:
             svc.wearable_service = WearableCareService(svc)
         return svc.wearable_service
 
+    def current_enrollment(patient: dict = Depends(get_current_patient), ws: WearableCareService = Depends(get_ws)) -> dict:
+        enrollment = ws.get_enrollment(patient["enrollment_id"])
+        if enrollment["patient_token_jti"] != patient.get("jti") or enrollment["status"] in {"revoked", "terminated"}:
+            raise HTTPException(status_code=401, detail="This enrollment is no longer signed in.")
+        return patient
+
     # ---------------------------- Patient Enrollment & Portal (Patient-Scoped) ----------------------------
     @router.post("/api/v1/patient/enroll", tags=["Patient Wearable App"])
     def patient_enroll(body: PatientEnrollRequest, ws: WearableCareService = Depends(get_ws)) -> dict[str, Any]:
@@ -42,7 +52,7 @@ def build_wearable_router(get_svc) -> APIRouter:
 
     @router.get("/api/v1/patient/dashboard", tags=["Patient Wearable App"])
     def patient_dashboard(
-        patient: dict = Depends(get_current_patient),
+        patient: dict = Depends(current_enrollment),
         ws: WearableCareService = Depends(get_ws),
     ) -> dict[str, Any]:
         return ws.get_patient_portal_dashboard(patient["enrollment_id"])
@@ -50,7 +60,7 @@ def build_wearable_router(get_svc) -> APIRouter:
     @router.patch("/api/v1/patient/consent", tags=["Patient Wearable App"])
     def patient_update_consent(
         body: ConsentUpdateRequest,
-        patient: dict = Depends(get_current_patient),
+        patient: dict = Depends(current_enrollment),
         ws: WearableCareService = Depends(get_ws),
     ) -> dict[str, Any]:
         return ws.update_consent_or_status(
@@ -65,7 +75,7 @@ def build_wearable_router(get_svc) -> APIRouter:
     @router.post("/api/v1/patient/devices", tags=["Patient Wearable App"])
     def patient_register_device(
         body: DeviceRegisterRequest,
-        patient: dict = Depends(get_current_patient),
+        patient: dict = Depends(current_enrollment),
         ws: WearableCareService = Depends(get_ws),
     ) -> dict[str, Any]:
         return ws.register_device(
@@ -85,7 +95,7 @@ def build_wearable_router(get_svc) -> APIRouter:
     def patient_update_device_status(
         device_id: str,
         body: DeviceStatusUpdateRequest,
-        patient: dict = Depends(get_current_patient),
+        patient: dict = Depends(current_enrollment),
         ws: WearableCareService = Depends(get_ws),
     ) -> dict[str, Any]:
         if body.connection_state == "revoked":
@@ -104,7 +114,7 @@ def build_wearable_router(get_svc) -> APIRouter:
     @router.post("/api/v1/patient/devices/{device_id}/revoke", tags=["Patient Wearable App"])
     def patient_revoke_device(
         device_id: str,
-        patient: dict = Depends(get_current_patient),
+        patient: dict = Depends(current_enrollment),
         ws: WearableCareService = Depends(get_ws),
     ) -> dict[str, Any]:
         return ws.revoke_device(patient["enrollment_id"], device_id, patient["sub"], "patient")
@@ -112,7 +122,7 @@ def build_wearable_router(get_svc) -> APIRouter:
     @router.post("/api/v1/patient/telemetry/batch", tags=["Patient Wearable App"])
     def patient_ingest_telemetry(
         body: TelemetryBatchRequest,
-        patient: dict = Depends(get_current_patient),
+        patient: dict = Depends(current_enrollment),
         ws: WearableCareService = Depends(get_ws),
     ) -> dict[str, Any]:
         return ws.ingest_telemetry_batch(
@@ -130,20 +140,66 @@ def build_wearable_router(get_svc) -> APIRouter:
     @router.post("/api/v1/patient/checkins", tags=["Patient Wearable App"])
     def patient_submit_checkin(
         body: PatientCheckinRequest,
-        patient: dict = Depends(get_current_patient),
+        patient: dict = Depends(current_enrollment),
         ws: WearableCareService = Depends(get_ws),
     ) -> dict[str, Any]:
         return ws.submit_checkin(
             enrollment_id=patient["enrollment_id"],
             feeling_score=body.feeling_score,
             symptoms=body.symptoms,
-            medication_taken=body.medication_taken,
+            medication_taken=(body.medication_taken if body.medication_status is None else body.medication_status == "taken"),
             callback_requested=body.callback_requested,
             callback_reason=body.callback_reason,
             notes=body.notes,
             provenance="patient_reported",
             trigger_agent=True,
+            client_submission_id=str(body.client_submission_id) if body.client_submission_id else None,
+            details=body.model_dump(
+                mode="json", exclude_none=True,
+                include={"energy", "discomfort", "sleep_quality", "recorded_on", "medication_status"},
+            ),
         )
+
+    @router.put("/api/v1/patient/care-items/{item_id}/response", tags=["Patient Wearable App"])
+    def patient_care_response(
+        item_id: str, body: PatientCareResponse, patient: dict = Depends(current_enrollment),
+        ws: WearableCareService = Depends(get_ws),
+    ) -> dict:
+        return ws.record_patient_care_response(
+            patient["enrollment_id"], item_id, body.response_date.isoformat(), body.response
+        )
+
+    @router.post("/api/v1/patient/contact-requests", tags=["Patient Wearable App"])
+    def patient_contact_request(
+        body: PatientContactRequest, patient: dict = Depends(current_enrollment),
+        ws: WearableCareService = Depends(get_ws),
+    ) -> dict:
+        return ws.submit_patient_contact(patient["enrollment_id"], str(body.request_id), body.kind, body.message)
+
+    @router.get("/api/v1/wearables/enrollments/{enrollment_id}/patient-care", tags=["Wearables & Recovery"])
+    def hospital_get_patient_care(
+        enrollment_id: str, _: dict = Depends(require_permission("read")),
+        ws: WearableCareService = Depends(get_ws),
+    ) -> dict:
+        return ws.get_patient_care(enrollment_id)
+
+    @router.put("/api/v1/wearables/enrollments/{enrollment_id}/patient-care", tags=["Wearables & Recovery"])
+    def hospital_publish_patient_care(
+        enrollment_id: str, body: PatientCarePlan, user: dict = Depends(require_permission("intervention:approve")),
+        ws: WearableCareService = Depends(get_ws),
+    ) -> dict:
+        return ws.publish_patient_care_plan(enrollment_id, body.model_dump(mode="json"), user["sub"], user["role"])
+
+    @router.patch(
+        "/api/v1/wearables/enrollments/{enrollment_id}/contact-requests/{request_id}",
+        tags=["Wearables & Recovery"],
+    )
+    def hospital_update_patient_contact(
+        enrollment_id: str, request_id: str, body: PatientContactStatus,
+        _: dict = Depends(require_permission("workflow:write")), ws: WearableCareService = Depends(get_ws),
+    ) -> dict:
+        return ws.set_patient_contact_status(enrollment_id, request_id, body.status)
+
 
     # ---------------------------- Hospital Staff Wearable & Agent Endpoints ----------------------------
     @router.post("/api/v1/wearables/enrollments/generate-code", tags=["Wearables & Recovery"])
@@ -237,5 +293,12 @@ def build_wearable_router(get_svc) -> APIRouter:
         ws: WearableCareService = Depends(get_ws),
     ) -> dict[str, Any]:
         return ws.purge_hardware_diagnostics(actor=user["sub"], actor_role=user["role"])
+
+    @router.get("/api/v1/wearables/diagnostics", tags=["Wearables & Recovery"])
+    def hospital_hardware_diagnostics(
+        _: dict = Depends(require_permission("read")),
+        ws: WearableCareService = Depends(get_ws),
+    ) -> dict[str, Any]:
+        return ws.get_hardware_diagnostics_overview()
 
     return router
