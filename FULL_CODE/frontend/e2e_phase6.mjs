@@ -68,7 +68,7 @@ try {
 
   // Test demo login as coordinator via role select + password
   await page.locator('select').selectOption('coordinator');
-  await page.locator('#login-password').fill('coord-demo-26');
+  await page.locator('#login-password').fill(process.env.H3_STAFF_PASSWORD_COORDINATOR);
   await page.locator('button[type="submit"]').click();
   await page.waitForURL((u) => !u.pathname.includes('/login'), { timeout: 15000 });
   await page.waitForLoadState('networkidle');
@@ -175,7 +175,7 @@ try {
   await adminPage.goto(`${BASE_URL}/login`, { waitUntil: 'networkidle' });
   await adminPage.waitForSelector('#login-password', { timeout: 10000 });
   await adminPage.locator('select').selectOption('admin');
-  await adminPage.locator('#login-password').fill('admin-demo-26');
+  await adminPage.locator('#login-password').fill(process.env.H3_STAFF_PASSWORD_ADMIN);
   await adminPage.locator('button[type="submit"]').click();
   await adminPage.waitForURL((u) => !u.pathname.includes('/login'), { timeout: 15000 });
   await adminPage.waitForLoadState('networkidle');

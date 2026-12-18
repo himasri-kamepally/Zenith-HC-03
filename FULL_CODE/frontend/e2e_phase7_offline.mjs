@@ -40,7 +40,7 @@ try {
   await page.goto(`${BASE_URL}/login`, { waitUntil: 'networkidle' });
   await page.waitForSelector('#login-password', { timeout: 15000 });
   await page.locator('select').selectOption('coordinator');
-  await page.locator('#login-password').fill('coord-demo-26');
+  await page.locator('#login-password').fill(process.env.H3_STAFF_PASSWORD_COORDINATOR);
   await page.locator('button[type="submit"]').click();
   await page.waitForURL((u) => !u.pathname.includes('/login'), { timeout: 15000 });
   result.workflows.login = true;

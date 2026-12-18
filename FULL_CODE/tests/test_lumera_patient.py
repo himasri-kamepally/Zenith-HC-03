@@ -1,5 +1,6 @@
 """Exercise the Lumera patient and staff contracts on an isolated synthetic encounter."""
 
+import os
 from datetime import date, timedelta
 from uuid import uuid4
 
@@ -16,8 +17,8 @@ def test_lumera_patient_recovery_round_trip(tmp_path):
             response.raise_for_status()
             return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
-        staff = login("coordinator", "coord-demo-26")
-        reviewer = login("reviewer", "review-demo-26")
+        staff = login("coordinator", os.environ["H3_STAFF_PASSWORD_COORDINATOR"])
+        reviewer = login("reviewer", os.environ["H3_STAFF_PASSWORD_REVIEWER"])
         registered = client.post("/api/v1/onboarding/register", headers=staff, json={
             "encounter_id": "LUMERA-SYNTH-TEST",
             "patient_id": "LUMERA-SYNTH-PATIENT",

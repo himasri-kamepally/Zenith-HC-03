@@ -12,7 +12,6 @@ import type { AuthUser, LoginResponse } from "../api/types";
 interface AuthCtx {
   user: AuthUser | null;
   login: (username: string, password: string) => Promise<void>;
-  demoLogin: (username: string) => Promise<void>;
   logout: () => void;
   hasPermission: (perm: string) => boolean;
 }
@@ -58,21 +57,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     _storeSessionFromResponse(res);
   }, []);
 
-  const demoLogin = useCallback(async (username: string) => {
-    const res = await apiRequest<LoginResponse>("/api/v1/auth/demo-login", {
-      method: "POST",
-      body: JSON.stringify({ username, password: "" }),
-    });
-    _storeSessionFromResponse(res);
-  }, []);
-
   const hasPermission = useCallback(
     (perm: string) => Boolean(user?.permissions?.includes(perm)),
     [user]
   );
 
   return (
-    <AuthContext.Provider value={{ user, login, demoLogin, logout, hasPermission }}>
+    <AuthContext.Provider value={{ user, login, logout, hasPermission }}>
       {children}
     </AuthContext.Provider>
   );

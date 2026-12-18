@@ -11,7 +11,12 @@ import pandas as pd
 from h3_readmission.config import ProjectPaths, get_paths
 from h3_readmission.deduplication import detect_same_stay_duplicates
 from h3_readmission.features import BASELINE_NUM_FEATURES, engineer_features, get_feature_columns
-from h3_readmission.modeling import TARGET, _get_official_evaluate, evaluate_predictions, fit_and_predict_model
+from h3_readmission.modeling import (
+    TARGET,
+    _get_official_evaluate,
+    evaluate_predictions,
+    fit_and_predict_model,
+)
 from h3_readmission.phase2_calibration import _build_fullsize_26w_split, apply_calibrator
 from h3_readmission.phase2_finalize import _fit_cb_custom, _fit_first_stay_oof_platt
 from h3_readmission.preprocessing import LAB_COLS, preprocess_dataframe

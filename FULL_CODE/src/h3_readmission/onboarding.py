@@ -184,13 +184,40 @@ def _idx_to_col_letters(idx: int) -> str:
     return out
 
 
+MAX_WORKBOOK_BYTES = 20 * 1024 * 1024
+MAX_WORKBOOK_PARTS = 512
+MAX_WORKSHEET_COLUMNS = 256
+MAX_WORKSHEET_ROWS = 2001  # Header plus 2,000 data rows
+
+
+def _validate_excel_archive(raw_bytes: bytes) -> None:
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw_bytes)) as workbook:
+            parts = workbook.infolist()
+            if len(parts) > MAX_WORKBOOK_PARTS or sum(part.file_size for part in parts) > MAX_WORKBOOK_BYTES:
+                raise ValueError("Excel workbook exceeds expanded size or entry limit.")
+    except zipfile.BadZipFile as exc:
+        raise ValueError("The Excel workbook is invalid. Upload a valid .xlsx file.") from exc
+
+
+def _read_workbook_xml(workbook: zipfile.ZipFile, name: str) -> ET.Element:
+    content = workbook.read(name)
+    # OOXML sheets do not need custom XML entity declarations.
+    if b"<!DOCTYPE" in content.upper().replace(b"\x00", b""):
+        raise ValueError("Excel worksheets with XML document type declarations are unsupported.")
+    try:
+        return ET.fromstring(content)
+    except ET.ParseError as exc:
+        raise ValueError("The Excel workbook contains invalid worksheet XML.") from exc
+
+
 def _read_xlsx_stdlib(raw_bytes: bytes) -> pd.DataFrame:
     """Minimal standalone OOXML (.xlsx) first-sheet reader using stdlib zipfile + XML."""
     with zipfile.ZipFile(io.BytesIO(raw_bytes), "r") as zf:
         names = set(zf.namelist())
         shared_strings: list[str] = []
         if "xl/sharedStrings.xml" in names:
-            ss_root = ET.fromstring(zf.read("xl/sharedStrings.xml"))
+            ss_root = _read_workbook_xml(zf, "xl/sharedStrings.xml")
             for si in ss_root:
                 txt = "".join(t.text or "" for t in si.iter() if t.tag.endswith("}t") or t.tag == "t")
                 shared_strings.append(txt)
@@ -200,7 +227,7 @@ def _read_xlsx_stdlib(raw_bytes: bytes) -> pd.DataFrame:
         )
         if not sheet_candidates:
             raise ValueError("Excel workbook has no worksheet XML entries.")
-        ws_root = ET.fromstring(zf.read(sheet_candidates[0]))
+        ws_root = _read_workbook_xml(zf, sheet_candidates[0])
 
         rows_dict: list[dict[int, str]] = []
         max_col = 0
@@ -214,6 +241,8 @@ def _read_xlsx_stdlib(raw_bytes: bytes) -> pd.DataFrame:
                     continue
                 ref = cell.attrib.get("r", "")
                 c_idx = _col_ref_to_idx(ref) if ref else fallback_idx
+                if c_idx >= MAX_WORKSHEET_COLUMNS:
+                    raise ValueError("Excel workbook exceeds the 256-column limit.")
                 fallback_idx = c_idx + 1
                 max_col = max(max_col, c_idx + 1)
                 ctype = cell.attrib.get("t", "")
@@ -231,6 +260,8 @@ def _read_xlsx_stdlib(raw_bytes: bytes) -> pd.DataFrame:
                 row_map[c_idx] = val_text
             if any(v != "" for v in row_map.values()):
                 rows_dict.append(row_map)
+                if len(rows_dict) > MAX_WORKSHEET_ROWS:
+                    raise ValueError("Excel workbook exceeds the 2,000-data-row limit.")
 
         if not rows_dict or max_col == 0:
             return pd.DataFrame()
@@ -246,12 +277,15 @@ def parse_tabular_upload(raw_bytes: bytes, filename: str) -> pd.DataFrame:
     """Parse CSV or Excel (.xlsx/.xls) bytes into a raw string-preserving DataFrame."""
     lower = filename.strip().lower()
     if lower.endswith((".xlsx", ".xlsm")):
+        _validate_excel_archive(raw_bytes)
         try:
             import openpyxl  # noqa: F401
 
-            df = pd.read_excel(io.BytesIO(raw_bytes), dtype=str, engine="openpyxl")
+            df = pd.read_excel(io.BytesIO(raw_bytes), dtype=str, engine="openpyxl", nrows=MAX_WORKSHEET_ROWS)
         except ImportError:
             df = _read_xlsx_stdlib(raw_bytes)
+        if len(df.columns) > MAX_WORKSHEET_COLUMNS or len(df) >= MAX_WORKSHEET_ROWS:
+            raise ValueError("Excel workbook exceeds the row or column limit.")
         df.columns = [str(c).strip() for c in df.columns]
         return df.dropna(how="all").reset_index(drop=True)
 
@@ -260,7 +294,7 @@ def parse_tabular_upload(raw_bytes: bytes, filename: str) -> pd.DataFrame:
             df = pd.read_excel(io.BytesIO(raw_bytes), dtype=str)
             df.columns = [str(c).strip() for c in df.columns]
             return df.dropna(how="all").reset_index(drop=True)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             raise ValueError("Legacy .xls binary format requires openpyxl/xlrd; please save as .xlsx or .csv.") from exc
 
     # Default CSV

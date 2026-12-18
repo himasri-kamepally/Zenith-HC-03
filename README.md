@@ -1,100 +1,144 @@
-# ZENITH'26 HC-03 — Predicting 30-Day Unplanned Readmission & Care Coordination Platform
+# Lumera · ZENITH’26 HC-03
 
-**Problem Statement:** HC-03 (H3) — *Predicting the 30-Day Readmission, And Doing Something About It*  
-**Clinical Context:** Fictional **Chandrapuri District Hospital** (`2` ward nurses, `1` pharmacist, **50 patient outreach slots/week**).  
-**Synthetic Data & Scope Notice:** Uses official synthetic competition data exclusively (`20,044` train stays; `5,486` test index stays). This software is a clinician-assisting hackathon prototype—not clinically validated or approved for real patient diagnosis, prescribing, or emergency triage.
+Lumera estimates 30-day unplanned readmission risk at discharge and turns that estimate into a weekly outreach plan for a fictional district hospital with **50 patient contacts a week, two nurses, and one pharmacist**. It uses the organizers’ synthetic competition data. It is a prototype for clinical decision support and is unsuitable for patient diagnosis, emergency triage, or prescribing.
 
----
+[Run locally](#run-locally) · [Functional demonstration](#functional-demonstration) · [Model and scoring](#model-and-scoring) · [Security and originality](#security-and-originality) · [Verification and submission](#verification-and-submission)
 
-## 1. Architecture Overview
+## Patient journey and features
 
-| Layer | Modules (`FULL_CODE/`) | Purpose |
-|---|---|---|
-| **Ingestion & Cleaning** | `src/h3_readmission/preprocessing.py`, `icd10.py`, `deduplication.py` | Normalizes noisy ICD-10 codes, flags/corrects lab unit slips, isolates ambiguous creatinine (`20-35`), detects HIGH-confidence same-stay duplicate registrations. |
-| **Data Onboarding & Formatting** | `src/h3_readmission/onboarding.py`, `/api/v1/onboarding/*`, `/api/v1/integrations/discharges` | Guided individual discharge registration, bulk CSV & Excel (`.xlsx`) upload with synonym auto-mapping, manual overrides, validation error report CSVs, and documented HIS/EHR REST API. |
-| **Feature Pipeline** | `src/h3_readmission/features.py` | Builds `95` strictly discharge-time features across utilization, comorbidity flags, procedures, admission/discharge, labs (with informative missingness), demographics, and interactions. |
-| **Calibrated ML Engine** | `src/h3_readmission/engine.py`, `phase2_calibration.py`, `phase2_finalize.py` | `CatBoostClassifier` (`h3_prod_v1.1.0`, depth `4`, `700` trees, lr `0.03`, L2 `10`) + 5-fold patient-disjoint **first-stay OOF Platt calibration** (`first_stay_oof_platt`), plus HIGH-confidence duplicate risk harmonization. |
-| **Explainability & Call List** | `src/h3_readmission/patient_intelligence.py`, `prioritization.py`, `call_list.py` | Batch TreeSHAP log-odds attributions translated into nurse-actionable English with original discharge values; separates recorded clinical facts from non-causal statistical drivers across UI, CSV, and 1-page PDF exports. |
-| **Workload & Safety Guardrails** | `configs/cds_config.yaml`, `interventions.py`, `safety.py`, `workflow.py` | Enforces weekly 50-patient outreach cap, per-nurse (`22`/wk) and per-pharmacist (`15`/wk) limits, never reassigns pharmacist tasks to nurses (`DEFERRED-PHARMACIST*`), requires human approval, and logs SHA-256 hash-chained audit events. |
-| **Fairness & Scenario Impact** | `src/h3_readmission/impact_and_fairness.py`, `phase2_fairness_and_stress.py` | Audits age bands, sex, and payer groups out-of-sample; compares allocation mitigations (`floor5_u40`, `floor8_u40`, `proportional_age_quotas`); calculates transparent scenario impact without double-counting. |
-| **Hospital Web Workbench & Cloud** | `src/h3_readmission/api/`, `frontend/`, `FULL_CODE/Dockerfile` | FastAPI v1.1.0 (`PBKDF2-SHA256` password auth, HMAC JWT RBAC, SQLite persistence, AWS App Runner/ECS Docker & env support) + React 19 / TypeScript / Tailwind v4 / Recharts light-mode clinical workbench (`Add patients`, 8-step Care Journey, Hardware Monitor). |
-| **Wearable & Agent Extension** | `src/h3_readmission/wearables/`, `patient_app/` | Toggleable via `H3_ENABLE_WEARABLES=1` (core HC-03 works identically at `=0`). Native Kotlin Android patient app (Fire-Boltt `FB BSW052` BLE + Health Connect), isolated `hardware_test` live monitor (`GET /api/v1/wearables/diagnostics`), separate operational recovery priority indicator, and deterministic 13-tool orchestrator with staff-aware replanning. |
+1. Staff register one discharge, import CSV or Excel with a column-mapping preview, or submit a discharge through the authenticated hospital API. Validation issues are shown before records are committed.
+2. CatBoost produces a calibrated discharge-time risk. The patient view shows the observed discharge facts and patient-specific TreeSHAP drivers in clinical language.
+3. The coordinator builds the weekly worklist and exports the Monday call list as CSV or a one-page PDF. Staff limits and intervention role boundaries apply independently of model scores. A reviewer approves actions.
+4. A patient can use the hospital invitation to enter Lumera on Android, check in, follow approved care tasks, request a callback, and review daily or weekly recovery. The outbox sends queued check-ins after reconnection.
+5. Recovery signals may change an operational outreach proposal. The deterministic workflow records its rationale, staff availability and capacity constraints. A person approves or defers it. The frozen discharge score stays fixed.
 
----
+## Architecture
 
-## 2. Calibration Finding & Model Selection (`h3_prod_v1.0.0` -> `h3_prod_v1.1.0`)
-
-- **Root Cause Identified:** Training data (`train.csv`, `13.51%` unplanned 30d) contains repeat stays of the same patient, where readmission stays become subsequent rows. Sampling a **random stay** per patient inside a closed window over-selects terminal non-readmitting stays (`5.7–7.6%`), previously pulling `h3_prod_v1.0.0` (`mean_pred = 0.0632`) down by ~2x relative to the organizer README's `~0.12` prevalence and test covariates (`baseline E[p] = 0.1309`).
-- **Evidence-Based Replacement (`h3_prod_v1.1.0`):** On the unbiased patient-disjoint **26-week test-scale first-stay validation cohort** (`n=5,474`, `observed prevalence=0.1182`), switching to 5-fold grouped OOF Platt calibration on earliest stay per entity (`first_stay_oof_platt`) raised:
-  - **Primary Score:** `0.424559` (`v1.0.0`) -> **`0.515330`** (`v1.1.0`) vs `0.445503` (official baseline)
-  - **10-Bin ECE:** `0.056549` (`v1.0.0`) -> **`0.011163`** (`v1.1.0`, **-80.3%**)
-  - **Brier Score:** `0.097927` -> **`0.093253`** (`cal_intercept: -0.0145`, `cal_slope: 0.9664`)
-  - **Official Submission (`submission/H3_predictions.csv`):** `5,486` rows, `mean = 0.12431`, `median = 0.084965`, `min = 0.007364`, `max = 0.82393`.
-- *(Hidden test labels remain unseen; sensitivity across plausible prevalences `0.065–0.135` is documented in `FULL_CODE/reports/phase2_calibration.json`.)*
-
----
-
-## 3. Setup, Reproducibility & Verification Commands
-
-### Prerequisites
-- Python 3.11+ (tested on 3.14) and Node.js 20+
-- Official organizer pack placed at `H3_30Day_Readmission_Risk/H3_30Day_Readmission_Risk/` (git-ignored)
-
-### Setup
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r FULL_CODE\requirements-lock.txt
-
-cd FULL_CODE\frontend
-npm ci
-npm run build
-cd ..\..
+```mermaid
+flowchart LR
+    Staff["Hospital staff · React workbench"] --> API["FastAPI · validation and RBAC"]
+    Patient["Patient · Android / Compose"] --> API
+    Watch["Fire-Boltt BLE or Health Connect"] --> Patient
+    API --> Core["Onboarding, prioritization and coordinator"]
+    API --> Care["Care plans, patient portal and recovery"]
+    Core --> ML["Discharge features → CatBoost → calibration and TreeSHAP"]
+    Core --> DB["SQLite · encounters, worklists, approvals and audit"]
+    Care --> DB
+    Care --> Review["Deterministic proposals → human review"]
+    Review --> Core
+    Dataset["Organizer data · local only"] --> ML
+    ML --> Submission["Official prediction CSV"]
 ```
 
-### Reconstruct Production Model & Submission CSV
+| Location | Responsibility |
+| --- | --- |
+| `FULL_CODE/src/h3_readmission/api/` | API, request contracts, authentication and SQLite access |
+| `FULL_CODE/src/h3_readmission/` | Standalone feature engineering, training, inference, allocation, intervention and reporting logic |
+| `FULL_CODE/src/h3_readmission/wearables/` | Enrollment, telemetry isolation, summaries and human-reviewed recovery workflow |
+| `FULL_CODE/frontend/` and `FULL_CODE/patient_app/` | Staff web interface and native patient app |
+| `FULL_CODE/configs/`, `FULL_CODE/tests/`, `FULL_CODE/reports/` | Shared parameters, automated tests and aggregate evidence |
+
+Python, pandas and CatBoost handle mixed discharge data and explicit missingness. FastAPI provides typed API contracts, SQLite supports local persistence, and React with TypeScript provides a browser workbench. Kotlin and Jetpack Compose give the patient app direct access to Android Bluetooth, Health Connect and WorkManager.
+
+## Run locally
+
+Use **Python 3.14**, **Node 22** and Git for the verified Windows workflow. Android builds also need **JDK 17+** and **Android SDK 36**. The first dependency install and Gradle cache population may need network access. After setup, the demo runs against localhost.
+
+1. Obtain the official HC-03 pack from the organizers. Place `evaluate.py`, `README.md`, `baseline/`, and `data/` under `H3_30Day_Readmission_Risk/H3_30Day_Readmission_Risk/` at the repository root. The required data files are `train.csv`, `train_labels.csv`, `test.csv`, and `icd10_reference.csv` inside that `data/` folder. [Check configurable paths](FULL_CODE/configs/phase0_config.yaml).
+2. Install the locked dependencies and build the staff bundle from the repository root.
+
+   ```powershell
+   python -m venv .venv
+   .\.venv\Scripts\python.exe -m pip install -r FULL_CODE\requirements-lock.txt
+   npm --prefix FULL_CODE/frontend ci
+   npm --prefix FULL_CODE/frontend run build
+   ```
+
+3. Reconstruct the model. This writes the ignored model bundle and regenerates the prediction file. The committed CSV remains the submission reference. Run reconstruction in a separate verification checkout if you need to preserve a local artifact.
+
+   ```powershell
+   $env:PYTHONPATH = 'FULL_CODE/src'
+   .\.venv\Scripts\python.exe -m h3_readmission.phase2_finalize
+   ```
+
+4. Configure credentials in the same PowerShell session. Choose a distinct password of 16 or more characters for each role you activate. Other roles remain disabled. The settings example lists the exact variable names. The backend reads the process environment.
+
+   ```powershell
+   $env:H3_STAFF_PASSWORD_COORDINATOR = Read-Host -MaskInput 'Local coordinator password'
+   $env:H3_STAFF_PASSWORD_REVIEWER = Read-Host -MaskInput 'Local reviewer password'
+   $env:H3_STAFF_PASSWORD_ADMIN = Read-Host -MaskInput 'Local admin password'
+   $env:H3_AUTH_SECRET = .\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(48))"
+   $env:H3_DB_PATH = 'FULL_CODE/data/evaluation.sqlite'
+   $env:H3_PORT = '8011'
+   $env:PYTHONPATH = 'FULL_CODE/src'
+   .\.venv\Scripts\python.exe -m uvicorn h3_readmission.api.app:app --host 127.0.0.1 --port $env:H3_PORT
+   ```
+
+   Open [the staff workbench](http://127.0.0.1:8011) or [API documentation](http://127.0.0.1:8011/docs). The built web app is served by the API. For frontend development, the Vite proxy targets port 8000. [Environment reference](FULL_CODE/.env.example).
+
+| Setting | Meaning |
+| --- | --- |
+| `H3_STAFF_PASSWORD_COORDINATOR`, `H3_STAFF_PASSWORD_NURSE1`, `H3_STAFF_PASSWORD_PHARMACIST1`, `H3_STAFF_PASSWORD_REVIEWER`, `H3_STAFF_PASSWORD_ADMIN` | Enables the corresponding lower-case account when its password has at least 16 characters |
+| `H3_AUTH_SECRET`, `H3_REQUIRE_PROD_SECRET` | Signs staff and patient sessions. Use a private high-entropy secret. Set the second variable to `1` to require one at startup |
+| `H3_DB_PATH`, `H3_PORT` | Isolated SQLite path and port used by the command above |
+| `H3_CORS_ORIGINS` | Comma-separated explicit origins. Leave blank for the bundled same-origin staff workbench |
+| `H3_RATE_LIMIT_ENABLED`, `H3_AUTH_RATE_LIMIT_PER_MIN`, `H3_API_RATE_LIMIT_PER_MIN` | Rate limiting enabled by default, with 30 auth and 600 API requests per minute |
+| `H3_ENABLE_WEARABLES` | Enabled by default. Set to `0` to run core HC-03 without patient and wearable routes |
+
+### Android and watch
+
 ```powershell
-$env:PYTHONPATH = "FULL_CODE\src"
-.\.venv\Scripts\python.exe -m h3_readmission.phase2_finalize
+Push-Location FULL_CODE/patient_app
+.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug
+Pop-Location
+adb reverse tcp:8011 tcp:8011
+adb install -r FULL_CODE/patient_app/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-### Run Offline Demonstration
-- **Local interactive demo (enables loopback demo role switcher via `H3_LOCAL_DEMO_MODE=1`):**
-  ```powershell
-  FULL_CODE\launch_demo.bat
-  ```
-- **Hardened API server (password strictly required on `/api/v1/auth/login` for all accounts including `admin`):**
-  ```powershell
-  $env:PYTHONPATH = "FULL_CODE\src"
-  .\.venv\Scripts\python.exe -m uvicorn h3_readmission.api.app:create_app --factory --host 127.0.0.1 --port 8011
-  ```
-  Demo credentials (local prototype only): `coordinator` / `coord-demo-26`, `nurse1` / `nurse-demo-26`, `pharmacist1` / `pharm-demo-26`, `reviewer` / `review-demo-26`, `admin` / `admin-demo-26`.
+Use a synthetic discharge and issue the invitation on this backend. Enroll the app at `http://127.0.0.1:8011` over ADB reverse. For a Fire-Boltt FB BSW052, grant Nearby Devices permission, open **Health → Connect a device**, select the Fire-Boltt source, and sync. Confirm the same timestamped reading in **Recovery monitoring → Live Hardware Monitor**. Pairing and Health Connect require compatible hardware and a source of real data. Keep physical diagnostic readings in a separate diagnostic enrollment. If the phone or watch is unavailable, demonstrate the synthetic scenario and label it accordingly. [Android handoff](FULL_CODE/docs/LUMERA_PATIENT_DELIVERY.md) · [Compatibility](FULL_CODE/docs/DEVICE_COMPATIBILITY_AND_LICENSING.md).
 
-### Complete Test, Evaluation & Preflight Suite
+## Functional demonstration
+
+1. Sign in as coordinator, add a synthetic discharge, preview a CSV or Excel import, review the mapping and errors, then open the patient’s risk drivers.
+2. Generate the 50-slot weekly list, inspect staffing and deferred tasks, and export the call list. Sign in as reviewer to approve the list or a recovery proposal. Open fairness and scenario impact to show evidence and assumptions.
+3. Issue an invitation and publish a patient care plan. Submit an Android check-in offline and reconnect. Show the sent state, staff callback status updates and recovery reports.
+4. Load a named synthetic recovery scenario, adjust staff availability and rerun planning. Compare the new proposed action and the original discharge score. [Walkthrough](FULL_CODE/docs/JURY_10_STEP_DEMO_SCRIPT.md).
+
+If localhost is unavailable, check the API log, confirm both the browser and ADB reverse point at the selected port, and use a fresh SQLite file if an older local database is locked. If the staff UI is missing, rebuild it. If the model is missing, confirm the pack layout and rerun reconstruction. [Troubleshooting](FULL_CODE/docs/TROUBLESHOOTING_GUIDE.md).
+
+## Model and scoring
+
+The official historical data contains 20,044 training stays and 5,486 test stays. The target is unplanned readmission within 30 days. Features use discharge-time information, including ICD-10 groups, prior use, treatment and lab availability. The model uses patient-disjoint folds, first-stay out-of-fold Platt calibration, and conservative same-stay duplicate handling. TreeSHAP drivers explain model contributions and are non-causal. [Model evidence](FULL_CODE/docs/competition_pack/FINAL_MODEL_EVIDENCE_AND_REPRODUCIBILITY.md).
+
+The organizer score is **0.4 × average precision + 0.4 × weekly Recall@50 + 0.2 × (1 − min(ECE/0.10, 1))**. Recall uses fractional credit at the weekly cutoff for tied scores. ECE is the count-weighted calibration gap across equal-mass bins. The evaluator is supplied by the organizers.
+
+On the 5,474-stay, patient-disjoint 26-week first-stay validation cohort, the model scored **0.515330** versus **0.445503** for the baseline. ECE was **0.011163** and Brier was **0.093253**. Hidden-test labels and performance are unknown. The fairness audit covers age, sex and payer, with group sizes, predictive gaps and allocation alternatives. Outreach impact is a scenario estimate based on assumed contact and intervention effects. [Fairness and impact](FULL_CODE/docs/competition_pack/CLINICAL_SAFETY_FAIRNESS_AND_IMPACT.md).
+
+## Security and originality
+
+Backend permissions govern staff operations. Patient bearer tokens are enrollment-scoped, and invitation reuse, cross-scope requests and unsafe CORS configurations are rejected. Use loopback for the local demo and verified HTTPS outside it. Keep real secrets, patient information, downloaded data and model artifacts outside Git. The engine verifies the checksum before loading the locally reconstructed model and its trusted manifest.
+
+AI coding assistance, the deterministic runtime, external protocol references and dependency licenses are documented in [AI usage and third-party attribution](FULL_CODE/docs/AI_USAGE_AND_ORIGINALITY.md). Known limits include synthetic validation only, best-effort Android worker timing, and a prototype identity and audit model. AWS deployment is paused.
+
+## Verification and submission
+
 ```powershell
-# Full backend, ML, security, explainability, workload & agent tests
-.\.venv\Scripts\python.exe -m pytest FULL_CODE\tests -v
-
-# Calibration, fairness/stress, impact/call-list, and production verification gate
-$env:PYTHONPATH = "FULL_CODE\src"
-.\.venv\Scripts\python.exe -m h3_readmission.phase3_verify_gate
-.\.venv\Scripts\python.exe -m h3_readmission.phase2_fairness_and_stress
-.\.venv\Scripts\python.exe -m h3_readmission.impact_and_fairness
-
-# Frontend typecheck, unit tests & production build
-cd FULL_CODE\frontend ; npx tsc --noEmit ; npm run test ; npm run build ; cd ..\..
-
-# Android unit tests & debug APK
-cd FULL_CODE\patient_app ; .\gradlew.bat testDebugUnitTest assembleDebug ; cd ..\..
-
-# Official evaluator format check & submission preflight
-python H3_30Day_Readmission_Risk\H3_30Day_Readmission_Risk\evaluate.py --submission submission\H3_predictions.csv --truth H3_30Day_Readmission_Risk\H3_30Day_Readmission_Risk\data\train_labels.csv --out FULL_CODE\reports\format_check.json
-.\.venv\Scripts\python.exe FULL_CODE\scripts\submission_preflight.py
+$env:PYTHONPATH = 'FULL_CODE/src'
+.\.venv\Scripts\python.exe -m pip check
+.\.venv\Scripts\python.exe -m ruff check FULL_CODE/src FULL_CODE/tests FULL_CODE/scripts --select F,E9,I,RUF100
+.\.venv\Scripts\python.exe -m pytest FULL_CODE/tests -q
+npm --prefix FULL_CODE/frontend test
+npm --prefix FULL_CODE/frontend run build
+.\.venv\Scripts\python.exe FULL_CODE/scripts/submission_preflight.py
 ```
 
----
+The Android test command appears above. To exercise actual browser and API workflows, start the server with a fresh synthetic database and run the following using the same role passwords. Install the cached Chromium runtime with `npx playwright install chromium` from `FULL_CODE/frontend` as needed.
 
-## 4. Key Documentation
-- **Traceability Matrix:** [`FULL_CODE/docs/REQUIREMENTS_TRACEABILITY_MATRIX.md`](FULL_CODE/docs/REQUIREMENTS_TRACEABILITY_MATRIX.md)
-- **Competition Preparation & Strategy Pack:** `FULL_CODE/docs/competition_pack/` (`FINAL_COMPETITION_READINESS_REPORT.md`, `FINAL_MODEL_EVIDENCE_AND_REPRODUCIBILITY.md`, `AGENTIC_AND_WEARABLE_ARCHITECTURE.md`, `CLINICAL_SAFETY_FAIRNESS_AND_IMPACT.md`, `JURY_QA_AND_MOCK_SIMULATION.md`, `PRESENTATION_AND_LIVE_DEMO_PLAYBOOK.md`, teammate briefings)
-- **Hardware Compatibility & Third-Party Licensing:** [`FULL_CODE/docs/DEVICE_COMPATIBILITY_AND_LICENSING.md`](FULL_CODE/docs/DEVICE_COMPATIBILITY_AND_LICENSING.md)
-- **Troubleshooting:** [`FULL_CODE/docs/TROUBLESHOOTING_GUIDE.md`](FULL_CODE/docs/TROUBLESHOOTING_GUIDE.md)
+```powershell
+$env:H3_E2E_URL = 'http://127.0.0.1:8011'
+node FULL_CODE/frontend/e2e_evaluation.mjs
+```
+
+The test creates synthetic records, generates and approves worklists, and changes staff availability in that evaluation database. For a genuine historical score, run the untouched evaluator with matching historical prediction and label files. The preflight checks the official CSV’s format, ID coverage and reproduced predictions. Use [the final audit](FULL_CODE/docs/ZENITH_EVALUATION_AUDIT.md) for current test evidence and blocked items.
+
+The archive contains this README, `.gitignore`, `FULL_CODE/` and [the required 5,486-row CSV](submission/H3_predictions.csv). Organizer data, evaluator, trained binaries, runtime databases, build output and physical diagnostic records stay outside the archive.

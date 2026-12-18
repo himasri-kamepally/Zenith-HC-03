@@ -1,3 +1,5 @@
+import java.net.URI
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -15,7 +17,13 @@ android {
         versionCode = 2
         versionName = "1.1.0-lumera"
         manifestPlaceholders["allowCleartext"] = "false"
-        val cloudUrl = (project.findProperty("hc03CloudUrl") as String?) ?: "https://lumera-hc03.ap-south-1.elb.amazonaws.com"
+        val cloudUrl = providers.gradleProperty("hc03CloudUrl").orNull.orEmpty()
+        if (cloudUrl.isNotEmpty()) {
+            val uri = URI(cloudUrl)
+            require(uri.scheme == "https" && uri.host != null && uri.userInfo == null &&
+                uri.query == null && uri.fragment == null
+            ) { "hc03CloudUrl must be an HTTPS hospital endpoint." }
+        }
         buildConfigField("String", "CLOUD_PRESET_URL", "\"$cloudUrl\"")
         buildConfigField("String", "DEFAULT_SERVER_URL", "\"$cloudUrl\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -24,7 +32,7 @@ android {
     buildTypes {
         debug {
             manifestPlaceholders["allowCleartext"] = "true"
-            buildConfigField("String", "DEFAULT_SERVER_URL", "\"http://127.0.0.1:8000\"")
+            buildConfigField("String", "DEFAULT_SERVER_URL", "\"http://127.0.0.1:8011\"")
         }
         release {
             isMinifyEnabled = false

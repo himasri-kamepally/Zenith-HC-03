@@ -120,7 +120,7 @@ def preprocess_dataframe(
     out["secondary_dx_cat3_set"] = [";".join(sorted({x.category_3char for x in lst})) for lst in sec_norm_lists]
 
     # Standardize followup_scheduled missingness as explicit category
-    out["followup_scheduled_clean"] = out["followup_scheduled"].fillna("UNKNOWN").astype(str).str.strip()
+    out["followup_scheduled_clean"] = out["followup_scheduled"].astype("string").fillna("UNKNOWN").astype(str).str.strip()
 
     # Discharge and admit date calendar validation/features (available at discharge)
     try:

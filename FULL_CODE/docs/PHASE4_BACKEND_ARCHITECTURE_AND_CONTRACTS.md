@@ -13,7 +13,7 @@
 ## 2. Backend Architecture & Persistence
 - **Framework:** FastAPI (`0.168.0`) + Uvicorn (`0.56.0`) + Pydantic v2 (`2.14.4`), running 100% offline on `127.0.0.1:8000`.
 - **Layers:**
-  - `api/auth.py`: PBKDF2-SHA256 hashed demo users + HMAC-SHA256 bearer tokens + RBAC (`care_coordinator`, `nurse`, `pharmacist`, `clinical_reviewer`, `admin`).
+  - `api/auth.py`: Environment-configured staff roles + HMAC-SHA256 bearer tokens + RBAC (`care_coordinator`, `nurse`, `pharmacist`, `clinical_reviewer`, `admin`).
   - `api/storage.py`: SQLite WAL-mode database (`FULL_CODE/data/h3_app.db`) with indexed `encounters_index`, `shap_cache`, `worklists`, `interventions` (optimistic locking via `version`), `care_cases`, `config_snapshots`, and SHA-256 hash-chained `audit_log`.
   - `api/service.py`: `H3ApplicationService` orchestrating startup validation, model loading, cache invalidation (`model_sha256:config_version`), lazy TreeSHAP computation, and CDS workflows.
   - `api/app.py`: 26 versioned `/api/v1/*` endpoints ([openapi_v1.json](file:///C:/Users/Manas/OneDrive/Documents/Hc-03%20MVP/FULL_CODE/reports/openapi_v1.json)).
@@ -48,7 +48,7 @@
 ---
 
 ## 5. Security, Privacy & Prototype Limitations
-- **Implemented:** Parameterized SQLite queries, Pydantic input validation, 2 MB CSV upload cap, PBKDF2-SHA256 credential hashing, HMAC-SHA256 bearer tokens, RBAC permission checks, local-only CORS (`localhost:3000/5173`), safe error responses, no shell/arbitrary file execution.
+- **Implemented:** Parameterized SQLite queries, Pydantic input validation, Bounded tabular uploads, environment-configured staff credentials, HMAC-SHA256 bearer tokens, RBAC permission checks, same-origin by default with explicit CORS allowlist, safe error responses, no shell/arbitrary file execution.
 - **Limitations before real hospital deployment:** Prototype demo auth is not SSO/OIDC/HIPAA-certified; SQLite is single-node (replace with PostgreSQL + TLS + KMS + immutable WORM audit storage for clinical production); all records are synthetic.
 
 ---

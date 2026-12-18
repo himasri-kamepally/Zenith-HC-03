@@ -11,9 +11,9 @@ from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import pandas as pd
-
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -24,6 +24,7 @@ from h3_readmission.api.auth import (
     authenticate_user,
     create_access_token,
     get_current_user,
+    get_signing_secret,
     require_permission,
 )
 from h3_readmission.api.schemas import (
@@ -46,7 +47,23 @@ MAX_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB limit for CSV / Excel onboarding
 MAX_UPLOAD_ROWS = 2000
 
 
+def configured_cors_origins() -> list[str]:
+    origins = [origin.strip() for origin in os.environ.get("H3_CORS_ORIGINS", "").split(",") if origin.strip()]
+    for origin in origins:
+        parsed = urlsplit(origin)
+        local_http = parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+        if (
+            not parsed.hostname or parsed.username is not None or "*" in origin
+            or parsed.path or parsed.query or parsed.fragment
+            or (parsed.scheme != "https" and not local_http)
+        ):
+            raise ValueError("H3_CORS_ORIGINS requires explicit HTTPS or loopback HTTP origins.")
+    return list(dict.fromkeys(origins))
+
+
 def create_app(db_path: Path | None = None) -> FastAPI:
+    get_signing_secret()
+    origins = configured_cors_origins()
     env_db = os.environ.get("H3_DB_PATH")
     resolved_db = db_path or (Path(env_db) if env_db else None)
     service = H3ApplicationService(db_path=resolved_db)
@@ -62,37 +79,16 @@ def create_app(db_path: Path | None = None) -> FastAPI:
         version="1.1.0",
         description="Offline and cloud-compatible clinical decision-support API backed by calibrated CatBoost model h3_prod_v1.1.0.",
         lifespan=lifespan,
+        debug=False,
     )
 
-    cors_raw = os.environ.get("H3_CORS_ORIGINS", "").strip()
-    demo_mode_on = os.environ.get("H3_LOCAL_DEMO_MODE", "0").strip().lower() in ("1", "true", "yes")
-    if cors_raw == "*":
-        app.add_middleware(
-            CORSMiddleware,
-            allow_origins=["*"],
-            allow_credentials=False,
-            allow_methods=["GET", "POST", "PUT", "PATCH"],
-            allow_headers=["Authorization", "Content-Type"],
-        )
-    else:
-        default_origins = (
-            [
-                "http://localhost:3000",
-                "http://127.0.0.1:3000",
-                "http://localhost:5173",
-                "http://127.0.0.1:5173",
-            ]
-            if demo_mode_on
-            else []
-        )
-        extra = [o.strip() for o in cors_raw.split(",") if o.strip()]
-        app.add_middleware(
-            CORSMiddleware,
-            allow_origins=list(dict.fromkeys([*default_origins, *extra])),
-            allow_credentials=True,
-            allow_methods=["GET", "POST", "PUT", "PATCH"],
-            allow_headers=["Authorization", "Content-Type"],
-        )
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=origins,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PUT", "PATCH"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
 
     rate_limit_enabled = os.environ.get("H3_RATE_LIMIT_ENABLED", "1").strip().lower() not in ("0", "false", "no")
     auth_rpm = int(os.environ.get("H3_AUTH_RATE_LIMIT_PER_MIN", "30"))
@@ -103,9 +99,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
     @app.middleware("http")
     async def security_headers_and_rate_limit(request: Request, call_next):
         if rate_limit_enabled:
-            client_ip = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip() or (
-                request.client.host if request.client else "unknown"
-            )
+            client_ip = request.client.host if request.client else "unknown"
             path = request.url.path
             is_auth = path.startswith("/api/v1/auth/")
             limit = auth_rpm if is_auth else api_rpm
@@ -154,8 +148,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
     # ---------------------------- Health & Auth ----------------------------
     @app.get("/api/v1/health", tags=["Health"])
     def health(svc: H3ApplicationService = Depends(get_svc)) -> dict[str, Any]:
-        demo_enabled = os.environ.get("H3_LOCAL_DEMO_MODE", "0").strip().lower() in ("1", "true", "yes")
-        return {"status": "ok", "local_demo_mode_enabled": demo_enabled, **svc.startup_stats}
+        return {"status": "ok", "local_demo_mode_enabled": False, **svc.startup_stats}
 
     @app.get("/api/v1/health/ready", tags=["Health"])
     def readiness(svc: H3ApplicationService = Depends(get_svc)) -> dict[str, Any]:
@@ -190,29 +183,9 @@ def create_app(db_path: Path | None = None) -> FastAPI:
             permissions=sorted(ROLE_PERMISSIONS.get(user.role, set())),
         )
 
-    @app.post("/api/v1/auth/demo-login", response_model=LoginResponse, tags=["Auth"])
-    def demo_login(body: LoginRequest, request: Request) -> LoginResponse:
-        from h3_readmission.api.auth import DEMO_USERS
-
-        demo_enabled = os.environ.get("H3_LOCAL_DEMO_MODE", "0").strip().lower() in ("1", "true", "yes")
-        client_host = request.client.host if request.client else ""
-        is_local = client_host in ("127.0.0.1", "::1", "localhost", "testclient")
-        if not (demo_enabled and is_local):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Passwordless demo role switching is restricted to explicit local demo mode (H3_LOCAL_DEMO_MODE=1 on loopback).",
-            )
-        user = DEMO_USERS.get(body.username)
-        if not user:
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unknown demo username.")
-        token = create_access_token(user)
-        return LoginResponse(
-            access_token=token,
-            username=user.username,
-            display_name=user.display_name,
-            role=user.role,
-            permissions=sorted(ROLE_PERMISSIONS.get(user.role, set())),
-        )
+    @app.post("/api/v1/auth/demo-login", include_in_schema=False)
+    def demo_login_disabled() -> None:
+        raise HTTPException(status_code=403, detail="Sign in with an assigned staff password.")
 
     @app.get("/api/v1/auth/me", tags=["Auth"])
     def me(user: dict = Depends(get_current_user)) -> dict[str, Any]:
@@ -302,7 +275,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
                 df = fmt["formatted_df"]
             else:
                 df = pd.read_csv(io.BytesIO(raw_bytes), dtype={"encounter_id": str, "patient_id": str})
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             raise HTTPException(status_code=400, detail=f"Invalid CSV/Excel format: {exc}") from exc
         if len(df) == 0 or len(df) > MAX_UPLOAD_ROWS:
             raise HTTPException(status_code=400, detail=f"Dataset must contain 1..{MAX_UPLOAD_ROWS} synthetic rows.")
@@ -619,7 +592,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
             logging.getLogger(__name__).warning("Wearable extension unavailable; core HC-03 remains active: %s", exc)
 
     # Same-origin static serving of production React build when present
-    dist_dir = Path(__file__).resolve().parents[3] / "frontend" / "dist"
+    dist_dir = (Path(__file__).resolve().parents[3] / "frontend" / "dist").resolve()
     if dist_dir.exists() and (dist_dir / "index.html").exists():
         assets_dir = dist_dir / "assets"
         if assets_dir.exists():
@@ -629,7 +602,9 @@ def create_app(db_path: Path | None = None) -> FastAPI:
         def serve_spa(full_path: str):
             if full_path.startswith("api/") or full_path in ("docs", "redoc", "openapi.json"):
                 raise HTTPException(status_code=404, detail="Not found")
-            candidate = dist_dir / full_path
+            candidate = (dist_dir / full_path).resolve()
+            if not candidate.is_relative_to(dist_dir):
+                raise HTTPException(status_code=404, detail="Not found")
             if full_path and candidate.is_file():
                 return FileResponse(candidate)
             return FileResponse(dist_dir / "index.html")

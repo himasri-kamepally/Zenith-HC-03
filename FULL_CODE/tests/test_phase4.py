@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import os
 
 import pandas as pd
 from fastapi.testclient import TestClient
@@ -32,9 +33,9 @@ def test_end_to_end_20_step_workflow_and_restart_persistence(tmp_path):
         # Unauthenticated rejected
         assert client.get("/api/v1/dashboard").status_code == 401
 
-        hdr_coord = _login(client, "coordinator", "coord-demo-26")
-        hdr_rev = _login(client, "reviewer", "review-demo-26")
-        hdr_admin = _login(client, "admin", "admin-demo-26")
+        hdr_coord = _login(client, "coordinator", os.environ["H3_STAFF_PASSWORD_COORDINATOR"])
+        hdr_rev = _login(client, "reviewer", os.environ["H3_STAFF_PASSWORD_REVIEWER"])
+        hdr_admin = _login(client, "admin", os.environ["H3_STAFF_PASSWORD_ADMIN"])
 
         # RBAC: coordinator cannot update config or reset demo
         assert client.post("/api/v1/config/update", headers=hdr_coord, json={"default_weekly_capacity": 40}).status_code == 403
@@ -114,7 +115,7 @@ def test_end_to_end_20_step_workflow_and_restart_persistence(tmp_path):
     with TestClient(app2) as client2:
         h2 = client2.get("/api/v1/health").json()
         assert h2["warm_start"] is True
-        hdr_coord2 = _login(client2, "coordinator", "coord-demo-26")
+        hdr_coord2 = _login(client2, "coordinator", os.environ["H3_STAFF_PASSWORD_COORDINATOR"])
         wl2 = client2.get(f"/api/v1/worklists/{wl_id}", headers=hdr_coord2)
         assert wl2.status_code == 200 and wl2.json()["status"] == "approved"
 
@@ -123,7 +124,7 @@ def test_pharmacist_unavailability_and_upload_validation(tmp_path):
     db_path = tmp_path / "pharm_test.db"
     app = create_app(db_path=db_path)
     with TestClient(app) as client:
-        hdr_admin = _login(client, "admin", "admin-demo-26")
+        hdr_admin = _login(client, "admin", os.environ["H3_STAFF_PASSWORD_ADMIN"])
         # Make pharmacist unavailable
         r_cfg = client.post("/api/v1/config/update", headers=hdr_admin, json={"pharmacist_available": False, "reason": "Pharmacist on leave"})
         assert r_cfg.status_code == 200

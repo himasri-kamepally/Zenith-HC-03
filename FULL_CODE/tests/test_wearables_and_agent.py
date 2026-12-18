@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
@@ -85,7 +86,7 @@ def test_enrollment_auth_isolation_dedup_and_provenance(tmp_path):
     app = create_app(db_path=db_path)
 
     with TestClient(app) as client:
-        hdr_coord = _login(client, "coordinator", "coord-demo-26")
+        hdr_coord = _login(client, "coordinator", os.environ["H3_STAFF_PASSWORD_COORDINATOR"])
         pts = client.get("/api/v1/patients?week=2025-11-24&page=1&page_size=2", headers=hdr_coord).json()["items"]
         eid_1 = pts[0]["encounter_id"]
 
@@ -189,7 +190,7 @@ def test_enrollment_auth_isolation_dedup_and_provenance(tmp_path):
         assert r3.status_code == 409
 
         # Admin purge removes hardware_test devices & records before distributable export
-        hdr_admin = _login(client, "admin", "admin-demo-26")
+        hdr_admin = _login(client, "admin", os.environ["H3_STAFF_PASSWORD_ADMIN"])
         prg = client.post("/api/v1/wearables/diagnostics/purge", headers=hdr_admin)
         assert prg.status_code == 200 and prg.json()["purged_measurements"] == 1 and prg.json()["purged_devices"] == 1
 
@@ -200,9 +201,9 @@ def test_two_synthetic_scenarios_agent_replanning_and_frozen_model(tmp_path):
     app = create_app(db_path=db_path)
 
     with TestClient(app) as client:
-        hdr_coord = _login(client, "coordinator", "coord-demo-26")
-        hdr_rev = _login(client, "reviewer", "review-demo-26")
-        hdr_admin = _login(client, "admin", "admin-demo-26")
+        hdr_coord = _login(client, "coordinator", os.environ["H3_STAFF_PASSWORD_COORDINATOR"])
+        hdr_rev = _login(client, "reviewer", os.environ["H3_STAFF_PASSWORD_REVIEWER"])
+        hdr_admin = _login(client, "admin", os.environ["H3_STAFF_PASSWORD_ADMIN"])
 
         # Find a synthetic encounter with >=8 meds (triggers pharmacist med rec) if available in 2025-11-24
         pts = client.get("/api/v1/patients?week=2025-11-24&page=1&page_size=50", headers=hdr_coord).json()["items"]
@@ -311,8 +312,8 @@ def test_agent_bounded_retry_failure_recovery_and_capacity_limit(tmp_path):
     app = create_app(db_path=db_path)
 
     with TestClient(app) as client:
-        hdr_coord = _login(client, "coordinator", "coord-demo-26")
-        hdr_rev = _login(client, "reviewer", "review-demo-26")
+        hdr_coord = _login(client, "coordinator", os.environ["H3_STAFF_PASSWORD_COORDINATOR"])
+        hdr_rev = _login(client, "reviewer", os.environ["H3_STAFF_PASSWORD_REVIEWER"])
 
         # Generate and approve an official 50-patient operational worklist first
         wl = client.post(
@@ -379,7 +380,7 @@ def test_core_hc03_resilient_when_wearables_disabled_and_out_of_scope_rejected(t
     disabled_app = create_app(db_path=tmp_path / "core_only.db")
     with TestClient(disabled_app) as client:
         assert client.get("/api/v1/health").status_code == 200
-        hdr_coord = _login(client, "coordinator", "coord-demo-26")
+        hdr_coord = _login(client, "coordinator", os.environ["H3_STAFF_PASSWORD_COORDINATOR"])
         wl = client.post(
             "/api/v1/worklists/generate",
             headers=hdr_coord,
@@ -392,7 +393,7 @@ def test_core_hc03_resilient_when_wearables_disabled_and_out_of_scope_rejected(t
     monkeypatch.setenv("H3_ENABLE_WEARABLES", "1")
     enabled_app = create_app(db_path=tmp_path / "scope_check.db")
     with TestClient(enabled_app) as client:
-        hdr_coord = _login(client, "coordinator", "coord-demo-26")
+        hdr_coord = _login(client, "coordinator", os.environ["H3_STAFF_PASSWORD_COORDINATOR"])
         pts = client.get("/api/v1/patients?week=2025-11-24&page=1&page_size=5", headers=hdr_coord).json()["items"]
         code = client.post("/api/v1/wearables/enrollments/generate-code", headers=hdr_coord, json={"encounter_id": pts[0]["encounter_id"]}).json()["enrollment_code"]
         enr = client.post("/api/v1/patient/enroll", json={"enrollment_code": code, "consent_accepted": True}).json()

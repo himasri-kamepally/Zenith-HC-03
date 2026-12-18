@@ -69,11 +69,10 @@ Use `FULL_CODE/infra/aws/cleanup_aws.ps1 -ScaleToZeroOnly` between demo days to 
 
 ## 4. Environment Configuration & Jury Access
 
-Never set `H3_LOCAL_DEMO_MODE=1` in public cloud environments. Copy values from `FULL_CODE/infra/aws/.env.aws.example`.
+This deployment option is paused. Before a future rollout, update the infrastructure to inject per-role staff secrets and verify authentication. The application rejects the legacy passwordless endpoint regardless of environment settings.
 
 | Variable | Localhost Offline Mode | AWS Cloud (`ap-south-1`) |
 | :--- | :--- | :--- |
-| `H3_LOCAL_DEMO_MODE` | `1` (loopback demo quick-login enabled) | `0` (strict password login required) |
 | `H3_REQUIRE_PROD_SECRET` | `0` | `1` (fails startup if `H3_AUTH_SECRET < 16` chars) |
 | `H3_AUTH_SECRET` | Ephemeral local key | Injected via AWS Secrets Manager (`AuthSigningSecret`) |
 | `H3_RATE_LIMIT_ENABLED` | `0` or `1` | `1` (`30/min` auth, `600/min` API per client IP) |
@@ -81,17 +80,17 @@ Never set `H3_LOCAL_DEMO_MODE=1` in public cloud environments. Copy values from 
 
 ### Jury Test Accounts (Authenticated Cloud Login)
 
-Share these dedicated synthetic prototype credentials securely out-of-band during evaluation (never enable passwordless demo switching publicly):
+AWS deployment is paused for evaluation. Local accounts require the per-role environment variables in the root README.
 
 | Role | Username | Default Prototype Password | Key Capabilities |
 | :--- | :--- | :--- | :--- |
-| Admin | `admin` | `admin-demo-26` | Full onboarding, staff availability, config, audit, worklist approval |
-| Clinical Reviewer | `reviewer` | `review-demo-26` | Worklist & intervention approval, audit verification |
-| Care Coordinator | `coordinator` | `coord-demo-26` | Onboarding, weekly outreach lists, staff assignment, impact sim |
-| Nurse | `nurse1` | `nurse-demo-26` | Patient profile read, nurse task completion |
-| Pharmacist | `pharmacist1` | `pharm-demo-26` | Medication intervention review & completion |
+| Admin | `admin` | Assigned privately | Full onboarding, staff availability, config, audit, worklist approval |
+| Clinical Reviewer | `reviewer` | Assigned privately | Worklist & intervention approval, audit verification |
+| Care Coordinator | `coordinator` | Assigned privately | Onboarding, weekly outreach lists, staff assignment, impact sim |
+| Nurse | `nurse1` | Assigned privately | Patient profile read, nurse task completion |
+| Pharmacist | `pharmacist1` | Assigned privately | Medication intervention review & completion |
 
-*(Note: For public deployments outside hackathon judging, rotate account hashes/passwords in `api/auth.py` or an identity provider before exposure.)*
+*(Note: For public deployments outside hackathon judging, provision distinct secrets and production identity controls before exposure.)*
 
 ---
 
@@ -126,7 +125,6 @@ If internet connectivity fails at the hackathon venue:
 
 ```powershell
 $env:PYTHONPATH = "FULL_CODE\src"
-$env:H3_LOCAL_DEMO_MODE = "1"
 .\.venv\Scripts\python.exe FULL_CODE\scripts\launch_app.py
 ```
 

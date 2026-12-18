@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import zipfile
 from pathlib import Path
 
@@ -24,8 +25,8 @@ def test_individual_registration_persistence_restart_and_patient_journey(tmp_pat
     db_file = tmp_path / "onb_single.db"
     app = create_app(db_path=db_file)
     with TestClient(app) as client:
-        hdr_coord = _login(client, "coordinator", "coord-demo-26")
-        hdr_nurse = _login(client, "nurse1", "nurse-demo-26")
+        hdr_coord = _login(client, "coordinator", os.environ["H3_STAFF_PASSWORD_COORDINATOR"])
+        hdr_nurse = _login(client, "nurse1", os.environ["H3_STAFF_PASSWORD_NURSE1"])
 
         # Nurse lacks onboarding:write
         denied = client.post(
@@ -147,7 +148,7 @@ def test_individual_registration_persistence_restart_and_patient_journey(tmp_pat
 def test_bulk_csv_excel_column_mapping_formatting_and_his_api(tmp_path):
     app = create_app(db_path=tmp_path / "onb_bulk.db")
     with TestClient(app) as client:
-        hdr_coord = _login(client, "coordinator", "coord-demo-26")
+        hdr_coord = _login(client, "coordinator", os.environ["H3_STAFF_PASSWORD_COORDINATOR"])
 
         # 1. Sample templates (CSV and valid OOXML XLSX)
         t_csv = client.get("/api/v1/onboarding/template.csv", headers=hdr_coord)
@@ -259,7 +260,7 @@ def test_hardware_diagnostics_isolation_freshness_and_aws_cloud_config(tmp_path,
         assert h.json()["local_demo_mode_enabled"] is False
         assert client.post("/api/v1/auth/demo-login", json={"username": "admin", "password": ""}).status_code == 403
 
-        hdr_coord = _login(client, "coordinator", "coord-demo-26")
+        hdr_coord = _login(client, "coordinator", os.environ["H3_STAFF_PASSWORD_COORDINATOR"])
         code_res = client.post(
             "/api/v1/wearables/enrollments/generate-code",
             headers=hdr_coord,
