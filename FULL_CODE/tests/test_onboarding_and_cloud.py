@@ -187,6 +187,25 @@ def test_bulk_csv_excel_column_mapping_formatting_and_his_api(tmp_path):
             "IPD-MESSY-BAD,UHID-M-02,10/12/2025,12/12/2025,11,M,,I50.0,Home,3,1.0,12.0",
         ]).encode("utf-8")
 
+        for endpoint in ("preview", "commit"):
+            for invalid_map in ('["department"]', '{"clinical_unit_custom": 1}', '{'):
+                invalid_response = client.post(
+                    f"/api/v1/onboarding/{endpoint}",
+                    headers=hdr_coord,
+                    files={"file": ("his_export.csv", messy_csv, "text/csv")},
+                    data={"column_mapping": invalid_map},
+                )
+                assert invalid_response.status_code == 400, invalid_response.text
+
+        too_large = b"x" * (5 * 1024 * 1024 + 1)
+        for endpoint in ("predictions/upload", "onboarding/preview", "onboarding/commit"):
+            response = client.post(
+                f"/api/v1/{endpoint}",
+                headers=hdr_coord,
+                files={"file": ("large.csv", too_large, "text/csv")},
+            )
+            assert response.status_code == 413, response.text
+
         custom_map = json.dumps({"clinical_unit_custom": "department"})
         prev_messy = client.post(
             "/api/v1/onboarding/preview",

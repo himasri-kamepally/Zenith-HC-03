@@ -48,6 +48,22 @@ MAX_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB limit for CSV / Excel onboarding
 MAX_UPLOAD_ROWS = 2000
 
 
+def parse_column_mapping(value: str | None) -> dict[str, str | None] | None:
+    if not value:
+        return None
+    try:
+        mapping = json.loads(value)
+    except json.JSONDecodeError as exc:
+        raise HTTPException(status_code=400, detail="Invalid column_mapping JSON.") from exc
+    if mapping is None:
+        return None
+    if not isinstance(mapping, dict) or any(
+        destination is not None and not isinstance(destination, str) for destination in mapping.values()
+    ):
+        raise HTTPException(status_code=400, detail="column_mapping must be an object with string or null values.")
+    return mapping
+
+
 def configured_cors_origins() -> list[str]:
     origins = [origin.strip() for origin in os.environ.get("H3_CORS_ORIGINS", "").split(",") if origin.strip()]
     for origin in origins:
@@ -287,7 +303,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
         _: dict = Depends(require_permission("read")),
         svc: H3ApplicationService = Depends(get_svc),
     ) -> dict[str, Any]:
-        raw_bytes = await file.read()
+        raw_bytes = await file.read(MAX_UPLOAD_BYTES + 1)
         if len(raw_bytes) > MAX_UPLOAD_BYTES:
             raise HTTPException(status_code=413, detail="Uploaded dataset exceeds 5 MB limit.")
         try:
@@ -344,15 +360,10 @@ def create_app(db_path: Path | None = None) -> FastAPI:
         _: dict = Depends(require_permission("onboarding:write")),
         svc: H3ApplicationService = Depends(get_svc),
     ) -> dict[str, Any]:
-        raw_bytes = await file.read()
+        raw_bytes = await file.read(MAX_UPLOAD_BYTES + 1)
         if len(raw_bytes) > MAX_UPLOAD_BYTES:
             raise HTTPException(status_code=413, detail="Uploaded dataset exceeds 5 MB limit.")
-        parsed_map: dict[str, str | None] | None = None
-        if column_mapping:
-            try:
-                parsed_map = json.loads(column_mapping)
-            except json.JSONDecodeError as exc:
-                raise HTTPException(status_code=400, detail=f"Invalid column_mapping JSON: {exc}") from exc
+        parsed_map = parse_column_mapping(column_mapping)
         return svc.preview_onboarding_upload(raw_bytes, file.filename or "upload.csv", column_mapping=parsed_map)
 
     @app.post("/api/v1/onboarding/commit", tags=["Onboarding"])
@@ -363,15 +374,10 @@ def create_app(db_path: Path | None = None) -> FastAPI:
         user: dict = Depends(require_permission("onboarding:write")),
         svc: H3ApplicationService = Depends(get_svc),
     ) -> dict[str, Any]:
-        raw_bytes = await file.read()
+        raw_bytes = await file.read(MAX_UPLOAD_BYTES + 1)
         if len(raw_bytes) > MAX_UPLOAD_BYTES:
             raise HTTPException(status_code=413, detail="Uploaded dataset exceeds 5 MB limit.")
-        parsed_map: dict[str, str | None] | None = None
-        if column_mapping:
-            try:
-                parsed_map = json.loads(column_mapping)
-            except json.JSONDecodeError as exc:
-                raise HTTPException(status_code=400, detail=f"Invalid column_mapping JSON: {exc}") from exc
+        parsed_map = parse_column_mapping(column_mapping)
         return svc.commit_onboarding_upload(
             raw_bytes,
             file.filename or "upload.csv",
@@ -435,7 +441,8 @@ def create_app(db_path: Path | None = None) -> FastAPI:
         payloads: list[tuple[str, bytes, str]] = []
         total_bytes = 0
         for idx, f in enumerate(files):
-            raw = await f.read()
+            remaining_bytes = MAX_PDF_BATCH_BYTES - total_bytes
+            raw = await f.read(min(MAX_PDF_FILE_BYTES, remaining_bytes) + 1)
             if len(raw) > MAX_PDF_FILE_BYTES:
                 raise HTTPException(status_code=413, detail=f"'{f.filename}' exceeds the 10 MB per-PDF limit.")
             total_bytes += len(raw)

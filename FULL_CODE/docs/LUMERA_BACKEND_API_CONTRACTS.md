@@ -25,7 +25,7 @@
 
 ### Staff Accounts & RBAC Matrix
 
-Passwords are injected via `H3_STAFF_PASSWORD_<USERNAME>` env vars (never hardcoded in source). Passwordless `POST /api/v1/auth/demo-login` is permitted **only** on loopback when `H3_LOCAL_DEMO_MODE=1`.
+Passwords are injected via `H3_STAFF_PASSWORD_<USERNAME>` env vars. The legacy passwordless `POST /api/v1/auth/demo-login` always returns HTTP 403. Staff sign in with an assigned password, including in local demo mode.
 
 | Role | Demo Username | Permitted Operations (`permissions[]`) | Explicitly Restricted (403) |
 | :--- | :--- | :--- | :--- |
@@ -39,7 +39,7 @@ Passwords are injected via `H3_STAFF_PASSWORD_<USERNAME>` env vars (never hardco
 
 ### Auth Endpoints
 - `POST /api/v1/auth/login` — Body: `{"username": "...", "password": "..."}` -> returns `{access_token, token_type, username, display_name, role, permissions[], auth_notice}`
-- `POST /api/v1/auth/demo-login` — Loopback + `H3_LOCAL_DEMO_MODE=1` only -> Body: `{"username": "..."}`
+- `POST /api/v1/auth/demo-login` — Disabled legacy endpoint, always returns HTTP 403.
 - `GET /api/v1/auth/me` — Bearer required -> returns `{sub, name, role, permissions[], exp}`
 
 ---

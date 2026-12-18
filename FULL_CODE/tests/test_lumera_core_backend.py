@@ -185,6 +185,22 @@ def test_pdf_e2e_multi_encounter_enrollment_recovery_agent_and_restart(tmp_path:
         )
         assert bad_hdr.status_code == 400
 
+        oversized_pdf = b"x" * (10 * 1024 * 1024 + 1)
+        oversized = client.post(
+            "/api/v1/onboarding/pdf/extract",
+            headers=reg_hdr,
+            files=[("files", ("large.pdf", oversized_pdf, "application/pdf"))],
+        )
+        assert oversized.status_code == 413
+
+        batch_pdf = b"x" * (9 * 1024 * 1024)
+        oversized_batch = client.post(
+            "/api/v1/onboarding/pdf/extract",
+            headers=reg_hdr,
+            files=[("files", (f"large_{index}.pdf", batch_pdf, "application/pdf")) for index in range(3)],
+        )
+        assert oversized_batch.status_code == 413
+
         # Scanned PDF flags missing text layer & mandatory fields cleanly (never fabricates)
         scanned_res = client.post(
             "/api/v1/onboarding/pdf/extract",
